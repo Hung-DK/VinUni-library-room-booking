@@ -53,7 +53,7 @@ The system addresses three problems:
 | FR11 | Librarians can view, cancel or override any booking. |
 | FR12 | Librarians can view reports: room occupancy by hour/day, most-used rooms, no-show rates and users with the most penalties. |
 
-### Business Rules (initial draft)
+### Business Rules
 
 - A room **cannot have two overlapping active bookings**.
 - A booking must start in the future, and `end_time > start_time`.
@@ -63,8 +63,7 @@ The system addresses three problems:
 - The number of booking members must not exceed the room's capacity; group rooms require a minimum number of members.
 - A check-in is accepted from 10 minutes before the start time until 15 minutes after it.
 - Cancelling less than 30 minutes before the start time counts as a no-show.
-- **3 no-shows within 30 days** result in a **7-day booking ban**.
-- Banned or inactive users cannot create bookings.
+- Inactive users cannot create bookings.
 
 ### Non-functional Requirements
 
@@ -119,7 +118,7 @@ erDiagram
 
 - **Overlap prevention:** because times are free-form, double bookings are prevented by an overlap check (`new_start < existing_end AND new_end > existing_start`) inside a transaction using `SELECT … FOR UPDATE`, wrapped in a stored procedure `sp_create_booking`.
 - **Stored procedures:** `sp_create_booking`, `sp_cancel_booking`, `sp_check_in`.
-- **Triggers:** log every booking status change; create a `Ban` when a user reaches the penalty limit.
+- **Triggers:** log every booking status change.
 - **Scheduled event:** a MySQL `EVENT` runs every few minutes to mark no-shows and release rooms.
 - **Views:** current room availability, daily occupancy and no-show statistics for reports.
 - **Indexes:** a composite index on `Booking(room_id, start_time, end_time)` for availability searches, plus indexes on `Booking(user_id, start_time)` and `Penalty(user_id, created_at)`.
