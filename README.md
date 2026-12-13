@@ -46,24 +46,39 @@ The system addresses three problems:
 | FR4 | Users can add other registered users as members of a group booking. |
 | FR5 | Users can view, modify and cancel their upcoming bookings. |
 | FR6 | Users can check in to (and check out of) a booking using a room check-in code. |
-| FR7 | The system automatically marks a booking as **No-show** if there is no check-in within 15 minutes of the start time, and releases the room. |
+| FR7 | The system automatically marks a booking as **No-show** if there is no check-in within 10 minutes of the start time (per library policy), and releases the room. |
 | FR8 | The system records a penalty for each no-show and automatically bans a user after repeated no-shows. |
 | FR9 | Librarians can add, edit and deactivate rooms and amenities. |
-| FR10 | Librarians can configure booking rules (e.g. maximum duration, how far ahead users can book) per room type. |
+| FR10 | Librarians can configure booking rules per room type (e.g. maximum duration, advance booking window) and global settings (e.g. no-show grace period, bookings per day). |
 | FR11 | Librarians can view, cancel or override any booking. |
 | FR12 | Librarians can view reports: room occupancy by hour/day, most-used rooms, no-show rates and users with the most penalties. |
 
 ### Business Rules
 
-- A room **cannot have two overlapping active bookings**.
-- A booking must start in the future, and `end_time > start_time`.
-- Maximum booking duration: **2 hours** (configurable per room type).
-- Bookings can be made at most **7 days** in advance.
-- A user may hold at most **2 active bookings per day**.
-- The number of booking members must not exceed the room's capacity; group rooms require a minimum number of members.
-- A check-in is accepted from 10 minutes before the start time until 15 minutes after it.
-- Cancelling less than 30 minutes before the start time counts as a no-show.
-- Inactive users cannot create bookings.
+Rules are based on the official [VinUni Library Policies for Users](https://policy.vinuni.edu.vn/all-policies/library-policies-for-users/) (Section 3.2, *Using Library Functional Rooms*, and Section 1.2, *Access*). Each rule is labelled with its source:
+
+- 📘 **Official**: stated in the VinUni library policy.
+- 🛠️ **Our design**: not in the policy; a decision made by our team to make the system work.
+
+| # | Rule | Source |
+|---|---|---|
+| 1 | Rooms can be booked **same day or up to 1 week ahead**. | 📘 Official |
+| 2 | Maximum **2 hours** per booking. | 📘 Official |
+| 3 | Maximum **2 bookings (sessions) per user per day**, counted across all functional rooms combined. | 📘 Official |
+| 4 | Rooms are **first come, first served**. | 📘 Official |
+| 5 | A booking is **cancelled automatically if the user has not arrived after 10 minutes**. | 📘 Official |
+| 6 | Rooms are for **academic use only**; the user states the purpose when booking. | 📘 Official (we record a `purpose` field) |
+| 7 | Only users with a **valid VinUni ID** (students, faculty, staff) may use the system. | 📘 Official |
+| 8 | A room **cannot have two overlapping active bookings**; `end_time > start_time`; a booking cannot start in the past. | 🛠️ Our design (follows from "first come, first served") |
+| 9 | Check-in opens **10 minutes before** the start time (a room code or QR code is used to check in). | 🛠️ Our design |
+| 10 | The number of booking members must not exceed the room's capacity. | 🛠️ Our design |
+| 11 | Group rooms require a minimum number of members (default to be decided). | 🛠️ Our design |
+| 12 | Cancelling less than **30 minutes** before the start time counts as a no-show. | 🛠️ Our design |
+| 13 | Each no-show creates a penalty; **3 no-shows within 30 days** result in a **7-day booking ban**. | 🛠️ Our design (the policy only says violations follow the Student Code of Conduct, so librarians can override) |
+| 14 | Banned or inactive users cannot create bookings. | 🛠️ Our design |
+| 15 | Bookings are only allowed within library opening hours (to be confirmed for the rooms; the main entrance is open 8:00–21:00 on weekdays, and the 24/7 learning space is always open). | 📘 Partly official, 🛠️ our assumption for rooms |
+
+> **Note:** The policy applies the 2-session limit across *all* functional rooms (group rooms, studios, AR/VR room). Our system covers study rooms only, so it can only count bookings made inside our system.
 
 ### Non-functional Requirements
 
@@ -92,7 +107,8 @@ The system addresses three problems:
 | **CheckIn** | `checkin_id` (PK), `booking_id` (FK, UNIQUE), `checkin_time`, `checkout_time` | Actual usage of a booking (1:1 with Booking) |
 | **Penalty** | `penalty_id` (PK), `user_id` (FK), `booking_id` (FK), `reason`, `created_at` | One record per no-show or late cancellation |
 | **Ban** | `ban_id` (PK), `user_id` (FK), `start_date`, `end_date`, `reason` | Created automatically when the penalty limit is reached |
-| **Booking_Rule** | `rule_id` (PK), `room_type`, `max_duration_minutes`, `max_advance_days`, `max_daily_bookings` | Configurable rules per room type |
+| **Booking_Rule** | `rule_id` (PK), `room_type`, `max_duration_minutes`, `max_advance_days`, `min_members` | Configurable rules per room type |
+| **System_Setting** | `setting_key` (PK), `setting_value`, `description` | Global rules that apply to every room, e.g. `max_bookings_per_day` = 2, `noshow_grace_minutes` = 10, `ban_threshold` = 3, `ban_days` = 7 |
 | **Booking_Log** | `log_id` (PK), `booking_id` (FK), `old_status`, `new_status`, `changed_at`, `changed_by` | Audit trail of status changes |
 
 ### Preliminary ER Overview
@@ -118,7 +134,7 @@ erDiagram
 
 - **Overlap prevention:** because times are free-form, double bookings are prevented by an overlap check (`new_start < existing_end AND new_end > existing_start`) inside a transaction using `SELECT … FOR UPDATE`, wrapped in a stored procedure `sp_create_booking`.
 - **Stored procedures:** `sp_create_booking`, `sp_cancel_booking`, `sp_check_in`.
-- **Triggers:** log every booking status change.
+- **Triggers:** log every booking status change; create a `Ban` when a user reaches the penalty limit.
 - **Scheduled event:** a MySQL `EVENT` runs every few minutes to mark no-shows and release rooms.
 - **Views:** current room availability, daily occupancy and no-show statistics for reports.
 - **Indexes:** a composite index on `Booking(room_id, start_time, end_time)` for availability searches, plus indexes on `Booking(user_id, start_time)` and `Penalty(user_id, created_at)`.
