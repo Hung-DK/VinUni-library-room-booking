@@ -1,7 +1,7 @@
 # 📚 VinUni Library Study Room Booking System
 
 > COMP3030 – Databases and Database Systems · Final Group Project
-> Team: _[Team name TBD]_
+> Team: Tam Thái Tử
 
 ---
 
