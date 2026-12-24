@@ -1,8 +1,9 @@
-"""Generate database/seed.sql: fake data for the core tables that obeys the booking rules.
+"""Generate database/seed.sql: fake data that obeys the booking rules.
 
-Covers User, Room, Amenity, Room_Amenity and Booking. Bookings are produced by
-simulating the library one day at a time, so that later versions can add
-CheckIn, Penalty, Ban and Booking_Log rows from the same simulation.
+Covers every table except System_Setting, whose defaults are in schema.sql.
+Bookings are produced by simulating the library one day at a time. Members,
+check-ins, penalties, bans and log rows come from the same simulation, so
+they agree with each other. Run check_seed.sql after loading to confirm it.
 
 Run from the repository root:
     .venv/bin/python database/generate_seed.py
@@ -24,14 +25,21 @@ INACTIVE_USER_RATE = 0.03
 DAYS_PAST = 60                # history, for reports
 DAYS_FUTURE = 7               # upcoming bookings (the advance-booking window)
 
-# Booking rules (README business rules 1, 2, 3, 5, 9, 15)
+# Booking rules: keep these equal to the System_Setting defaults in schema.sql
 OPEN_HOUR, CLOSE_HOUR = 8, 21
 MAX_DURATION_MIN = 120
 MAX_BOOKINGS_PER_DAY = 2
+MAX_BOOKINGS_PER_WEEK = 4     # Monday to Sunday
+MIN_GROUP_SIZE = 2            # including the creator
 MAX_ADVANCE_DAYS = 7
 CHECKIN_OPENS_MIN = 10        # check-in opens this long before the start
 NOSHOW_GRACE_MIN = 10         # no check-in this long after the start = no-show
-STEP_MIN = 15                 # booking times are rounded to 15 minutes
+LATE_CANCEL_MIN = 30          # cancelling later than this before the start = penalty
+BAN_THRESHOLD = 3             # penalties within the window that trigger a ban
+BAN_WINDOW_DAYS = 30
+BAN_DAYS = 7
+STEP_MIN = 15                 # bookings start and end on 15-minute marks
+MIN_LEAD_MIN = 30             # sample bookings are made at least this long before the start
 
 # Behaviour, tuned for about 5,000 bookings
 BASE_START_PROB = 0.17        # chance a booking starts in a free 15-minute step
@@ -44,20 +52,26 @@ CANCEL_RATE = 0.07
 NOSHOW_RATE = 0.06            # most users
 UNRELIABLE_USER_RATE = 0.06   # share of users who often do not show up
 UNRELIABLE_NOSHOW_RATE = 0.35
+CHECKOUT_RATE = 0.7           # the rest leave without checking out
 
 DEMO_PASSWORD = "vinuni123"
 EMAIL_DOMAIN = "vinuni.edu.vn"
 OUTPUT = Path(__file__).with_name("seed.sql")
 
-# Table and column names, as in the draft schema.sql. If the schema renames
+# Table and column names, as in schema.sql. If the schema renames
 # them, change them here; rows are written in this column order.
 COLUMNS = {
     "`User`": ["user_id", "full_name", "email", "password_hash", "role", "status"],
-    "Room": ["room_id", "room_name", "floor", "capacity", "room_type", "checkin_code", "status"],
+    "Room": ["room_id", "room_name", "floor", "capacity", "checkin_code", "status"],
     "Amenity": ["amenity_id", "amenity_name"],
     "Room_Amenity": ["room_id", "amenity_id"],
     "Booking": ["booking_id", "user_id", "room_id", "start_time", "end_time",
                 "purpose", "status", "created_at"],
+    "Booking_Member": ["booking_id", "user_id"],
+    "CheckIn": ["booking_id", "checked_in_by", "checkin_time", "checkout_time"],
+    "Penalty": ["booking_id", "reason", "created_at"],
+    "Ban": ["user_id", "start_date", "end_date", "reason"],
+    "Booking_Log": ["booking_id", "old_status", "new_status", "changed_at", "changed_by"],
 }
 
 # --- Reference data -----------------------------------------------------------
@@ -71,18 +85,16 @@ GIVEN_NAMES = ["An", "Binh", "Chau", "Dung", "Giang", "Ha", "Hai", "Hieu", "Hoa"
                "Nhi", "Phuc", "Phuong", "Quan", "Quynh", "Son", "Tam", "Thao",
                "Trang", "Tuan", "Viet", "Vy", "Yen", "Duy", "Khoa", "Huong"]
 
-# (room_type, capacity, how many)
-ROOM_SPECS = [("Individual", 2, 6), ("Group", 4, 6), ("Group", 6, 4),
-              ("Group", 8, 2), ("Group", 10, 2)]
+# (capacity, how many)
+ROOM_SPECS = [(4, 10), (6, 4), (8, 4), (10, 2)]
 INACTIVE_ROOMS = 2
 
-# (amenity, chance an individual room has it, chance a group room has it)
-AMENITIES = [("Power outlets", 1.0, 1.0), ("Whiteboard", 0.3, 0.9),
-             ("TV screen", 0.0, 0.6), ("Projector", 0.0, 0.3),
-             ("Video conferencing", 0.0, 0.25), ("Desk lamp", 0.8, 0.1)]
+# (amenity, chance a room has it)
+AMENITIES = [("Power outlets", 1.0), ("Whiteboard", 0.9), ("TV screen", 0.6),
+             ("Projector", 0.3), ("Video conferencing", 0.25), ("Desk lamp", 0.1)]
 
 PURPOSES = ["Group project meeting", "Exam revision", "Thesis writing",
-            "Presentation practice", "Assignment discussion", "Self-study",
+            "Presentation practice", "Assignment discussion", "Group study",
             "Research meeting"]
 COURSES = ["COMP3030", "COMP2020", "MATH1010", "BUSI2010", "ECON1010",
            "ENGR2030", "BIOL1010", "NURS2010"]
@@ -126,20 +138,24 @@ def make_users(rng):
         u["activity"] = rng.expovariate(1.0) + 0.05   # how often they book
         unreliable = rng.random() < UNRELIABLE_USER_RATE
         u["noshow_rate"] = UNRELIABLE_NOSHOW_RATE if unreliable else NOSHOW_RATE
+        u["busy"] = {}        # day -> [(start, end)], as creator or member
+        u["created"] = {}     # day or (year, week) -> bookings created
+        u["penalties"] = []   # times
+        u["bans"] = []        # (start, end)
     return users
 
 
 def make_rooms(rng):
     rooms, used_codes = [], set()
-    specs = [(rtype, cap) for rtype, cap, count in ROOM_SPECS for _ in range(count)]
-    for i, (rtype, cap) in enumerate(specs):
+    capacities = [cap for cap, count in ROOM_SPECS for _ in range(count)]
+    for i, cap in enumerate(capacities):
         code = ""
         while not code or code in used_codes:
             code = "".join(rng.choices("ABCDEFGHJKLMNPQRSTUVWXYZ23456789", k=6))
         used_codes.add(code)
         floor = 2 + i // 7
         rooms.append({"id": i + 1, "name": f"Room {floor}.{i % 7 + 1:02d}", "floor": floor,
-                      "capacity": cap, "type": rtype, "code": code, "status": "Active",
+                      "capacity": cap, "code": code, "status": "Active",
                       "popularity": rng.uniform(0.6, 1.4)})
     for room in rng.sample(rooms, INACTIVE_ROOMS):
         room["status"] = "Inactive"
@@ -149,8 +165,7 @@ def make_rooms(rng):
 def make_room_amenities(rng, rooms):
     pairs = []
     for room in rooms:
-        for amenity_id, (_, p_individual, p_group) in enumerate(AMENITIES, start=1):
-            p = p_individual if room["type"] == "Individual" else p_group
+        for amenity_id, (_, p) in enumerate(AMENITIES, start=1):
             if rng.random() < p:
                 pairs.append((room["id"], amenity_id))
     return pairs
@@ -174,18 +189,53 @@ def room_timeline(rng, room, day, day_factor):
     return slots
 
 
-def pick_user(rng, bookers, weights, todays, start, end):
-    """A weighted random user who has room left in today's limit and is not
-    already in another booking at this time. None if no one fits."""
-    for _ in range(30):
+def bans_for(penalty_times):
+    """The bans a user gets from these penalties, as (start, end) pairs. A ban
+    clears the slate: penalties before its end do not count toward the next."""
+    bans, counted = [], []
+    for t in sorted(penalty_times):
+        if bans and t < bans[-1][1]:
+            continue
+        counted = [c for c in counted if c > t - timedelta(days=BAN_WINDOW_DAYS)] + [t]
+        if len(counted) >= BAN_THRESHOLD:
+            bans.append((t, t + timedelta(days=BAN_DAYS)))
+            counted = []
+    return bans
+
+
+def is_free(user, start, end):
+    """True if the user is in no other booking, as creator or member, at this time."""
+    return all(end <= s or start >= e for s, e in user["busy"].get(start.date(), []))
+
+
+def pick_creator(rng, bookers, weights, start, end, created_at):
+    """A weighted random user who may create this booking. None if no one fits."""
+    day, week = start.date(), start.isocalendar()[:2]
+    for _ in range(60):
         user = rng.choices(bookers, weights)[0]
-        mine = todays.get(user["id"], [])
-        if len(mine) < MAX_BOOKINGS_PER_DAY and all(end <= s or start >= e for s, e in mine):
+        if (user["created"].get(day, 0) < MAX_BOOKINGS_PER_DAY
+                and user["created"].get(week, 0) < MAX_BOOKINGS_PER_WEEK
+                and is_free(user, start, end)
+                and not any(s <= created_at < e for s, e in user["bans"])):
             return user
     return None
 
 
-def status_at(now, outcome, start, end, cancel_at, checkin_at):
+def pick_members(rng, bookers, weights, creator, room, start, end):
+    """The other people in the group. Small groups are more common."""
+    sizes = range(MIN_GROUP_SIZE, room["capacity"] + 1)
+    size = rng.choices(sizes, [1 / n for n in sizes])[0]
+    members = []
+    for _ in range(200):
+        if len(members) == size - 1:
+            break
+        user = rng.choices(bookers, weights)[0]
+        if user is not creator and user not in members and is_free(user, start, end):
+            members.append(user)
+    return members
+
+
+def status_at(now, outcome, start, end, cancel_at, checkin_at, checkout_at):
     """The booking's status as seen at `now`, given what will happen to it."""
     if outcome == "cancel":
         return "Cancelled" if cancel_at <= now else "Confirmed"
@@ -193,7 +243,7 @@ def status_at(now, outcome, start, end, cancel_at, checkin_at):
         return "NoShow" if now >= start + timedelta(minutes=NOSHOW_GRACE_MIN) else "Confirmed"
     if now < checkin_at:
         return "Confirmed"
-    return "CheckedIn" if now < end else "Completed"
+    return "CheckedIn" if now < (checkout_at or end) else "Completed"
 
 
 def simulate_bookings(rng, users, rooms, now):
@@ -209,44 +259,79 @@ def simulate_bookings(rng, users, rooms, now):
         day_factor = WEEKEND_FACTOR if day.weekday() >= 5 else 1.0
         slots = [s for room in active_rooms for s in room_timeline(rng, room, day, day_factor)]
         slots.sort(key=lambda s: (s[0], s[2]["id"]))
-        todays = {}  # user id -> [(start, end)] booked today
 
         for start, end, room in slots:
             if start > latest_start:   # beyond the advance-booking window
                 continue
-            user = pick_user(rng, bookers, weights, todays, start, end)
+            # Booked up to 7 days ahead, mostly close to the start, and never
+            # later than now.
+            min_lead = max(timedelta(minutes=MIN_LEAD_MIN), start - now)
+            max_lead = timedelta(days=MAX_ADVANCE_DAYS, minutes=-1)
+            lead = min_lead + max(max_lead - min_lead, timedelta()) * rng.random() ** 3
+            created_at = (start - lead).replace(second=0, microsecond=0)
+
+            user = pick_creator(rng, bookers, weights, start, end, created_at)
             if user is None:
                 continue
-            todays.setdefault(user["id"], []).append((start, end))
-
-            # Booked between 5 minutes and 7 days ahead, mostly close to the
-            # start, and never later than now.
-            min_lead = max(timedelta(minutes=5), start - now)
-            max_lead = timedelta(days=MAX_ADVANCE_DAYS)
-            lead = min_lead + (max_lead - min_lead) * rng.random() ** 3
-            created_at = (start - lead).replace(second=0, microsecond=0)
+            members = pick_members(rng, bookers, weights, user, room, start, end)
+            if len(members) + 1 < MIN_GROUP_SIZE:
+                continue
+            for person in [user] + members:
+                person["busy"].setdefault(start.date(), []).append((start, end))
+            # Cancelled bookings do not count toward the limits, but counting
+            # them here is simpler and still never breaks a limit.
+            for key in (start.date(), start.isocalendar()[:2]):
+                user["created"][key] = user["created"].get(key, 0) + 1
 
             r = rng.random()
             outcome = ("cancel" if r < CANCEL_RATE
                        else "noshow" if r < CANCEL_RATE + user["noshow_rate"]
                        else "show")
             cancel_at = created_at + (start - created_at) * rng.random()
+            cancel_at = cancel_at.replace(second=0, microsecond=0)
             checkin_at = start + timedelta(minutes=rng.randint(-CHECKIN_OPENS_MIN, NOSHOW_GRACE_MIN - 1))
+            checkout_at = None
+            if rng.random() < CHECKOUT_RATE:
+                checkout_at = end - timedelta(minutes=rng.randint(0, 4))
             purpose = rng.choice(PURPOSES)
             if rng.random() < 0.5:
                 purpose += f" - {rng.choice(COURSES)}"
+            status = status_at(now, outcome, start, end, cancel_at, checkin_at, checkout_at)
 
-            bookings.append({
+            booking = {
                 "id": len(bookings) + 1, "user_id": user["id"], "room_id": room["id"],
                 "start": start, "end": end, "purpose": purpose, "created_at": created_at,
-                "status": status_at(now, outcome, start, end, cancel_at, checkin_at),
-            })
+                "status": status, "members": [m["id"] for m in members],
+                "checkin": None, "penalty": None,
+                "log": [(None, "Confirmed", created_at, user["id"])],
+            }
+            if status in ("CheckedIn", "Completed"):
+                person = rng.choice([user] + members)["id"]
+                booking["checkin"] = (person, checkin_at, checkout_at if status == "Completed" else None)
+                booking["log"].append(("Confirmed", "CheckedIn", checkin_at, person))
+                if status == "Completed":   # by check-out, or by the event at the end time
+                    booking["log"].append(("CheckedIn", "Completed", checkout_at or end,
+                                           person if checkout_at else None))
+            elif status == "Cancelled":
+                booking["log"].append(("Confirmed", "Cancelled", cancel_at, user["id"]))
+                if cancel_at > start - timedelta(minutes=LATE_CANCEL_MIN):
+                    booking["penalty"] = ("LateCancel", cancel_at)
+            elif status == "NoShow":
+                noshow_at = start + timedelta(minutes=NOSHOW_GRACE_MIN)
+                booking["log"].append(("Confirmed", "NoShow", noshow_at, None))
+                booking["penalty"] = ("NoShow", noshow_at)
+            if booking["penalty"]:
+                user["penalties"].append(booking["penalty"][1])
+                user["bans"] = bans_for(user["penalties"])
+            bookings.append(booking)
     return bookings
 
 
 # --- SQL output ----------------------------------------------------------------
 
 def sql_value(v):
+    if v is None:
+        return "NULL"
     if isinstance(v, int):
         return str(v)
     if isinstance(v, datetime):
@@ -266,12 +351,19 @@ def write_sql(path, now, users, rooms, room_amenities, bookings):
     tables = {
         "`User`": [(u["id"], u["name"], u["email"], u["password_hash"], u["role"], u["status"])
                    for u in users],
-        "Room": [(r["id"], r["name"], r["floor"], r["capacity"], r["type"], r["code"], r["status"])
+        "Room": [(r["id"], r["name"], r["floor"], r["capacity"], r["code"], r["status"])
                  for r in rooms],
-        "Amenity": [(i, name) for i, (name, _, _) in enumerate(AMENITIES, start=1)],
+        "Amenity": [(i, name) for i, (name, _) in enumerate(AMENITIES, start=1)],
         "Room_Amenity": room_amenities,
         "Booking": [(b["id"], b["user_id"], b["room_id"], b["start"], b["end"],
                      b["purpose"], b["status"], b["created_at"]) for b in bookings],
+        "Booking_Member": [(b["id"], m) for b in bookings for m in b["members"]],
+        "CheckIn": [(b["id"], *b["checkin"]) for b in bookings if b["checkin"]],
+        "Penalty": [(b["id"], *b["penalty"]) for b in bookings if b["penalty"]],
+        "Ban": [(u["id"], start, end, f"{BAN_THRESHOLD} penalties within {BAN_WINDOW_DAYS} days")
+                for u in users for start, end in u["bans"]],
+        "Booking_Log": sorted(((b["id"], *entry) for b in bookings for entry in b["log"]),
+                              key=lambda row: (row[3], row[0])),
     }
     demo_emails = ", ".join(u["email"] for u in users[:3])
     with open(path, "w", encoding="utf-8") as f:
@@ -298,7 +390,8 @@ def main():
     for b in bookings:
         counts[b["status"]] = counts.get(b["status"], 0) + 1
     print(f"Wrote {OUTPUT}: {len(users)} users, {len(rooms)} rooms, "
-          f"{len(room_amenities)} room amenities, {len(bookings)} bookings {counts}")
+          f"{len(room_amenities)} room amenities, {len(bookings)} bookings {counts}, "
+          f"{sum(len(u['bans']) for u in users)} bans")
 
 
 if __name__ == "__main__":

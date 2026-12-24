@@ -4,10 +4,11 @@ How to build the local database and load sample data.
 
 | File | What it is |
 |---|---|
-| `schema.sql` | Tables and constraints. **Currently a draft** of the core tables, written so the seed generator could be tested. Hung owns this file and will check and update it. |
+| `schema.sql` | The 11 tables, their constraints and the default settings (the booking rules). Hung owns this file. |
 | `seed.sql` | Sample data. **Generated**: do not edit by hand, run `generate_seed.py` instead. |
 | `procedures.sql` | Stored procedures, triggers and events (not written yet). |
-| `views.sql` | Views and indexes (not written yet). |
+| `views.sql` | Indexes and reporting views. |
+| `check_seed.sql` | Checks the loaded sample data against the booking rules. |
 | `reset_db.sh` | Drops the database, recreates it and loads the files above in order. |
 | `generate_seed.py` | Writes `seed.sql`. |
 
@@ -50,10 +51,12 @@ Settings such as the number of users, the date range and the no-show rate are at
 `student.demo@vinuni.edu.vn`, `staff.demo@vinuni.edu.vn`, `librarian.demo@vinuni.edu.vn`.
 
 ### What the data looks like
-- About 300 users (mostly students, some staff, 5 librarians; a few inactive), 20 rooms (2 inactive), 6 amenities.
+- 300 users (mostly students, some staff, 5 librarians; a few inactive), 20 rooms with 4 to 10 seats (2 inactive), 6 amenities.
 - About 5,000 bookings: the past 60 days plus the next 7.
-- Every booking follows the rules: no overlapping bookings in a room, at most 2 hours, at most 2 bookings per user per day, 08:00–21:00 only, booked at most 7 days ahead, never by an inactive user or a librarian, never in an inactive room.
+- Every booking follows the rules: no overlapping bookings in a room, at most 2 hours, at most 2 bookings per user per day and 4 per week (Monday to Sunday), 08:00–21:00 only, on 15-minute marks, booked at most 7 days ahead, never by a banned user, an inactive user or a librarian, never in an inactive room.
 - Statuses match the time: past bookings are Completed, NoShow or Cancelled; bookings happening now can be CheckedIn; future ones are Confirmed or Cancelled.
+- Every booking has a creator and at least one member, and fits the room.
+- Check-ins, penalties, bans and log rows come from the same simulation, so they match the booking statuses.
 - Busier in the afternoon and on weekdays. A few users often do not show up, so the penalty reports have something to show.
 - The same random seed is used every time, so everyone gets the same data. Only the dates shift with the day you run it.
 
@@ -77,16 +80,18 @@ Sample data goes in **before** the triggers, procedures and events exist, becaus
 - the logging trigger would stamp every Booking_Log row with the load time, not the time the change actually happened;
 - the ban trigger would hand out bans based on load order, not the timeline.
 
-**The limitation:** nothing in the database checks the sample data, and nothing creates the rows that triggers would normally create. Today `seed.sql` has bookings marked `NoShow` and `Cancelled` with no matching Penalty, Ban, CheckIn or Booking_Log rows, because those tables are not in the draft schema yet.
+**The limitation:** the database does not check the sample data as it loads. So `generate_seed.py` writes the rows that triggers would normally create (Penalty, Ban, Booking_Log), and `check_seed.sql` checks the result.
 
-### How to overcome it in future development
+## Check the sample data
 
-1. **Generate the derived rows in the seed generator (planned next step).** `generate_seed.py` already simulates the library day by day, and it works out when each booking was checked in or cancelled. Extend it to write:
-   - CheckIn rows for CheckedIn and Completed bookings;
-   - Penalty rows for each no-show and each cancellation less than 30 minutes before the start;
-   - Ban rows, worked out in time order (3 penalties in 30 days → a 7-day ban), and skipping banned users when assigning bookings;
-   - Booking_Log rows with the simulated timestamps;
-   - Booking_Member rows, respecting room capacity and the minimum for group rooms.
-2. **Check the sample data after loading.** The triggers never see the sample data, so run checks that should return zero rows: overlapping bookings in a room, users with more than 2 bookings in a day, bookings made during a ban, NoShow bookings with a CheckIn row, and so on. The same queries also test the triggers and procedures later.
-3. **If the triggers should run on sample data**, load `procedures.sql` before `seed.sql`, and make the rules that cannot apply to history skip themselves while seeding. For example, `seed.sql` starts with `SET @seeding = 1;` and the trigger checks `IF @seeding IS NULL THEN ... END IF;`. A session variable only lasts for one connection, so the app is never affected. The log trigger would also need to accept a given timestamp.
-4. **Or split the file**: keep tables, views and indexes before the seed, and put only triggers and events in a file loaded after it. That needs a new file name and an update to `FILES` in `reset_db.sh`.
+Run this after `reset_db.sh`. Every line should show 0 problems.
+
+```bash
+mysql -u <user> -p -t <database> < database/check_seed.sql
+```
+
+It covers overlaps, limits, opening hours, group sizes, bans, check-ins, penalties and the log. The rule values come from `System_Setting`, so if you change a setting there, change the matching constant in `generate_seed.py` too.
+
+## If the triggers should run on sample data
+
+Load `procedures.sql` before `seed.sql`, and make the rules that cannot apply to history skip themselves while seeding. For example, `seed.sql` starts with `SET @seeding = 1;` and the trigger checks `IF @seeding IS NULL THEN ... END IF;`. A session variable only lasts for one connection, so the app is never affected.
