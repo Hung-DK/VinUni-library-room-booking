@@ -6,7 +6,7 @@ How to build the local database and load sample data.
 |---|---|
 | `schema.sql` | The 11 tables, their constraints and the default settings (the booking rules). Hung owns this file. |
 | `seed.sql` | Sample data. **Generated**: do not edit by hand, run `generate_seed.py` instead. |
-| `procedures.sql` | Stored procedures, triggers and events (not written yet). |
+| `procedures.sql` | Stored procedures, triggers and the scheduled event. |
 | `views.sql` | Indexes and reporting views. |
 | `check_seed.sql` | Checks the loaded sample data against the booking rules. |
 | `reset_db.sh` | Drops the database, recreates it and loads the files above in order. |
@@ -38,6 +38,23 @@ The script:
 
 To use a different settings file, set `ENV_FILE`, for example `ENV_FILE=test.env ./database/reset_db.sh`.
 
+## Stored procedures
+
+The application changes bookings only through these. Each one runs in its own transaction, so do not call it inside another.
+
+| Procedure | Parameters | Returns |
+|---|---|---|
+| `sp_create_booking` | user, room, start, end, purpose, members | `booking_id` |
+| `sp_modify_booking` | acting user, booking, room, start, end, purpose, members | |
+| `sp_cancel_booking` | acting user, booking | |
+| `sp_check_in` | user, room's `checkin_code` | `booking_id` |
+| `sp_check_out` | user, room's `checkin_code` | `booking_id` |
+
+- *Members* is a JSON array with the ids of the other people, for example `'[12, 57]'`. Do not include the creator.
+- The *acting user* is the creator or a librarian.
+- A broken rule raises error 1644 (SQLSTATE 45000) with a message that can be shown to the user. Times that are not on a 15-minute mark, or an end before the start, raise error 3819 from the `CHECK` constraints.
+- `ev_close_expired_bookings` runs every minute. It marks no-shows and completes bookings that have ended. To run it by hand: `CALL sp_close_expired_bookings();`
+
 ## Regenerate the sample data
 
 ```bash
@@ -62,7 +79,7 @@ Settings such as the number of users, the date range and the no-show rate are at
 
 ## Dates go stale: regenerate before a demo
 
-All dates are relative to the moment `generate_seed.py` runs (the time is written at the top of `seed.sql`). If you load an old `seed.sql`, bookings that were "upcoming" are now in the past but still `Confirmed`. Once the no-show event exists, its first run will mark them all as no-shows and create penalties and bans in bulk.
+All dates are relative to the moment `generate_seed.py` runs (the time is written at the top of `seed.sql`). If you load an old `seed.sql`, bookings that were "upcoming" are now in the past but still `Confirmed`. The first run of the no-show event will mark them all as no-shows and create penalties and bans in bulk.
 
 **Run the generator again before a demo, and whenever the data is more than a day or two old.**
 

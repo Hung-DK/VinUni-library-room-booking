@@ -1,0 +1,428 @@
+-- =====================================================================
+-- procedures.sql - stored procedures, triggers and the scheduled event
+--
+-- Load after seed.sql: the triggers must not run on the sample data.
+--
+-- The application changes bookings only through these procedures:
+--   sp_create_booking, sp_modify_booking, sp_cancel_booking,
+--   sp_check_in, sp_check_out
+-- Each one runs in its own transaction, so do not call it inside another.
+-- A broken rule raises SQLSTATE 45000 with a message for the user.
+--
+-- Locks are always taken in the same order, to avoid deadlocks:
+-- users (lowest id first), then the room, then an existing booking.
+-- Two habits keep it that way:
+--   * Lock a booking only by its primary key. Locking it through another
+--     index can deadlock with an UPDATE, which locks the row before the index.
+--   * Read into a variable with SELECT ... INTO. A subquery inside IF or
+--     RETURN makes MySQL lock every row it reads.
+-- =====================================================================
+
+DELIMITER $$
+
+-- ---------- Helpers --------------------------------------------------
+
+CREATE FUNCTION fn_setting(p_key VARCHAR(50)) RETURNS VARCHAR(50)
+READS SQL DATA
+BEGIN
+    DECLARE v_value VARCHAR(50);
+    SELECT setting_value INTO v_value FROM System_Setting WHERE setting_key = p_key;
+    RETURN v_value;
+END$$
+
+-- Start a transaction and lock every user it involves. Members are locked
+-- too, because the foreign keys to User would lock them later in any order.
+-- READ COMMITTED: checks made after waiting for a lock must see what the
+-- other transaction just committed, not an older snapshot.
+CREATE PROCEDURE sp_begin_and_lock_users(IN p_user_ids JSON)
+BEGIN
+    DECLARE v_user_id, v_found INT;
+    DECLARE v_done BOOLEAN DEFAULT FALSE;
+    DECLARE cur CURSOR FOR
+        SELECT DISTINCT j.id
+        FROM JSON_TABLE(p_user_ids, '$[*]' COLUMNS (id INT PATH '$')) AS j
+        ORDER BY j.id;
+    DECLARE CONTINUE HANDLER FOR NOT FOUND SET v_done = TRUE;
+
+    COMMIT;
+    SET TRANSACTION ISOLATION LEVEL READ COMMITTED;
+    START TRANSACTION;
+
+    OPEN cur;
+    lock_loop: LOOP
+        FETCH cur INTO v_user_id;
+        IF v_done THEN LEAVE lock_loop; END IF;
+        SELECT COUNT(*) INTO v_found FROM `User` WHERE user_id = v_user_id FOR UPDATE;
+    END LOOP;
+    CLOSE cur;
+END$$
+
+-- Lock the room, then check every rule for a new or modified booking.
+-- p_booking_id is the booking being modified, or 0 for a new one.
+-- The 15-minute marks, same day and end after start are CHECK constraints.
+CREATE PROCEDURE sp_check_booking_rules(
+    IN p_creator_id INT, IN p_room_id INT, IN p_start DATETIME, IN p_end DATETIME,
+    IN p_member_ids JSON, IN p_booking_id INT)
+BEGIN
+    DECLARE v_role, v_user_status, v_room_status VARCHAR(20);
+    DECLARE v_capacity, v_members, v_count INT;
+    DECLARE v_day, v_monday DATE;
+
+    SELECT capacity, status INTO v_capacity, v_room_status
+    FROM Room WHERE room_id = p_room_id FOR UPDATE;
+    IF NOT (v_room_status <=> 'Active') THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'This room is not available for booking';
+    END IF;
+
+    -- The creator
+    SELECT role, status INTO v_role, v_user_status FROM `User` WHERE user_id = p_creator_id;
+    IF NOT (v_user_status <=> 'Active') OR v_role = 'Librarian' THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Only active students and staff can book rooms';
+    END IF;
+    SELECT COUNT(*) INTO v_count FROM Ban
+    WHERE user_id = p_creator_id AND start_date <= NOW() AND end_date > NOW();
+    IF v_count > 0 THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'This user is banned from booking';
+    END IF;
+
+    -- The group
+    SELECT COUNT(DISTINCT u.user_id) INTO v_members
+    FROM JSON_TABLE(p_member_ids, '$[*]' COLUMNS (id INT PATH '$')) AS j
+    JOIN `User` u ON u.user_id = j.id
+    WHERE u.user_id <> p_creator_id;
+    IF NOT (JSON_LENGTH(p_member_ids) <=> v_members) THEN
+        SIGNAL SQLSTATE '45000'
+            SET MESSAGE_TEXT = 'Members must be different registered users, without the creator';
+    END IF;
+    IF 1 + v_members < fn_setting('min_group_size') THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'The group is too small';
+    END IF;
+    IF 1 + v_members > v_capacity THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'The group is larger than the room capacity';
+    END IF;
+
+    -- The time
+    IF p_start < NOW() THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'A booking cannot start in the past';
+    END IF;
+    IF p_start > NOW() + INTERVAL fn_setting('max_advance_days') DAY THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'This date is too far ahead';
+    END IF;
+    IF TIMESTAMPDIFF(MINUTE, p_start, p_end) > fn_setting('max_duration_minutes') THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'The booking is longer than allowed';
+    END IF;
+    IF TIME(p_start) < CAST(fn_setting('open_time') AS TIME)
+       OR TIME(p_end) > CAST(fn_setting('close_time') AS TIME) THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'The booking is outside opening hours';
+    END IF;
+
+    -- The creator's daily and weekly limits
+    SET v_day = DATE(p_start), v_monday = DATE(p_start) - INTERVAL WEEKDAY(p_start) DAY;
+    SELECT COUNT(*) INTO v_count FROM Booking
+    WHERE user_id = p_creator_id AND status <> 'Cancelled' AND booking_id <> p_booking_id
+      AND start_time >= v_day AND start_time < v_day + INTERVAL 1 DAY;
+    IF v_count >= fn_setting('max_bookings_per_day') THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'The daily booking limit is reached';
+    END IF;
+    SELECT COUNT(*) INTO v_count FROM Booking
+    WHERE user_id = p_creator_id AND status <> 'Cancelled' AND booking_id <> p_booking_id
+      AND start_time >= v_monday AND start_time < v_monday + INTERVAL 7 DAY;
+    IF v_count >= fn_setting('max_bookings_per_week') THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'The weekly booking limit is reached';
+    END IF;
+
+    -- Overlap. A Confirmed booking past its grace period no longer holds
+    -- the room, even if the event has not run yet (as in vw_room_status_now).
+    SELECT COUNT(*) INTO v_count FROM Booking
+    WHERE room_id = p_room_id AND booking_id <> p_booking_id
+      AND start_time >= v_day AND start_time < p_end AND end_time > p_start
+      AND (status = 'CheckedIn'
+           OR (status = 'Confirmed'
+               AND start_time > NOW() - INTERVAL fn_setting('noshow_grace_minutes') MINUTE));
+    IF v_count > 0 THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'The room is already booked at this time';
+    END IF;
+END$$
+
+-- ---------- Triggers -------------------------------------------------
+
+-- Audit log. The procedures put the acting user in @booking_actor; it is
+-- NULL when the scheduled event makes the change.
+CREATE TRIGGER trg_booking_insert_log AFTER INSERT ON Booking
+FOR EACH ROW
+    INSERT INTO Booking_Log (booking_id, old_status, new_status, changed_by)
+    VALUES (NEW.booking_id, NULL, NEW.status, @booking_actor)$$
+
+CREATE TRIGGER trg_booking_update_log AFTER UPDATE ON Booking
+FOR EACH ROW
+BEGIN
+    IF OLD.status <> NEW.status THEN
+        INSERT INTO Booking_Log (booking_id, old_status, new_status, changed_by)
+        VALUES (NEW.booking_id, OLD.status, NEW.status, @booking_actor);
+    END IF;
+END$$
+
+-- Ban the creator when a penalty reaches the threshold. Only penalties
+-- since the last ban ended count, so a banned user is not banned again.
+CREATE TRIGGER trg_penalty_ban AFTER INSERT ON Penalty
+FOR EACH ROW
+BEGIN
+    DECLARE v_user_id, v_penalties INT;
+    DECLARE v_last_ban_end DATETIME;
+
+    SELECT user_id INTO v_user_id FROM Booking WHERE booking_id = NEW.booking_id;
+    SELECT MAX(end_date) INTO v_last_ban_end FROM Ban WHERE user_id = v_user_id;
+
+    SELECT COUNT(*) INTO v_penalties
+    FROM Penalty p JOIN Booking b ON b.booking_id = p.booking_id
+    WHERE b.user_id = v_user_id
+      AND p.created_at > NEW.created_at - INTERVAL fn_setting('ban_window_days') DAY
+      AND p.created_at >= COALESCE(v_last_ban_end, p.created_at);
+
+    IF v_penalties >= fn_setting('ban_threshold') THEN
+        INSERT INTO Ban (user_id, start_date, end_date, reason)
+        VALUES (v_user_id, NEW.created_at,
+                NEW.created_at + INTERVAL fn_setting('ban_days') DAY,
+                CONCAT(fn_setting('ban_threshold'), ' penalties within ',
+                       fn_setting('ban_window_days'), ' days'));
+    END IF;
+END$$
+
+-- ---------- Booking procedures ---------------------------------------
+
+-- p_member_ids: the other people as a JSON array of user ids, e.g. '[12, 57]'.
+-- Returns one row with the new booking_id.
+CREATE PROCEDURE sp_create_booking(
+    IN p_user_id INT, IN p_room_id INT, IN p_start DATETIME, IN p_end DATETIME,
+    IN p_purpose VARCHAR(255), IN p_member_ids JSON)
+BEGIN
+    DECLARE v_booking_id INT;
+    DECLARE EXIT HANDLER FOR SQLEXCEPTION
+    BEGIN
+        ROLLBACK;
+        SET @booking_actor = NULL;
+        RESIGNAL;
+    END;
+
+    CALL sp_begin_and_lock_users(JSON_MERGE_PRESERVE(p_member_ids, JSON_ARRAY(p_user_id)));
+    CALL sp_check_booking_rules(p_user_id, p_room_id, p_start, p_end, p_member_ids, 0);
+
+    SET @booking_actor = p_user_id;
+    INSERT INTO Booking (user_id, room_id, start_time, end_time, purpose)
+    VALUES (p_user_id, p_room_id, p_start, p_end, p_purpose);
+    SET v_booking_id = LAST_INSERT_ID();
+    INSERT INTO Booking_Member (booking_id, user_id)
+    SELECT v_booking_id, j.id
+    FROM JSON_TABLE(p_member_ids, '$[*]' COLUMNS (id INT PATH '$')) AS j;
+    SET @booking_actor = NULL;
+    COMMIT;
+
+    SELECT v_booking_id AS booking_id;
+END$$
+
+-- Replace the room, time, purpose and members of an upcoming booking.
+-- p_actor_id is the creator or a librarian. The same rules apply to both.
+CREATE PROCEDURE sp_modify_booking(
+    IN p_actor_id INT, IN p_booking_id INT, IN p_room_id INT, IN p_start DATETIME,
+    IN p_end DATETIME, IN p_purpose VARCHAR(255), IN p_member_ids JSON)
+BEGIN
+    DECLARE v_creator_id, v_room_id INT;
+    DECLARE EXIT HANDLER FOR SQLEXCEPTION
+    BEGIN
+        ROLLBACK;
+        RESIGNAL;
+    END;
+
+    SELECT user_id INTO v_creator_id FROM Booking WHERE booking_id = p_booking_id;
+    CALL sp_begin_and_lock_users(
+        JSON_MERGE_PRESERVE(p_member_ids, JSON_ARRAY(v_creator_id, p_actor_id)));
+    SELECT room_id INTO v_room_id FROM Room WHERE room_id = p_room_id FOR UPDATE;
+    CALL sp_lock_upcoming_booking(p_actor_id, p_booking_id);
+    CALL sp_check_booking_rules(v_creator_id, p_room_id, p_start, p_end, p_member_ids, p_booking_id);
+
+    UPDATE Booking
+    SET room_id = p_room_id, start_time = p_start, end_time = p_end, purpose = p_purpose
+    WHERE booking_id = p_booking_id;
+    DELETE FROM Booking_Member WHERE booking_id = p_booking_id;
+    INSERT INTO Booking_Member (booking_id, user_id)
+    SELECT p_booking_id, j.id
+    FROM JSON_TABLE(p_member_ids, '$[*]' COLUMNS (id INT PATH '$')) AS j;
+    COMMIT;
+END$$
+
+-- p_actor_id is the creator or a librarian. A late cancellation gives the
+-- creator a penalty.
+CREATE PROCEDURE sp_cancel_booking(IN p_actor_id INT, IN p_booking_id INT)
+BEGIN
+    DECLARE v_creator_id INT;
+    DECLARE EXIT HANDLER FOR SQLEXCEPTION
+    BEGIN
+        ROLLBACK;
+        SET @booking_actor = NULL;
+        RESIGNAL;
+    END;
+
+    SELECT user_id INTO v_creator_id FROM Booking WHERE booking_id = p_booking_id;
+    CALL sp_begin_and_lock_users(JSON_ARRAY(v_creator_id, p_actor_id));
+    CALL sp_lock_upcoming_booking(p_actor_id, p_booking_id);
+
+    SET @booking_actor = p_actor_id;
+    UPDATE Booking SET status = 'Cancelled' WHERE booking_id = p_booking_id;
+    INSERT INTO Penalty (booking_id, reason)
+    SELECT booking_id, 'LateCancel' FROM Booking
+    WHERE booking_id = p_booking_id
+      AND start_time < NOW() + INTERVAL fn_setting('late_cancel_minutes') MINUTE;
+    SET @booking_actor = NULL;
+    COMMIT;
+END$$
+
+-- Used by modify and cancel: lock the booking, and check that this user may
+-- change it and that it has not started.
+CREATE PROCEDURE sp_lock_upcoming_booking(IN p_actor_id INT, IN p_booking_id INT)
+BEGIN
+    DECLARE v_creator_id, v_is_librarian INT;
+    DECLARE v_status VARCHAR(20);
+    DECLARE v_start DATETIME;
+
+    SELECT user_id, status, start_time INTO v_creator_id, v_status, v_start
+    FROM Booking WHERE booking_id = p_booking_id FOR UPDATE;
+    IF v_creator_id IS NULL THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'This booking does not exist';
+    END IF;
+    SELECT COUNT(*) INTO v_is_librarian FROM `User`
+    WHERE user_id = p_actor_id AND role = 'Librarian' AND status = 'Active';
+    IF NOT (p_actor_id <=> v_creator_id) AND v_is_librarian = 0 THEN
+        SIGNAL SQLSTATE '45000'
+            SET MESSAGE_TEXT = 'Only the creator or a librarian can change this booking';
+    END IF;
+    IF v_status <> 'Confirmed' OR v_start <= NOW() THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Only upcoming bookings can be changed';
+    END IF;
+END$$
+
+-- ---------- Check-in and check-out -----------------------------------
+
+-- p_checkin_code comes from the room's QR code. The booking is found from
+-- the room, the time and the user, who is the creator or a member.
+-- Returns one row with the booking_id.
+CREATE PROCEDURE sp_check_in(IN p_user_id INT, IN p_checkin_code VARCHAR(10))
+BEGIN
+    DECLARE v_booking_id, v_room_id INT;
+    DECLARE EXIT HANDLER FOR SQLEXCEPTION
+    BEGIN
+        ROLLBACK;
+        SET @booking_actor = NULL;
+        RESIGNAL;
+    END;
+
+    CALL sp_begin_and_lock_users(JSON_ARRAY(p_user_id));
+    -- Lock the room, so nobody can book it as unclaimed at the same moment.
+    SELECT room_id INTO v_room_id FROM Room WHERE checkin_code = p_checkin_code FOR UPDATE;
+    SELECT b.booking_id INTO v_booking_id
+    FROM Booking b
+    WHERE b.room_id = v_room_id
+      AND b.status = 'Confirmed'
+      AND b.start_time <= NOW() + INTERVAL fn_setting('checkin_open_minutes') MINUTE
+      AND b.start_time >  NOW() - INTERVAL fn_setting('noshow_grace_minutes') MINUTE
+      AND (b.user_id = p_user_id
+           OR EXISTS (SELECT 1 FROM Booking_Member m
+                      WHERE m.booking_id = b.booking_id AND m.user_id = p_user_id))
+    ORDER BY b.start_time LIMIT 1;
+
+    -- Check again while locking: the booking may just have changed.
+    SET @booking_actor = p_user_id;
+    UPDATE Booking SET status = 'CheckedIn'
+    WHERE booking_id = v_booking_id AND room_id = v_room_id AND status = 'Confirmed'
+      AND start_time <= NOW() + INTERVAL fn_setting('checkin_open_minutes') MINUTE
+      AND start_time >  NOW() - INTERVAL fn_setting('noshow_grace_minutes') MINUTE;
+    IF ROW_COUNT() = 0 THEN
+        SIGNAL SQLSTATE '45000'
+            SET MESSAGE_TEXT = 'You have no booking to check in to in this room now';
+    END IF;
+    INSERT INTO CheckIn (booking_id, checked_in_by) VALUES (v_booking_id, p_user_id);
+    SET @booking_actor = NULL;
+    COMMIT;
+
+    SELECT v_booking_id AS booking_id;
+END$$
+
+CREATE PROCEDURE sp_check_out(IN p_user_id INT, IN p_checkin_code VARCHAR(10))
+BEGIN
+    DECLARE v_booking_id INT;
+    DECLARE EXIT HANDLER FOR SQLEXCEPTION
+    BEGIN
+        ROLLBACK;
+        SET @booking_actor = NULL;
+        RESIGNAL;
+    END;
+
+    CALL sp_begin_and_lock_users(JSON_ARRAY(p_user_id));
+    SELECT b.booking_id INTO v_booking_id
+    FROM Booking b JOIN Room r ON r.room_id = b.room_id
+    WHERE r.checkin_code = p_checkin_code
+      AND b.status = 'CheckedIn'
+      AND (b.user_id = p_user_id
+           OR EXISTS (SELECT 1 FROM Booking_Member m
+                      WHERE m.booking_id = b.booking_id AND m.user_id = p_user_id))
+    ORDER BY b.start_time LIMIT 1;
+
+    SET @booking_actor = p_user_id;
+    UPDATE Booking SET status = 'Completed'
+    WHERE booking_id = v_booking_id AND status = 'CheckedIn';
+    IF ROW_COUNT() = 0 THEN
+        SIGNAL SQLSTATE '45000'
+            SET MESSAGE_TEXT = 'You have no booking to check out of in this room';
+    END IF;
+    UPDATE CheckIn SET checkout_time = NOW() WHERE booking_id = v_booking_id;
+    SET @booking_actor = NULL;
+    COMMIT;
+
+    SELECT v_booking_id AS booking_id;
+END$$
+
+-- ---------- Scheduled event ------------------------------------------
+
+-- Complete bookings that have ended, and turn missed ones into no-shows.
+-- Each booking has its own transaction, so users are never blocked for long.
+-- Safe to run twice: each UPDATE checks the status again.
+CREATE PROCEDURE sp_close_expired_bookings()
+BEGIN
+    DECLARE v_booking_id, v_creator_id INT;
+    DECLARE v_done BOOLEAN DEFAULT FALSE;
+    DECLARE cur CURSOR FOR
+        SELECT booking_id, user_id FROM Booking
+        WHERE (status = 'Confirmed'
+               AND start_time <= NOW() - INTERVAL fn_setting('noshow_grace_minutes') MINUTE)
+           OR (status = 'CheckedIn' AND end_time <= NOW())
+        ORDER BY start_time;
+    DECLARE CONTINUE HANDLER FOR NOT FOUND SET v_done = TRUE;
+    DECLARE EXIT HANDLER FOR SQLEXCEPTION
+    BEGIN
+        ROLLBACK;
+        RESIGNAL;
+    END;
+
+    SET @booking_actor = NULL;
+    OPEN cur;
+    booking_loop: LOOP
+        FETCH cur INTO v_booking_id, v_creator_id;
+        IF v_done THEN LEAVE booking_loop; END IF;
+        CALL sp_begin_and_lock_users(JSON_ARRAY(v_creator_id));
+        UPDATE Booking SET status = 'NoShow'
+        WHERE booking_id = v_booking_id AND status = 'Confirmed';
+        IF ROW_COUNT() = 1 THEN
+            INSERT INTO Penalty (booking_id, reason) VALUES (v_booking_id, 'NoShow');
+        ELSE
+            UPDATE Booking SET status = 'Completed'
+            WHERE booking_id = v_booking_id AND status = 'CheckedIn' AND end_time <= NOW();
+        END IF;
+        COMMIT;
+    END LOOP;
+    CLOSE cur;
+END$$
+
+CREATE EVENT ev_close_expired_bookings
+ON SCHEDULE EVERY 1 MINUTE
+DO CALL sp_close_expired_bookings()$$
+
+DELIMITER ;
