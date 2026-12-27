@@ -130,7 +130,7 @@ Rules are based on the official [VinUni Library Policies for Users](https://poli
 | Layer | Technology |
 |---|---|
 | Database | **MySQL 8.0** |
-| Backend | **Python 3 + Flask** (MySQL connector / PyMySQL) |
+| Backend | **Python 3 + Flask** (`mysql-connector-python`) |
 | Frontend | **HTML, CSS, Jinja2 templates** (optionally Bootstrap) |
 | Tools | MySQL Workbench, Git & GitHub, draw.io / dbdiagram.io (ERD) |
 
@@ -152,24 +152,19 @@ All members share responsibility for testing, documentation and the final presen
 
 ![Gantt chart, 7 to 28 December 2026](docs/gantt.png)
 
+> The chart shows our original plan. The table below has the current dates.
+
 | Activity | Deliverables | Due |
 |---|---|---|
 | **Team registration and topic** | README, public repository | 13 Dec |
 | **Peer review** | Reviews of other teams' proposals | 18 Dec |
-| **1. Conceptual & logical design** | Requirements, ERD, 3NF, DDL, design document | 25 Dec |
-| **2. Physical implementation** | Schema, sample data, views, indexes, procedures, triggers, event | 23 Dec |
-| **Web application** | Flask pages and reports | 25 Dec |
-| **3. Verification & validation** | Rule, concurrency and end-to-end tests | 27 Dec |
-| **4. Performance testing** | Execution plans before and after indexing | 26 Dec |
-| **5. Final presentation** | Final submission and slides, then demo and Q&A | 27 and 28 Dec |
-
----|---|---|---|
-| **1. Planning** | Week 1 | Team formation, topic selection, requirements, GitHub setup | This README, public repository |
-| **2. Database Design** | Week 2 | ERD, relational schema, normalisation to 3NF, business rule mapping | ERD, schema document |
-| **3. Implementation (DB)** | Weeks 3–4 | DDL scripts, constraints, sample data, stored procedures, triggers, events, views, indexes | `schema.sql`, `seed.sql`, `procedures.sql` |
-| **4. Implementation (App)** | Weeks 4–5 | Flask backend, HTML pages, connecting the application to the database | Working web application |
-| **5. Testing & Optimisation** | Week 6 | Functional tests, concurrency test for double booking, `EXPLAIN` analysis and index tuning | Test report |
-| **6. Final Delivery** | Week 7 | Final report, demo and presentation slides | Final report, demo, presentation |
+| **1. Conceptual & logical design** | Requirements, ERD, 3NF, DDL, design document | 28 Dec |
+| **2. Physical implementation** | Schema, sample data, views, indexes, procedures, triggers, event, security | 28 Dec |
+| **Web application** | Flask pages and reports | 30 Dec |
+| **3. Verification & validation** | Rule, concurrency, security and end-to-end tests | 31 Dec |
+| **4. Performance testing** | Execution plans before and after indexing | 31 Dec |
+| **5. Final submission** | PDF report, PDF slides, code on GitHub | 1 Jan |
+| **Final presentation** | Demo and Q&A | 4 or 8 Jan |
 
 ---
 
