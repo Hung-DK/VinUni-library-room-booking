@@ -12,6 +12,8 @@ FILES=(schema.sql seed.sql procedures.sql views.sql)
 
 die() { echo "error: $*" >&2; exit 1; }
 
+command -v mysql > /dev/null \
+    || die "mysql command not found. Add MySQL's bin folder to PATH (see database/README.md)."
 [[ -f "$ENV_FILE" ]] || die "$ENV_FILE not found. Copy .env.example to .env and fill it in."
 
 # Read KEY=value from the env file without executing it as shell code.
@@ -39,7 +41,10 @@ pw="${DB_PASSWORD//\\/\\\\}"
 pw="${pw//\"/\\\"}"
 printf '[client]\nhost=%s\nuser=%s\npassword="%s"\n' "$DB_HOST" "$DB_USER" "$pw" > "$CNF"
 
-run_mysql() { mysql --defaults-extra-file="$CNF" "$@"; }
+# Use Vietnam time. The no-show event keeps the time zone it is created with.
+run_mysql() {
+    mysql --defaults-extra-file="$CNF" --init-command="SET time_zone='+07:00'" "$@"
+}
 
 echo "Recreating database '$DB_NAME' on $DB_HOST"
 run_mysql -e "DROP DATABASE IF EXISTS \`$DB_NAME\`;

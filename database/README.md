@@ -14,12 +14,21 @@ How to build the local database and load sample data.
 
 ## Setup (once)
 
-1. Install MySQL 8.0 or later and make sure the `mysql` command works.
+1. Install MySQL 8.0 or later and make sure the `mysql` command works. On Windows, use Git Bash for all commands here. If it says `mysql: command not found`, add MySQL's `bin` folder to `PATH`, with your version number:
+   ```bash
+   export PATH="$PATH:/c/Program Files/MySQL/MySQL Server 8.0/bin"
+   ```
+   This lasts until you close the terminal. Put the line in `~/.bashrc` to keep it.
 2. Copy `.env.example` to `.env` in the repository root and fill in `DB_HOST`, `DB_USER`, `DB_PASSWORD` and `DB_NAME`.
 3. Create a virtual environment and install the Python packages:
    ```bash
+   # Windows
+   python -m venv .venv
+   .venv/Scripts/python -m pip install -r requirements.txt
+
+   # macOS / Linux
    python3 -m venv .venv
-   .venv/bin/pip install -r requirements.txt
+   .venv/bin/python -m pip install -r requirements.txt
    ```
 
 ## Rebuild the database
@@ -58,7 +67,7 @@ The application changes bookings only through these. Each one runs in its own tr
 ## Regenerate the sample data
 
 ```bash
-.venv/bin/python database/generate_seed.py
+.venv/Scripts/python database/generate_seed.py   # macOS / Linux: .venv/bin/python
 ./database/reset_db.sh
 ```
 
