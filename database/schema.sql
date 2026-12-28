@@ -1,6 +1,6 @@
 -- =====================================================================
 -- VinUni Library Study Room Booking System - schema.sql
--- MySQL 8.0 (CHECK constraints need 8.0.16 or later)
+-- MySQL 26.7.0 (CHECK constraints need 8.0.16 or later)
 --
 -- Creates the 11 tables and the default system settings.
 -- Secondary indexes and views are in views.sql.
