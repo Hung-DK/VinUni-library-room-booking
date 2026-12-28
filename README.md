@@ -129,10 +129,10 @@ Rules are based on the official [VinUni Library Policies for Users](https://poli
 
 | Layer | Technology |
 |---|---|
-| Database | **MySQL 8.0** |
+| Database | **MySQL 26.7.0** |
 | Backend | **Python 3 + Flask** (`mysql-connector-python`) |
 | Frontend | **HTML, CSS, Jinja2 templates** (optionally Bootstrap) |
-| Tools | MySQL Workbench, Git & GitHub, draw.io / dbdiagram.io (ERD) |
+| Tools | MySQL Workbench 26.7.0, Git & GitHub, draw.io / dbdiagram.io (ERD) |
 
 ---
 
@@ -150,9 +150,7 @@ All members share responsibility for testing, documentation and the final presen
 
 ## 📅 Project Timeline
 
-![Gantt chart, 7 to 28 December 2026](docs/gantt.png)
-
-> The chart shows our original plan. The table below has the current dates.
+![Gantt chart, 7 December 2026 to 8 January 2027](docs/gantt.png)
 
 | Activity | Deliverables | Due |
 |---|---|---|
@@ -161,7 +159,7 @@ All members share responsibility for testing, documentation and the final presen
 | **1. Conceptual & logical design** | Requirements, ERD, 3NF, DDL, design document | 28 Dec |
 | **2. Physical implementation** | Schema, sample data, views, indexes, procedures, triggers, event, security | 28 Dec |
 | **Web application** | Flask pages and reports | 30 Dec |
-| **3. Verification & validation** | Rule, concurrency, security and end-to-end tests | 31 Dec |
+| **3. Verification & validation** | Rule, concurrency, security and end-to-end tests | 31 Dec to 1 Jan |
 | **4. Performance testing** | Execution plans before and after indexing | 31 Dec |
 | **5. Final submission** | PDF report, PDF slides, code on GitHub | 1 Jan |
 | **Final presentation** | Demo and Q&A | 4 or 8 Jan |
