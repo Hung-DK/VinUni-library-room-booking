@@ -1,0 +1,6 @@
+{% extends "base.html" %}
+{% block title %}Home{% endblock %}
+{% block content %}
+<h1 class="h3">Hello, {{ g.user.full_name }}</h1>
+<p>You are logged in as {{ g.user.email }} ({{ g.user.role }}).</p>
+{% endblock %}

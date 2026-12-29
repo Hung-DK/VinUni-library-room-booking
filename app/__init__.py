@@ -1,0 +1,65 @@
+"""Create the Flask app: settings, pages, CSRF protection and error pages."""
+
+import os
+from pathlib import Path
+
+from dotenv import dotenv_values
+from flask import Flask, render_template, request
+from flask_wtf.csrf import CSRFProtect
+from werkzeug.exceptions import HTTPException
+
+from app import admin, auth
+
+# The settings the app uses. DB_USER and DB_PASSWORD are left out on purpose:
+# that account is for setup only, so the app never even reads its password.
+SETTINGS = ("SECRET_KEY", "PASSWORD_KEY", "DB_HOST", "DB_NAME",
+            "DB_MEMBER_PASSWORD", "DB_LIBRARIAN_PASSWORD", "DB_REPORT_PASSWORD")
+
+ERROR_TEXT = {
+    400: "This form has expired. Go back, reload the page and try again.",
+    403: "You do not have access to this page.",
+    404: "This page does not exist.",
+    500: "Something went wrong. Please try again later.",
+}
+
+
+def read_settings(env_file):
+    """Read the settings, and refuse to start if one is empty or still the example."""
+    # interpolate=False: a $ in a password is just a character
+    values = dotenv_values(env_file, interpolate=False)
+    missing = [name for name in SETTINGS
+               if not values.get(name) or values[name].startswith("change-me")]
+    if missing:
+        raise RuntimeError(
+            f"Set {', '.join(missing)} in {env_file}. To make a value, run: "
+            'python -c "import secrets; print(secrets.token_hex(32))"')
+    return {name: values[name] for name in SETTINGS}
+
+
+def show_error(error):
+    text = ERROR_TEXT.get(error.code, "This request could not be completed.")
+    return render_template("error.html", code=error.code, text=text), error.code
+
+
+def do_not_store(response):
+    """After a logout on a shared computer, Back must not show the old pages."""
+    if request.endpoint != "static":
+        response.headers["Cache-Control"] = "no-store"
+    return response
+
+
+def create_app(env_file=None):
+    app = Flask(__name__)
+    env_file = env_file or os.environ.get("ENV_FILE") or Path(app.root_path).parent / ".env"
+    app.config.update(read_settings(env_file))
+    app.config.update(SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Lax")
+
+    app.register_blueprint(auth.bp)
+    app.register_blueprint(admin.bp)
+    CSRFProtect(app)   # every POST needs the token from our own form
+
+    app.after_request(do_not_store)
+
+    # Also covers unexpected errors: Flask logs them and turns them into a 500.
+    app.register_error_handler(HTTPException, show_error)
+    return app
