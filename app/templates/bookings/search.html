@@ -87,8 +87,8 @@
         </div>
         <div class="bar">{{ ui.day_bar(plan, room.room_id) }}</div>
         <a class="book btn btn-outline-primary" aria-label="Book {{ room.room_name }}"
-           href="{{ url_for('bookings.new', room_id=room.room_id, date=values.date,
-                            start=values.start, end=values.end) }}">Book</a>
+           href="{{ url_for('bookings.new', room_id=room.room_id, date=values.date, start=values.start,
+                            end=values.end, people=values.people, amenity=amenity_ids, sort=sort) }}">Book</a>
       </li>
       {% endfor %}
     </ul>

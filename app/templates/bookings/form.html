@@ -90,8 +90,10 @@
           {% if booking %}
           <a class="btn btn-outline-primary" href="{{ back_url }}">Keep it as it was</a>
           {% else %}
-          <a class="btn btn-outline-primary" href="{{ url_for('bookings.search', date=values.date,
-              start=values.start, end=values.end) }}">Back to search</a>
+          {# The rest of the search is only in the address of this page #}
+          <a class="btn btn-outline-primary" href="{{ url_for('bookings.search', _anchor='results', date=values.date,
+              start=values.start, end=values.end, people=request.args.people,
+              amenity=request.args.getlist('amenity'), sort=request.args.sort) }}">Back to search</a>
           {% endif %}
         </div>
       </div>

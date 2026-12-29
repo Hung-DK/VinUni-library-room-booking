@@ -1,5 +1,6 @@
 """Search, booking, editing, cancelling, check-in and check-out in the web app."""
 
+import html
 import re
 from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
@@ -71,6 +72,20 @@ def test_search_to_booking_in_three_steps(make_user, room, tomorrow, book, booki
     page = user.client.get("/bookings").text
     assert "Your room is booked" in page and room.name in page and "Group project" in page
     assert len(bookings_of(user)) == 1
+
+
+def test_back_to_search_shows_the_same_search_again(make_user, room, tomorrow, admin_sql):
+    """Also after the booking form was refused."""
+    client, more = make_user().client, "&amenity={}&amenity={}&sort=capacity"
+    amenities = [row["amenity_id"] for row in admin_sql("SELECT amenity_id FROM Amenity ORDER BY amenity_id LIMIT 2")]
+    for amenity in amenities:
+        admin_sql("INSERT INTO Room_Amenity VALUES (%s, %s)", (room.id, amenity))
+    search = search_url(tomorrow, people=4, more=more.format(*amenities))
+    results = html.unescape(client.get(search).text)
+    link = re.search(rf'href="(/bookings/new\?room_id={room.id}&[^"]*)"', results)[1]
+    for page in (client.get(link).text, post(client, link, {"date": tomorrow, "start": "10:00", "end": "11:00"}).text):
+        assert f'href="{search}#results"' in html.unescape(page)
+    assert f'/search?date={tomorrow}&start=' in html.unescape(client.get(f"/bookings/new?date={tomorrow}").text)
 
 
 def test_booked_room_is_not_offered_until_it_is_cancelled(make_user, room, tomorrow, book, bookings_of):
