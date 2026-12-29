@@ -30,12 +30,13 @@
       </a>
       {% if g.user %}
       {% if g.user.role == 'Librarian' %}
-      {% set pages = [('home.index', 'Today', 'clock'), ('admin.index', 'Bookings', 'calendar'),
+      {% set pages = [('home.index', 'Today', 'clock'), ('admin.index', 'Bookings', 'list'),
                       ('admin.rooms', 'Rooms', 'door'), ('admin.users', 'Users', 'users'),
                       ('reports.index', 'Reports', 'chart'), ('admin.settings', 'Settings', 'settings')] %}
       {% else %}
-      {% set pages = [('home.index', 'Today', 'door'), ('bookings.search', 'Find a room', 'search'),
-                      ('bookings.index', 'My bookings', 'calendar'), ('bookings.checkin', 'Check in', 'scan')] %}
+      {% set pages = [('home.index', 'Today', 'door'), ('home.calendar', 'Calendar', 'calendar'),
+                      ('bookings.search', 'Find a room', 'search'), ('bookings.index', 'My bookings', 'list'),
+                      ('bookings.checkin', 'Check in', 'scan')] %}
       {% endif %}
       {# On a phone, style.css moves this to the bottom of the screen #}
       <nav class="site-nav" aria-label="Main">

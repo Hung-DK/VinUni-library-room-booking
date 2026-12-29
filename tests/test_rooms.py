@@ -112,7 +112,7 @@ def test_booking_form_suggests_a_time(make_user, room):
 def test_pages_follow_our_security_policy(make_user):
     """The browser blocks inline styles and scripts, so no page may need them."""
     user = make_user()
-    for url in ("/", "/search", "/bookings", "/bookings/new", "/checkin"):
+    for url in ("/", "/calendar", "/search", "/bookings", "/bookings/new", "/checkin"):
         reply = user.client.get(url)
         assert "default-src 'self'" in reply.headers["Content-Security-Policy"]
         assert "style=" not in reply.text and "<style" not in reply.text

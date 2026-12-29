@@ -1,0 +1,348 @@
+"""The calendar of all rooms: when is each room free on one day, and which rooms are free at one
+time? Also how this page and the home page stay fresh."""
+
+import re
+from datetime import timedelta
+
+import mysql.connector
+import pytest
+
+
+@pytest.fixture
+def now(admin_sql):
+    return admin_sql("SELECT NOW() AS now")[0]["now"]
+
+
+@pytest.fixture
+def day(now):
+    """The day after tomorrow. Nothing on it is over, and all of it can be booked."""
+    return now + timedelta(days=2)
+
+
+@pytest.fixture
+def book(admin_sql, make_user, room, day):
+    """Book the test room on this day, for example book("10:00", "11:30")."""
+    def insert(start, end, status="Confirmed"):
+        admin_sql("INSERT INTO Booking (user_id, room_id, start_time, end_time, purpose, status) "
+                  "VALUES (%s, %s, %s, %s, 'Group project', %s)",
+                  (make_user().id, room.id, f"{day:%Y-%m-%d} {start}", f"{day:%Y-%m-%d} {end}", status))
+    return insert
+
+
+@pytest.fixture
+def open_all_day(setting):
+    setting("open_time", "00:00")
+    setting("close_time", "23:59")
+
+
+def calendar(user, day="", time=""):
+    if hasattr(day, "year"):
+        day = f"{day:%Y-%m-%d}"
+    reply = user.client.get("/calendar", query_string={"day": day, "time": time})
+    assert reply.status_code == 200
+    return reply.text.replace("&amp;", "&")
+
+
+def row_of(name, page):
+    """The part of the page about this room."""
+    return page.split(f">{name}</a>")[1].split("</li>")[0]
+
+
+def link_of(name, page):
+    """Where the name of this room leads to."""
+    return re.search(r'href="([^"]+)">$', page.split(f"{name}</a>")[0]).group(1)
+
+
+def places(row):
+    """The free times to tap on, for example [("10:00", "11:00")]."""
+    return re.findall(r'<a class="place" [^>]*&start=([\d:]+)&end=([\d:]+)"', row)
+
+
+def full(*hours):
+    return [(f"{hour:02}:00", f"{hour + 1:02}:00") for hour in hours]
+
+
+def choices(label, page):
+    """The row of days or of times: {text: address}, and the text of the chosen one."""
+    row = re.search(rf'<nav class="days" aria-label="{label}".*?</nav>', page, re.S).group()
+    links = re.findall(r"<a href=\"([^\"]+)\"(.*?)<strong>(.*?)</strong>", row, re.S)
+    return {text: address for address, _, text in links}, [text for _, more, text in links if "aria-current" in more]
+
+
+# ---------- The days and the times to choose from ----------
+
+@pytest.mark.parametrize("days_ahead", [0, 7, 14, 30])
+def test_one_link_for_every_day_that_can_be_booked(make_user, now, setting, days_ahead):
+    setting("max_advance_days", str(days_ahead))
+    row = re.search(r'aria-label="Day".*?</nav>', calendar(make_user()), re.S).group()
+    assert re.findall(r'href="([^"]+)"', row) == [
+        f"/calendar?day={now + timedelta(days=number):%Y-%m-%d}#day" for number in range(days_ahead + 1)]
+
+
+def test_only_days_that_can_be_booked(make_user, now, day):
+    user = make_user()
+    days = [f"{now + timedelta(days=number):%Y-%m-%d}" for number in (-1, 0, 8)]
+    for wrong in days + ["x", "2026-02-31", "0000-00-00", "9999-12-31", "2026-1-1", " ", "\0", "Ω", "1" * 5000]:
+        page = calendar(user, wrong)
+        assert "Today, " in page and choices("Day", page)[1] == ["Today"], wrong[:20]
+    assert choices("Day", calendar(user, now + timedelta(days=7)))[1] == [f"{now:%a}"]
+    page = calendar(user, day)
+    assert f"{day:%A %d %B}</h2>" in page and "Today, " not in page
+
+
+def test_the_full_opening_hours_can_be_chosen(make_user, day, setting):
+    user = make_user()
+    times, chosen = choices("Time", calendar(user, day))
+    assert list(times) == ["All day"] + [f"{hour}:00" for hour in range(8, 21)] and chosen == ["All day"]
+    for wrong in ("7:00", "07:00", "21:00", "24:00", "14:30", "14", "14:00:00", "x", " ", "\0", "Ω", "1" * 5000):
+        assert choices("Time", calendar(user, day, wrong))[1] == ["All day"], wrong[:20]
+    setting("open_time", "09:30")
+    setting("close_time", "12:00")
+    assert list(choices("Time", calendar(user, day))[0]) == ["All day", "10:00", "11:00"]
+
+
+def test_the_links_keep_the_day_and_the_time(make_user, day):
+    page, date = calendar(make_user(), day, "14:00"), f"{day:%Y-%m-%d}"
+    times, chosen = choices("Time", page)
+    assert chosen == ["14:00"] and times["15:00"] == f"/calendar?day={date}&time=15:00#time"
+    assert times["All day"] == f"/calendar?day={date}#time"
+    assert choices("Day", page)[0][f"{day:%a}"] == f"/calendar?day={date}&time=14:00#day"
+
+
+# ---------- All day ----------
+
+@pytest.mark.parametrize("bookings, expected", [
+    ([], full(*range(8, 21))),
+    # During a booking nothing can start. After it, the first quarter of an hour that is free again
+    ([("10:00", "11:30")], full(8, 9) + [("11:30", "12:30")] + full(*range(12, 21))),
+    # A suggested booking ends when the next one starts, or when the library closes
+    ([("10:15", "10:45")], full(8, 9) + [("10:00", "10:15")] + full(*range(11, 21))),
+    ([("09:30", "10:00"), ("10:00", "20:45")], full(8) + [("09:00", "09:30"), ("20:45", "21:00")]),
+    ([("08:00", "21:00")], [])])
+def test_free_times_to_tap_on(make_user, room, book, day, bookings, expected):
+    for start, end in bookings:
+        book(start, end)
+    row = row_of(room.name, calendar(make_user(), day))
+    assert places(row) == expected and row.count('class="busy"') == len(bookings)
+    text = ", ".join(f"{start} to {end}" for start, end in bookings)
+    assert f'aria-label="{f"Booked {text}" if text else "No bookings"}"' in row
+
+
+def test_a_free_time_opens_the_filled_in_form(make_user, room, book, day):
+    book("10:00", "11:30")
+    user = make_user()
+    link = re.search(r'href="([^"]+start=11:30[^"]+)"', row_of(room.name, calendar(user, day))).group(1)
+    page = user.client.get(link).text
+    assert f'value="{room.id}" selected' in page and f'name="date" value="{day:%Y-%m-%d}"' in page
+    assert re.findall(r"<option selected>(.*?)<", page) == ["11:30", "12:30"]
+
+
+def test_cancelled_bookings_leave_the_room_free(make_user, room, book, day):
+    book("10:00", "11:00", "Cancelled")
+    assert places(row_of(room.name, calendar(make_user(), day))) == full(*range(8, 21))
+
+
+def test_free_times_follow_the_longest_booking(make_user, room, day, setting):
+    setting("max_duration_minutes", "30")
+    assert places(row_of(room.name, calendar(make_user(), day)))[:2] == [("08:00", "08:30"), ("09:00", "09:30")]
+
+
+def test_free_times_begin_when_the_library_opens(make_user, room, day, setting):
+    setting("open_time", "08:30")
+    setting("close_time", "10:15")
+    page = calendar(make_user(), day)
+    assert places(row_of(room.name, page)) == [("08:30", "09:30"), ("09:00", "10:00"), ("10:00", "10:15")]
+    assert list(choices("Time", page)[0]) == ["All day", "9:00", "10:00"]
+
+
+def test_bookings_outside_the_opening_hours(make_user, room, book, day):
+    """The hours can change after a booking."""
+    for start, end in (("06:00", "07:00"), ("07:00", "09:00"), ("22:00", "23:00")):
+        book(start, end)
+    user = make_user()
+    assert places(row_of(room.name, calendar(user, day))) == full(*range(9, 21))
+    assert "until closing" in row_of(room.name, calendar(user, day, "20:00"))
+
+
+def test_everything_is_drawn_in_the_right_place(make_user, room, book, day, setting):
+    """The library is open for ten hours here, so one hour is 10% of the width."""
+    setting("open_time", "08:00")
+    setting("close_time", "18:00")
+    book("10:00", "11:30")
+    user = make_user()
+    row = row_of(room.name, calendar(user, day))
+    assert '<rect class="busy" x="20.0%" width="15.0%"' in row
+    assert re.search(r'start=12:00&end=13:00"><rect x="40.0%"\s+width="10.0%"', row)
+    assert '<rect class="chosen" x="60.0%" width="10.0%"' in row_of(room.name, calendar(user, day, "14:00"))
+
+
+# ---------- At one time ----------
+
+@pytest.mark.parametrize("bookings, title, until, link", [
+    ([], "Free", "closing", "&start=14:00&end=15:00"),
+    ([("13:00", "14:00")], "Free", "closing", "&start=14:00&end=15:00"),
+    ([("14:15", "15:00")], "Free", "14:15", "&start=14:00&end=14:15"),
+    # The room is booked: the link suggests the first free time after it
+    ([("14:00", "15:00")], "Booked", "15:00", "&start=15:00&end=16:00"),
+    ([("13:15", "14:30"), ("15:00", "16:00")], "Booked", "14:30", "&start=14:30&end=15:00"),
+    ([("13:00", "21:00")], "Booked", "closing", "")])
+def test_free_or_booked_at_two(make_user, room, book, day, bookings, title, until, link):
+    for start, end in bookings:
+        book(start, end)
+    page = calendar(make_user(), day, "14:00")
+    assert page.split(f">{room.name}</a>")[0].rsplit("<h3", 1)[1].startswith(f' class="mb-2">{title}</h3>')
+    assert re.findall(r"until (\S+)", row_of(room.name, page)) == [until]
+    assert link_of(room.name, page) == f"/bookings/new?room_id={room.id}&date={day:%Y-%m-%d}{link}"
+    assert not places(page), "at one time, the whole row is one link"
+
+
+def test_counts_the_free_rooms(make_user, room, book, day, admin_sql):
+    rooms = admin_sql("SELECT COUNT(*) AS n FROM Room WHERE status = 'Active'")[0]["n"]
+    user = make_user()
+    page = calendar(user, day, "14:00")
+    free = int(re.search(rf"(\d+) of {rooms} rooms are free at 14:00\.", page).group(1))
+    book("14:00", "14:15")
+    assert f"{free - 1} of {rooms} rooms are free at 14:00." in calendar(user, day, "14:00")
+
+
+def test_agrees_with_the_room_search_for_the_whole_week(make_user, admin_sql, now):
+    """Ask the procedure about every quarter of an hour: which rooms are free?"""
+    user, midnight = make_user(), now.replace(hour=0, minute=0, second=0, microsecond=0)
+    names = [row["room_name"] for row in admin_sql("SELECT room_name FROM Room WHERE status = 'Active'")]
+    checked = 0
+    for number in range(8):
+        day = midnight + timedelta(days=number)
+        free = {}       # "14:15" -> the names of the rooms that are free from 14:15 to 14:30
+        for minute in range(480, 1260, 15):
+            start = day + timedelta(minutes=minute)
+            if min(abs(start - now), abs(start - now - timedelta(days=7))) < timedelta(seconds=20):
+                pytest.skip("the time could pass during this test")
+            try:
+                rooms = admin_sql("CALL sp_search_rooms(%s, %s, 1, '[]')", (start, start + timedelta(minutes=15)))
+            except mysql.connector.Error as error:
+                assert error.errno == 1644      # over, or it cannot be booked yet
+                rooms = []
+            free[f"{start:%H:%M}"] = [room["room_name"] for room in rooms]
+
+        page = calendar(user, day)
+        for name in names:
+            expected = []
+            for hour in range(8, 21):
+                quarters = [time for time in free if time.startswith(f"{hour:02}") and name in free[time]]
+                if quarters:
+                    later = [time for time in free if time >= quarters[0]] + ["21:00"]
+                    ends = next(time for time in later if name not in free.get(time, []))
+                    hour_later = f"{hour + 1:02}{quarters[0][2:]}"
+                    expected.append((quarters[0], min(ends, hour_later)))
+            shown = places(row_of(name, page))
+            # On the last day a booking can end after the last possible start
+            if number == 7:
+                expected, shown = [start for start, _ in expected], [start for start, _ in shown]
+            assert shown == expected, (name, day)
+            checked += 1
+
+        for hour in ("09:00", "12:00", "15:00", "20:00"):
+            if now < day.replace(hour=int(hour[:2])) <= now + timedelta(days=7):
+                page = calendar(user, day, hour)
+                first = page.split('<h3 class="mb-2">Booked</h3>')[0]
+                assert sorted(re.findall(r">([^<>]+)</a>\s*<span class=\"muted\">\d+ people", first)) == sorted(free[hour])
+                checked += 1
+    assert checked >= 8 * len(names) + 24
+
+
+# ---------- Today, and the last day ----------
+
+def test_what_is_over_is_not_offered(make_user, room, now, open_all_day):
+    page = calendar(make_user())
+    assert 'class="now"' in page and "Cannot be booked" in page
+    assert list(choices("Time", page)[0]) == ["All day"] + [f"{hour}:00" for hour in range(now.hour + 1, 24)]
+    assert all(start > f"{now:%H:%M}" for start, _ in places(row_of(room.name, page)))
+
+
+def test_other_days_have_no_now(make_user, day, open_all_day):
+    page = calendar(make_user(), day)
+    assert not any(text in page for text in ('class="now"', 'class="past"', 'class="later"', "Cannot be booked"))
+
+
+def test_after_closing_time(make_user, room, setting):
+    setting("open_time", "00:00")
+    setting("close_time", "00:01")
+    page = calendar(make_user())
+    assert "The library is closed for today." in page and not places(page) and 'class="now"' not in page
+    assert '<rect class="past" width="100%"' in row_of(room.name, page)
+
+
+def test_last_day_opens_little_by_little(make_user, room, now, open_all_day):
+    """The page must say the same as sp_check_booking_time, which counts in hours, not in days."""
+    user, last = make_user(), now + timedelta(days=7)
+    text = "For now you can only book start times up to"
+    page = calendar(user, last)
+    assert text in page and 'class="later"' in page and "Cannot be booked" in page
+    assert all(start <= f"{last:%H:%M}" for start, _ in places(row_of(room.name, page)))
+    assert text not in calendar(user) and text not in calendar(user, last - timedelta(days=1))
+    assert text not in calendar(make_user("Librarian"), last)
+
+    def search(start):
+        address = f"/search?date={start:%Y-%m-%d}&start={start:%H:%M}&end={start + timedelta(minutes=1):%H:%M}"
+        return user.client.get(address).text
+    assert "This date is too far ahead" not in search(last - timedelta(minutes=2))
+    assert "This date is too far ahead" in search(last + timedelta(minutes=2))
+
+
+def test_last_day_before_the_library_opens(make_user, room, now, setting):
+    """At 7:30 nothing can be booked yet on the last day: it starts with the first time, at 8:00."""
+    setting("open_time", "23:58")
+    setting("close_time", "23:59")
+    page = calendar(make_user(), now + timedelta(days=7))
+    assert "You can book this day from 23:58 today." in page and "start times up to" not in page
+    assert '<rect class="later" x="0%" width="100%"' in row_of(room.name, page)
+
+
+# ---------- Who sees what ----------
+
+def test_librarians_see_the_bookings_of_a_room(make_user, room, day):
+    user, date = make_user("Librarian"), f"{day:%Y-%m-%d}"
+    for time in ("", "14:00"):
+        page = calendar(user, day, time)
+        assert link_of(room.name, page) == f"/admin/?room={room.id}&date={date}"
+        assert "/bookings/new" not in page and "Tap a room to see its bookings." in page
+    assert re.search(r'<a href="/" aria-current="page">', page), "the calendar belongs to Today in their menu"
+
+
+def test_closed_rooms_are_not_in_the_calendar(make_user, room, admin_sql):
+    user = make_user()
+    assert room.name in calendar(user)
+    admin_sql("UPDATE Room SET status = 'Inactive' WHERE room_id = %s", (room.id,))
+    assert room.name not in calendar(user)
+
+
+def test_the_menu_and_the_home_page_lead_to_the_calendar(make_user):
+    page = make_user().client.get("/").text
+    assert page.count('href="/calendar"') == 2
+    assert make_user("Librarian").client.get("/").text.count('href="/calendar"') == 1
+
+
+def test_only_with_a_login(client):
+    assert client.get("/calendar?time=14:00").location == "/login?next=/calendar?time%3D14:00"
+
+
+# ---------- The list that refreshes itself ----------
+
+@pytest.mark.parametrize("address", ["/", "/calendar", "/calendar?time=23:00"])
+def test_the_refreshed_part_has_everything_that_changes(make_user, room, open_all_day, address):
+    page = make_user().client.get(address).text
+    before, after = page.split('<div id="room-list">')
+    assert room.name in after and 'class="now"' in after and 'class="now"' not in before
+    # home.js compares this text with the new page, to notice that a new day has begun
+    assert page.count('id="day"') == 1 and "home.js" in page
+
+
+def test_home_says_which_day_it_shows(make_user, now, open_all_day):
+    page = make_user().client.get("/").text
+    assert f'id="day">Rooms today, {now:%d %B}</h2>' in page and "rooms are free right now" in page
+
+
+@pytest.mark.parametrize("address", ["/", "/calendar"])
+def test_the_login_page_has_no_room_list(client, address):
+    """So home.js changes nothing if the user logged out in another tab."""
+    assert "room-list" not in client.get(address, follow_redirects=True).text

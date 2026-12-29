@@ -125,7 +125,7 @@ Found and fixed while checking: menu words broke in the middle on a tablet, and 
 
 ### Limitations to mention
 - The logo and photo belong to VinUniversity. Ask before using the app outside the course.
-- Only the list of rooms on the home page updates by itself, once a minute.
+- Only the list of rooms on the home page and in the calendar updates by itself, once a minute.
 
 ## Phase 4: librarian pages
 
@@ -218,6 +218,15 @@ Measured on 29 Dec 2026, on MySQL 26.7.0 on Hieu's Mac.
 
 ## Calendar and time savers
 
+### The calendar of all rooms
+- The page "Calendar" answers two questions. **All day:** when is each room free on this day? **One time**, for example 14:00: which rooms are free then, and until when?
+- There is one button for each day that can be booked, one for "All day" and one for each full hour. So every question takes one or two taps, and nothing has to be typed.
+- All day shows one row for each room, like the day bars, with a line for each hour. A tap on a free hour opens the booking form with the room, the day and the time filled in.
+- One time shows the free rooms first, then the booked ones, each with "until 16:30". A tap on a booked room suggests the first free time after it.
+- Past hours, and times that are still too far ahead, are grey and cannot be tapped.
+- Librarians reach the calendar from their "Today" page. There, a tap shows the bookings of that room.
+- `calendar()` in `app/home.py` needs one query for the rooms and one for all bookings of the day. `free_places()` then looks at each quarter of an hour. The page is plain HTML and SVG, so it also works without JavaScript.
+
 ### The week calendar on the booking page
 - It shows one room: a column for every day that can be booked, with the booked times, the user's own bookings in all rooms, the current time and the chosen time.
 - A tap on a free place fills in the date, From and To. If the free time there is shorter than the user wants, the page says how many minutes are free.
@@ -237,13 +246,12 @@ Measured on 29 Dec 2026, on MySQL 26.7.0 on Hieu's Mac.
 | Suggested hour | The booking page starts with the first hour in which the chosen room is free, the user has no other booking, and the limits allow one more |
 | "To" follows "From" | Changing the start keeps the length of the booking. "To" offers only times up to the longest booking that is allowed |
 | Bookings left | The booking page says how many bookings the user has made in each week, for example "1 of 4" |
-| Warning before the form | The home page, the search and the booking page say if the user is banned or has used all bookings for the chosen day. They also name the next day that is possible |
+| Warning before the form | The home page, the calendar, the search and the booking page say if the user is banned or has used all bookings for the chosen day. They also name the next day that is possible |
 | Size of the group | While the user types, the page counts the people and says if they are too many for the room |
 | Back to search | Shows the same search again: time, number of people, equipment and order |
 | Check-in page | Shows the next booking and, on its day, from when to when to check in |
 | People you booked with before | Buttons add or remove the email addresses of up to 8 people, the most frequent first. They are only people whom the user added before, so the page never shows an address that the user did not know |
-| Home page for other days | One button for each day that can be booked shows all rooms on that day |
-| Home page stays up to date | Every minute, `home.js` loads the page again in the background and replaces only the list of rooms. It does nothing while the tab is hidden |
+| Home page and calendar stay up to date | Every minute, `home.js` loads the page again in the background and replaces only the list of rooms. It does nothing while the tab is hidden |
 | My bookings | Shows from when to when to check in. "Add to calendar" makes a file (.ics) for a calendar app, with a reminder when check-in opens. "Book again" fills in the form with the same room, people and time on the next same weekday |
 
 These features need no new table. The scripts are plain JavaScript without a library, and every page also works without them.
@@ -251,16 +259,18 @@ These features need no new table. The scripts are plain JavaScript without a lib
 ### Test results
 | Check | Result |
 |---|---|
-| Calendar compared with the search procedure, for every quarter of an hour of a whole week | 392 of 392 times agree |
+| Calendar of one room compared with the search procedure, for every quarter of an hour of a whole week | 392 of 392 times agree |
+| Calendar of all rooms compared with the search procedure: 19 rooms, 8 days, every quarter of an hour | The same free times for every room on every day |
 | First and last possible start, at 8 different clock times, for example one second after opening | Correct |
 | Search with nothing to suggest (the slowest case, 32 calls) | 0.17 to 0.34 seconds, on a busy computer |
 | Bookings counted by the function and by Python, for more than 100 people and 3 weeks | 0 differences |
 | Ten requests at the same time from a user who may make 2 more bookings | Exactly 2 accepted |
 | Check-in times on the card compared with `sp_check_in`, one second around both ends | The same answers |
 | Calendar file | Read correctly by the calendar software of macOS |
-| Time for a page | Home 31 ms, home for another day 36 ms, My bookings 23 ms, calendar file 16 ms |
+| Time for a page | Home 31 ms, My bookings 23 ms, calendar file 16 ms. The calendar of all rooms takes about as long as the home page |
 | Bugs added on purpose in the home page, search, cards and people buttons | The tests caught all 62 |
-| All app tests | 331 of 331 passed, in both driver modes |
+| Bugs added on purpose in the calendar of all rooms | The tests caught 42 of 46. We added tests for the other 4, and now they catch all |
+| All app tests, 30 Dec 2026 | 353 of 353 passed, in both driver modes, in the afternoon and after midnight. In the last minutes before midnight, 7 of them skip themselves |
 | Account limits (`check_security.py`) | 37 of 37 passed |
 | Automatic check of the changed pages, 320 to 1,024 pixels wide | Nothing wider than the screen, no weak contrast, no button smaller than 44 pixels, no field without a label |
 
@@ -279,7 +289,7 @@ Common tasks of a member and a librarian were tried in a browser at phone and de
 | On a phone, the reason for a refused search was above the visible part of the page | It is next to the results |
 | The sentence about the chosen time was below the calendar | It is above it, and stays in view while scrolling |
 | "The room is already booked" was a dead end | The page shows rooms that are free at this time |
-| Banned users, and users without a booking left, learned it only after filling in the form | Three pages say it before |
+| Banned users, and users without a booking left, learned it only after filling in the form | Four pages say it before |
 | "Members must be different registered users, without the creator" was hard to understand | "Add each person only once, without the person who books" |
 | A wrong room code and a wrong time gave the same answer at check-in | The message names both, and the page shows the next booking |
 
@@ -293,6 +303,7 @@ The tests check what the server sends, but they do not run the scripts in the br
 6. Send the form for a time that is taken. Free rooms appear. Tap one: the room changes, and the purpose is still there.
 7. Leave the home page open and book a room for now with another account. Within a minute, the list changes by itself.
 8. Open the reports and point at a bar. The number appears.
+9. Open "Calendar", choose tomorrow and 14:00. The free rooms come first. Choose "All day" and tap a free hour: the booking form has the room, the day and the time.
 
 ### Limitations to mention
 - The calendar file is a copy. If the booking changes, the event in the calendar app does not.

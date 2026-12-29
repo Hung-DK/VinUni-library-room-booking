@@ -415,6 +415,54 @@ footer {
 .rooms-found li { grid-template-columns: 13rem minmax(0, 1fr) 5rem; }
 .rooms-found .hours > * { grid-column: 2; }
 
+/* The calendar: one row for each room. The bars fill the rows and touch each other, so
+   that the lines of the hours run through all rooms. */
+.day-grid {
+  margin: 0 0 2rem;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--bs-border-radius);
+  background: #fff;
+  list-style: none;
+}
+
+.day-grid li {
+  position: relative;       /* the link of a room covers its whole row */
+  display: grid;
+  grid-template-columns: 11rem minmax(0, 1fr);
+}
+
+.day-grid li + li + li { border-top: 1px solid var(--line); }
+
+.day-grid .hours {
+  position: sticky;         /* stays at the top of the screen while the user scrolls */
+  top: 0;
+  z-index: 3;
+  padding-top: 0.5rem;
+  border-bottom: 1px solid var(--line);
+  background: #fff;
+}
+
+.day-grid .day-hours { grid-column: 2; }
+.day-grid .name { padding: 0.45rem 0.5rem 0.45rem 1rem; line-height: 1.4; }
+.day-grid .name a { font-weight: 700; text-decoration: none; }
+.day-grid .name .muted { white-space: nowrap; }
+.day-grid li:hover .name a { text-decoration: underline; }
+.day-grid .day-bar { height: 0; min-height: 100%; border-radius: 0; }      /* as high as the text beside it */
+
+/* The chosen hour is a frame, or it would hide the bookings below it */
+.day-grid .chosen { fill: var(--navy); fill-opacity: 0.12; stroke: var(--navy); stroke-width: 2; }
+#room-list .key-chosen { border: 2px solid var(--navy); background: none; }
+
+/* A bar with free times to tap on. It must be above the link of the room. Under the mouse,
+   a free time shows when it starts. */
+.day-grid [role="group"] { position: relative; z-index: 2; }
+.place { text-decoration: none; }
+.place rect { fill: transparent; }
+.place text { fill: transparent; font-size: 0.85rem; font-weight: 600; text-anchor: middle; dominant-baseline: central; }
+.place:hover rect { fill: var(--free); }
+.place:hover text { fill: #fff; }
+
 /* Other times, if a search finds nothing */
 .times {
   display: grid;
@@ -440,7 +488,7 @@ footer {
 .hero p { color: #fff; }
 .hero .panel { border: 0; }
 
-/* The days to choose from: one row, which scrolls sideways if it is too long */
+/* The days or times to choose from: one row, which scrolls sideways if it is too long */
 .days {
   display: flex;
   gap: 0.5rem;
@@ -454,7 +502,9 @@ footer {
   flex: none;
   flex-direction: column;
   align-items: center;
+  justify-content: center;
   min-width: 4.25rem;
+  min-height: 44px;
   padding: 0.4rem 0.5rem;
   border: 1px solid #8494a7;
   border-radius: var(--bs-border-radius);
@@ -467,7 +517,9 @@ footer {
 
 .days a:hover { background: var(--sky); }
 .days a[aria-current] { border-color: var(--navy); background: var(--navy); color: #fff; }
-#day { scroll-margin: 4rem; }     /* leave the heading and the next days visible */
+/* Leave the next days and times visible, and what is above them */
+#day { scroll-margin: 4rem; }
+#time { scroll-margin: 6.5rem 4rem 4rem; }
 
 /* ---------- Bookings ---------- */
 
@@ -746,10 +798,10 @@ summary {
     justify-content: center;
     gap: 0.15rem;
     min-height: 60px;
-    padding: 0.25rem;
+    padding: 0.25rem 0.1rem;
     border-top: 3px solid transparent;
     border-bottom: 0;
-    font-size: 0.8rem;
+    font-size: min(0.8rem, 3.5vw);      /* smaller on a very narrow phone */
   }
 
   .site-nav .icon { width: 1.4rem; height: 1.4rem; }
@@ -785,6 +837,10 @@ summary {
   .rooms .state { order: 3; grid-column: 1 / -1; }
   .rooms .bar { order: 4; grid-column: 1 / -1; }
   .rooms .hours > *, .rooms-found .hours > * { grid-column: 1 / -1; }
+
+  .day-grid li { grid-template-columns: 7.75rem minmax(0, 1fr); }
+  .day-grid .name { padding-left: 0.75rem; }
+  .day-grid .day-hours text:nth-child(even), .day-grid tspan { display: none; }      /* 8, 10, 12 and so on */
 
   .tiles { grid-template-columns: 1fr 1fr; gap: 0.75rem; }
   .tile strong { font-size: 1.6rem; }

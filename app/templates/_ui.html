@@ -12,23 +12,26 @@
 <span class="status status-{{ kind }}">{{ icon(icon_name) }}{{ text }}</span>
 {%- endmacro %}
 
-{# One room's day, from opening to closing time. Screen readers get the times as text. #}
+{# One room's day, from opening to closing time. Screen readers get the times as text.
+   The caller can put links into the bar. #}
 {% macro day_bar(plan, room_id) %}
 {% set busy = plan.busy.get(room_id, []) %}
-<svg class="day-bar" role="img" aria-label="
+<svg class="day-bar" role="{{ 'group' if caller else 'img' }}" aria-label="
   {%- for b in busy %}{{ 'Booked ' if loop.first else ', ' }}{{ b.start.strftime('%H:%M') }} to {{ b.end.strftime('%H:%M') }}
   {%- else %}No bookings{% endfor %}">
-  {% if plan.now is not none %}<rect class="past" width="{{ plan.now }}%" height="100%"/>{% endif %}
+  {% if plan.past > 0 %}<rect class="past" width="{{ plan.past }}%" height="100%"/>{% endif %}
+  {% if plan.later < 100 %}<rect class="later" x="{{ plan.later }}%" width="{{ (100 - plan.later) | round(2) }}%" height="100%"/>{% endif %}
   {% for b in busy %}<rect class="busy" x="{{ b.left }}%" width="{{ b.width }}%" height="100%"/>{% endfor %}
   {% if plan.chosen %}<rect class="chosen" x="{{ plan.chosen.left }}%" width="{{ plan.chosen.width }}%" height="100%"/>{% endif %}
-  {% for left, name in plan.hours %}<line class="hour" x1="{{ left }}%" x2="{{ left }}%" y2="100%"/>{% endfor %}
+  {% for left, hour in plan.hours %}<line class="hour" x1="{{ left }}%" x2="{{ left }}%" y2="100%"/>{% endfor %}
   {% if plan.now is not none %}<line class="now" x1="{{ plan.now }}%" x2="{{ plan.now }}%" y2="100%"/>{% endif %}
+  {{ caller() if caller }}
 </svg>
 {% endmacro %}
 
 {% macro day_hours(plan) %}
 <svg class="day-hours" aria-hidden="true">
-  {% for left, name in plan.hours %}<text x="{{ left }}%" y="75%">{{ name }}</text>{% endfor %}
+  {% for left, hour in plan.hours %}<text x="{{ left }}%" y="75%">{{ hour }}<tspan>:00</tspan></text>{% endfor %}
 </svg>
 {% endmacro %}
 
@@ -36,6 +39,7 @@
 <ul class="legend">
   <li><span class="key key-free"></span>Free</li>
   <li><span class="key key-busy"></span>Booked</li>
+  {% if plan.past > 0 or plan.later < 100 %}<li><span class="key key-closed"></span>Cannot be booked</li>{% endif %}
   {% if plan.chosen %}<li><span class="key key-chosen"></span>Your time</li>{% endif %}
   {% if plan.now is not none %}<li><span class="key key-now"></span>Now</li>{% endif %}
 </ul>

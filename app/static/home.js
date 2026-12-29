@@ -1,5 +1,13 @@
-// Keep the room list on the home page up to date. Every minute, load this
-// page again in the background and take only the room list from the answer.
+// The home page and the calendar.
+
+// In a row of days or times that scrolls sideways, show the chosen one in the middle
+for (const row of document.querySelectorAll(".days")) {
+  const chosen = row.querySelector("[aria-current]");
+  row.scrollLeft = chosen.offsetLeft - row.offsetLeft - (row.clientWidth - chosen.offsetWidth) / 2;
+}
+
+// Keep the room list up to date. Every minute, load this page again in the
+// background and take only the room list from the answer.
 const MINUTE = 60 * 1000;
 let lastRefresh = Date.now();
 

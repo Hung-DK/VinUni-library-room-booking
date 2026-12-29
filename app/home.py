@@ -1,25 +1,19 @@
-"""The home page: which rooms are free now and for how long, or on another day."""
+"""The home page: which rooms are free now, and for how long? And the calendar of all
+rooms: when is each room free on one day, and which rooms are free at one time?"""
+
+from datetime import timedelta
 
 from flask import Blueprint, g, render_template, request
 
 from app.auth import login_required
 from app.bookings import active_ban, form_choices, next_booking, next_hour
 from app.db import query
-from app.rooms import (bookable_days, bookings_made, day_plan, get_settings, minutes_of,
+from app.rooms import (bar_block, bookable_days, bookings_made, day_plan, get_settings,
                        mysql_now, to_minutes)
 
 bp = Blueprint("home", __name__)
 
-
-def free_minutes(bookings, settings):
-    """How long a room is free on one day: the opening hours minus its bookings."""
-    opens, closes = to_minutes(settings["open_time"]), to_minutes(settings["close_time"])
-    free = closes - opens
-    for booking in bookings:
-        start, end = minutes_of(booking["start"]), minutes_of(booking["end"])
-        # A booking can reach outside the opening hours, if these were changed later
-        free -= max(min(end, closes) - max(start, opens), 0)
-    return free
+QUARTER = timedelta(minutes=15)
 
 
 @bp.route("/")
@@ -27,23 +21,72 @@ def free_minutes(bookings, settings):
 def index():
     settings, now = get_settings(), mysql_now()
     choices = form_choices(settings, now)
-    days = bookable_days(settings, now)
-    # Anything in the address that is not one of these days means today
-    day = next((day for day in days if f"{day:%Y-%m-%d}" == request.args.get("day")), now)
-
-    plan = day_plan(day, settings, now)
+    plan = day_plan(now, settings, now)
     rooms = query("SELECT room_id, room_name, floor, capacity, room_status, busy_until "
                   "FROM vw_room_status_now ORDER BY floor, room_name")
     for room in rooms:
         bookings = plan["busy"].get(room["room_id"], [])
-        later = [b["start"] for b in bookings if b["start"] > now]
-        room["free_until"] = later[0] if later else None
-        room["free_minutes"] = free_minutes(bookings, settings)
-
+        room["free_until"] = next((b["start"] for b in bookings if b["start"] > now), None)
     return render_template("home.html", rooms=rooms, plan=plan, settings=settings, choices=choices,
-                           days=days, day=day, is_today=day == now,
-                           open_minutes=free_minutes([], settings),
-                           # Suggest a time on the chosen day
-                           values=next_hour({**choices, "now": day}),
+                           values=next_hour(choices),
                            next_booking=None if g.user["role"] == "Librarian" else next_booking(),
-                           ban_end=active_ban(), made=bookings_made(days))
+                           ban_end=active_ban(), made=bookings_made(bookable_days(settings, now)))
+
+
+# ---------- The calendar ----------
+
+def free_or_booked(bookings, moment, closes):
+    """Is a room free at this moment, and until when? bookings are the ones of this
+    room on this day, in the order of their start."""
+    for booking in bookings:
+        if booking["start"] > moment:
+            return True, min(booking["start"], closes)
+        if booking["end"] > moment:
+            return False, booking["end"]
+    return True, closes
+
+
+def free_places(bookings, opens, closes, first, last, length):
+    """The free times to tap on: in every hour one, which starts at the first quarter
+    that is free. It ends after length, or when the room is not free any more.
+    A booking can start after first and until last."""
+    places = {}      # hour -> (start, end)
+    start = opens
+    while start < closes:
+        is_free, until = free_or_booked(bookings, start, closes)
+        if is_free and first < start <= last and start.hour not in places:
+            places[start.hour] = (start, min(start + length, until))
+        start += QUARTER
+    return list(places.values())
+
+
+@bp.route("/calendar")
+@login_required
+def calendar():
+    settings, now = get_settings(), mysql_now()
+    days = bookable_days(settings, now)
+    # Anything in the address that is not one of these days means today
+    day = next((day for day in days if f"{day:%Y-%m-%d}" == request.args.get("day")), now)
+    midnight = day.replace(hour=0, minute=0, second=0)
+    opens, closes = [midnight + timedelta(minutes=to_minutes(settings[key]))
+                     for key in ("open_time", "close_time")]
+    hours = [midnight + timedelta(hours=number) for number in range(24)
+             if opens <= midnight + timedelta(hours=number) < closes]
+    # Anything that is not one of these hours means all day
+    time = next((hour for hour in hours if f"{hour:%H:%M}" == request.args.get("time")), None)
+
+    chosen = (time, min(time + timedelta(hours=1), closes)) if time else None
+    plan = day_plan(day, settings, now, chosen, hour_step=1)
+    rooms = query("SELECT room_id, room_name, floor, capacity FROM Room "
+                  "WHERE status = 'Active' ORDER BY floor, room_name")
+    length = form_choices(settings, now)["steps"] * QUARTER
+    last = now + timedelta(days=int(settings["max_advance_days"]))
+    for room in rooms:
+        bookings = plan["busy"].get(room["room_id"], [])
+        room["places"] = [bar_block(start, end, settings) for start, end
+                          in free_places(bookings, opens, closes, now, last, length)]
+        if time:
+            room["is_free"], room["until"] = free_or_booked(bookings, time, closes)
+    return render_template("calendar.html", rooms=rooms, plan=plan, settings=settings, now=now, days=days,
+                           day=day, hours=hours, time=time, closes=closes, ban_end=active_ban(),
+                           made=bookings_made(days))

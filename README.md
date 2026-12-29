@@ -212,7 +212,7 @@ All members share responsibility for testing, documentation and the final presen
 │   ├── __init__.py       # settings, security headers, error pages
 │   ├── db.py             # the only file that connects to MySQL
 │   ├── auth.py           # register, log in, who may open a page
-│   ├── home.py           # which rooms are free now, or on another day
+│   ├── home.py           # which rooms are free now, and the calendar of all rooms
 │   ├── rooms.py          # the day bars and the week calendar
 │   ├── bookings.py       # search, book, edit, cancel, check in
 │   ├── ics.py            # a booking as a calendar file

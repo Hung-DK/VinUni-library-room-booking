@@ -1,0 +1,98 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui %}
+{% import "bookings/_parts.html" as parts %}
+{% block title %}Calendar{% endblock %}
+{% set can_book = g.user.role != 'Librarian' %}
+{# The menu of a librarian is full, so the calendar belongs to "Today" there #}
+{% set section = '' if can_book else 'home.index' %}
+
+{% block content %}
+{% set date = day.strftime('%Y-%m-%d') %}
+<h1>Calendar</h1>
+
+{# #day and #time in the links bring the chosen one into view #}
+<nav class="days" aria-label="Day">
+  {% for one in days %}
+  {# made has one row for each of these days, but none for a librarian #}
+  {% set full = made and (made[loop.index0].day_full or made[loop.index0].week_full) %}
+  <a href="{{ url_for('home.calendar', day=one.strftime('%Y-%m-%d'), time=time and time.strftime('%H:%M'), _anchor='day') }}"
+     {% if one == day %}id="day" aria-current="true"{% endif %}>
+    <strong>{{ 'Today' if loop.first else one.strftime('%a') }}</strong>
+    <span {% if full %}class="no-booking-left"{% endif %}>{{ one.strftime('%d %b') }}</span>
+    {% if full %}<span class="visually-hidden">no booking left</span>{% endif %}</a>
+  {% endfor %}
+</nav>
+<nav class="days" aria-label="Time">
+  <a href="{{ url_for('home.calendar', day=date, _anchor='time') }}"
+     {% if not time %}id="time" aria-current="true"{% endif %}><strong>All day</strong></a>
+  {% for hour in hours if hour > now or hour == time %}
+  <a href="{{ url_for('home.calendar', day=date, time=hour.strftime('%H:%M'), _anchor='time') }}"
+     {% if hour == time %}id="time" aria-current="true"{% endif %}><strong>{{ hour.hour }}:00</strong></a>
+  {% endfor %}
+</nav>
+{{ parts.cannot_book(ban_end, made, date, settings) }}
+
+{# home.js puts a new copy of this part here every minute #}
+<div id="room-list">
+<div class="d-flex flex-wrap justify-content-between align-items-end gap-2 mb-3">
+  <div>
+    <h2 class="mb-1">{{ 'Today, ' if day == now }}{{ day.strftime('%A %d %B') }}{% if time %}, {{ time.hour }}:00{% endif %}</h2>
+    <p class="mb-0">
+      {% if plan.past == 100 %}The library is closed for today. Please choose another day.
+      {% elif time %}{{ rooms | selectattr('is_free') | list | length }} of {{ rooms | length }} rooms are free at {{ time.hour }}:00.
+      {% else %}Open from {{ settings.open_time }} to {{ settings.close_time }}.{% endif %}
+      {# A booking may start at most max_advance_days times 24 hours from now, so the last day opens during today #}
+      {% if not can_book %}Tap a room to see its bookings.
+      {% elif plan.later == 0 %}You can book this day from {{ settings.open_time }} today.
+      {% elif plan.later < 100 %}For now you can only book start times up to {{ now.strftime('%H:%M') }}
+      on this day. Tomorrow the whole day is open.
+      {% elif plan.past < 100 %}Tap a {{ 'room' if time else 'free time' }} to book it.{% endif %}
+    </p>
+  </div>
+  {{ ui.legend(plan) }}
+</div>
+
+{# All day: one list for each floor. At one time: first the free rooms, then the booked ones. #}
+{% for key, group in (rooms | groupby('is_free') | reverse if time else rooms | groupby('floor')) %}
+<h3 class="mb-2">{{ ('Free' if key else 'Booked') if time else 'Floor ' ~ key }}</h3>
+<ul class="day-grid">
+  <li class="hours">{{ ui.day_hours(plan) }}</li>
+  {% for room in group %}
+  <li>
+    <div class="name">
+      {% if can_book %}
+      {# The chosen time, or the first free time after it. All day: the booking form suggests a time. #}
+      {% set place = room.places | selectattr('start', 'ge', time) | first | default(none) if time %}
+      <a class="stretched-link" aria-label="Book {{ room.room_name }}" href="
+        {{- url_for('bookings.new', room_id=room.room_id, date=date, start=place and place.start.strftime('%H:%M'),
+                    end=place and place.end.strftime('%H:%M')) }}">{{ room.room_name }}</a>
+      {% else %}
+      <a class="stretched-link" aria-label="Bookings of {{ room.room_name }}"
+         href="{{ url_for('admin.index', room=room.room_id, date=date) }}">{{ room.room_name }}</a>
+      {% endif %}
+      {% if not time %}<br>{% endif %}<span class="muted">{{ room.capacity }} people</span>
+      {% if time %}<br>until {{ 'closing' if room.until == closes else room.until.strftime('%H:%M') }}{% endif %}
+    </div>
+    {% if time or not can_book %}
+    {{ ui.day_bar(plan, room.room_id) }}
+    {% else %}
+    {% call ui.day_bar(plan, room.room_id) %}
+    {% for place in room.places %}
+    {# Not with the Tab key, or there would be hundreds of stops. The link of the room is enough there. #}
+    <a class="place" tabindex="-1" href="{{ url_for('bookings.new', room_id=room.room_id, date=date,
+      start=place.start.strftime('%H:%M'), end=place.end.strftime('%H:%M')) }}"><rect x="{{ place.left }}%"
+      width="{{ place.width }}%" height="100%"/><text x="{{ place.left + place.width / 2 }}%" y="50%">
+      {{- place.start.strftime('%H:%M') }}</text></a>
+    {% endfor %}
+    {% endcall %}
+    {% endif %}
+  </li>
+  {% endfor %}
+</ul>
+{% else %}
+<p class="panel">There are no rooms yet.</p>
+{% endfor %}
+</div>
+{% endblock %}
+
+{% block scripts %}<script src="{{ url_for('static', filename='home.js') }}"></script>{% endblock %}

@@ -184,7 +184,7 @@ def test_full_is_exactly_what_the_rule_refuses(make_user, book, room, limits, no
 # ---------- What the pages show ----------
 
 # Three pages warn about the chosen day, before the user fills in the booking form
-HOME, SEARCH, FORM = "/?day={}", "/search?date={}&start=10:00&end=11:00&people=2", "/bookings/new?date={}"
+CALENDAR, SEARCH, FORM = "/calendar?day={}", "/search?date={}&start=10:00&end=11:00&people=2", "/bookings/new?date={}"
 
 JOINED = "Bookings you only joined do not count."
 
@@ -218,7 +218,7 @@ def test_page_shows_this_week_and_next_week(make_user, insert, monday):
         f"Next week, {dates(monday + timedelta(days=7))} 1 of 4 bookings made At most 2 a day. {JOINED}")
 
 
-@pytest.mark.parametrize("address", [HOME, SEARCH, FORM])
+@pytest.mark.parametrize("address", [CALENDAR, SEARCH, FORM])
 def test_full_week_is_easy_to_notice(make_user, insert, monday, now, address):
     """In words, and at the top of the page if the chosen day is in that week."""
     user, next_monday = make_user(), monday + timedelta(days=7)
@@ -228,12 +228,13 @@ def test_full_week_is_easy_to_notice(make_user, insert, monday, now, address):
     assert warnings(page) == [f"You cannot book another room in the week of {dates(monday)}: "
                               "the limit is 4 a week, and you have made 4. "
                               f"The next day you can book is {next_monday:%A %d %B}."]
+    assert warnings(user.client.get("/").text) == warnings(page)       # the home page, about today
     assert warnings(user.client.get(address.format(next_monday)).text) == []
     if address == FORM:
         assert f"This week, {dates(monday)} 4 of 4 bookings made Full" in box(page)
 
 
-@pytest.mark.parametrize("address", [HOME, SEARCH, FORM])
+@pytest.mark.parametrize("address", [CALENDAR, SEARCH, FORM])
 def test_full_day_is_named(make_user, insert, now, setting, address):
     user, day = make_user(), now.date() + timedelta(days=1)
     insert(user, day)
@@ -246,15 +247,15 @@ def test_full_day_is_named(make_user, insert, now, setting, address):
     assert warnings(user.client.get(address.format(day)).text) == [text]
 
 
-def test_home_page_crosses_out_full_days(make_user, insert, now):
+def test_calendar_crosses_out_full_days(make_user, insert, now):
     user, day = make_user(), now.date() + timedelta(days=1)
     for time in ("09:00", "12:00"):
         insert(user, day, time)
-    page = user.client.get("/").text
+    page = user.client.get("/calendar").text
     full = re.findall(r'<span class="no-booking-left">(.*?)</span>', page)
     assert full == [f"{day:%d %b}"] and page.count(">no booking left</span>") == 1
-    assert "no-booking-left" not in make_user().client.get("/").text
-    assert "no-booking-left" not in make_user("Librarian").client.get("/").text
+    assert "no-booking-left" not in make_user().client.get("/calendar").text
+    assert "no-booking-left" not in make_user("Librarian").client.get("/calendar").text
 
 
 def test_warning_is_visible_after_a_search(make_user, insert, now):

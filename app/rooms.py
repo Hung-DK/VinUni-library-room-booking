@@ -45,31 +45,39 @@ def bookable_days(settings, now):
                     for number in range(1, int(settings["max_advance_days"]) + 1)]
 
 
-def day_plan(day, settings, now, chosen=None):
+def bar_block(start, end, settings):
+    """A part of a day bar, for example one booking."""
+    left = percent(minutes_of(start), settings)
+    return {"left": left, "width": round(percent(minutes_of(end), settings) - left, 2),
+            "start": start, "end": end}
+
+
+def day_plan(day, settings, now, chosen=None, hour_step=2):
     """Everything the day bars need to draw one day.
 
     A bar goes from opening time (0%) to closing time (100%). chosen is the
-    (start, end) the user searched for.
+    (start, end) the user searched for. Every hour_step hours there is a line.
     """
-    def block(start, end):
-        left = percent(minutes_of(start), settings)
-        return {"left": left, "width": round(percent(minutes_of(end), settings) - left, 2),
-                "start": start, "end": end}
-
     first = day.replace(hour=0, minute=0, second=0, microsecond=0)
     busy = {}      # room_id -> its bookings on this day, in order
     for row in query("SELECT room_id, start_time, end_time FROM Booking "
                      "WHERE start_time >= %s AND start_time < %s "
                      "AND status IN ('Confirmed', 'CheckedIn') ORDER BY start_time",
                      (first, first + timedelta(days=1))):
-        busy.setdefault(row["room_id"], []).append(block(row["start_time"], row["end_time"]))
+        busy.setdefault(row["room_id"], []).append(
+            bar_block(row["start_time"], row["end_time"], settings))
 
     opens, closes = to_minutes(settings["open_time"]), to_minutes(settings["close_time"])
-    is_open = now.date() == day.date() and opens <= minutes_of(now) < closes
-    return {"busy": busy, "chosen": block(*chosen) if chosen else None,
-            "now": percent(minutes_of(now), settings) if is_open else None,
-            "hours": [(percent(60 * hour, settings), f"{hour}:00") for hour in range(24)
-                      if opens <= 60 * hour < closes and hour % 2 == 0]}
+    is_today = now.date() == day.date()
+    is_last = (now + timedelta(days=int(settings["max_advance_days"]))).date() == day.date()
+    clock = percent(minutes_of(now), settings)
+    inside = min(max(clock, 0), 100)      # before the library opens 0, after it closes 100
+    return {"busy": busy, "chosen": bar_block(*chosen, settings) if chosen else None,
+            "now": clock if is_today and opens <= minutes_of(now) < closes else None,
+            "past": inside if is_today else 0,          # everything before this is over
+            "later": inside if is_last else 100,        # nothing can start after this yet
+            "hours": [(percent(60 * hour, settings), hour) for hour in range(0, 24, hour_step)
+                      if opens <= 60 * hour < closes]}
 
 
 # ---------- The week calendar on the booking page ----------
