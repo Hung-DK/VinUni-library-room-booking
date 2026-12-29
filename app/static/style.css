@@ -542,7 +542,7 @@ summary {
 .numbers thead th { color: var(--muted); font-size: 0.85rem; white-space: normal; overflow-wrap: normal; vertical-align: bottom; }
 .numbers th:not(:first-child), .numbers td { text-align: right; }
 .numbers .bar { width: 100%; min-width: 3rem; vertical-align: middle; }
-.bar svg { display: block; width: 100%; height: 0.8rem; background: var(--busy-soft); fill: var(--chart); }
+.numbers .bar svg { display: block; width: 100%; height: 0.8rem; background: var(--busy-soft); fill: var(--chart); }
 
 @media print {
   header, footer, .no-print, .alert { display: none; }
