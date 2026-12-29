@@ -56,7 +56,7 @@ def admin_sql():
         except mysql.connector.Error as error:
             # Some tests book a room for a few minutes from now. Late in the evening that
             # booking would end on the next day, and the database refuses it.
-            if "chk_booking_same_day" in str(error):
+            if "chk_booking_same_day" in str(error) and run("SELECT HOUR(NOW()) >= 20 AS late")[0]["late"]:
                 pytest.skip("too close to midnight for this test")
             raise
         rows = cursor.fetchall() if cursor.with_rows else []

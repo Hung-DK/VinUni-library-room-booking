@@ -116,10 +116,10 @@ def test_bookings_of_a_period(make_user, librarian, room, now, insert_booking):
     """Both days belong to the period, from their first to their last minute."""
     user = make_user()
     days = [(now + timedelta(days=100 + number)).replace(minute=0, second=0, microsecond=0) for number in range(6)]
-    insert_booking(user, start=days[1].replace(hour=23, minute=45), purpose="On day 1")
+    insert_booking(user, start=days[1].replace(hour=23, minute=30), purpose="On day 1")     # until 23:45
     insert_booking(user, start=days[2].replace(hour=0), purpose="On day 2")
     insert_booking(user, start=days[3].replace(hour=12), purpose="On day 3")
-    insert_booking(user, start=days[4].replace(hour=23, minute=45), purpose="On day 4")
+    insert_booking(user, start=days[4].replace(hour=23, minute=30), purpose="On day 4")
     insert_booking(user, start=days[5].replace(hour=0), purpose="On day 5")
 
     def found(first, last):
