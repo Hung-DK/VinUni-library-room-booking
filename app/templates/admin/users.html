@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui %}
+{% block title %}Users{% endblock %}
+{% block content %}
+<h1>Users</h1>
+<form class="panel mb-4">
+  <div class="row g-3 align-items-end">
+    <div class="col-lg-5">
+      <label class="form-label" for="person">Name or email</label>
+      <input class="form-control" id="person" name="person" value="{{ filters.person }}">
+    </div>
+    <div class="col-6 col-lg">{{ ui.filter_select('role', 'Role', roles, filters.role) }}</div>
+    <div class="col-6 col-lg">{{ ui.filter_select('status', 'Status', statuses, filters.status) }}</div>
+    <div class="col-lg-auto"><button class="btn btn-primary w-100">{{ ui.icon('search') }}Show</button></div>
+  </div>
+</form>
+
+<h2>{{ page.total }} user{{ '' if page.total == 1 else 's' }}</h2>
+{% if users %}
+<ul class="rows">
+  {% for user in users %}
+  <li>
+    <div class="main"><strong>{{ user.full_name }}</strong><br><span class="muted">{{ user.email }}</span></div>
+    <span>{{ user.role }}</span>
+    {% if user.banned_until %}
+    {{ ui.status('bad', 'alert', 'Banned until ' ~ user.banned_until.strftime('%d %b, %H:%M')) }}
+    {% endif %}
+    {{ ui.status('free', 'check', 'Active') if user.status == 'Active' else ui.status('busy', 'cross', 'Inactive') }}
+    <a class="btn btn-outline-primary" href="{{ url_for('admin.user', user_id=user.user_id) }}"
+       aria-label="View {{ user.full_name }}">View</a>
+  </li>
+  {% endfor %}
+</ul>
+{{ ui.pager(page, 'admin.users', filters) }}
+{% else %}
+<p class="panel panel-sky">No users match these filters.</p>
+{% endif %}
+{% endblock %}

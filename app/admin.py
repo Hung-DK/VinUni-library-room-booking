@@ -1,10 +1,52 @@
-"""Librarian pages."""
+"""Librarian pages: bookings, rooms, amenities, users and settings."""
 
-from flask import Blueprint, render_template
+import json
+import re
+import secrets
+from datetime import datetime, timedelta
+from math import ceil
+
+import mysql.connector
+import segno
+from flask import (Blueprint, abort, flash, g, redirect, render_template,
+                   request, url_for)
 
 from app.auth import role_required
+from app.bookings import (cancel_booking, edit_booking, find_booking,
+                          find_members)
+from app.db import query, transaction, user_message
+from app.rooms import mysql_now
 
 bp = Blueprint("admin", __name__, url_prefix="/admin")
+
+PAGE_SIZE = 25
+
+BOOKING_STATUSES = {"Confirmed": "Confirmed", "CheckedIn": "Checked in", "Completed": "Completed",
+                    "Cancelled": "Cancelled", "NoShow": "No-show"}
+ROLES = ("Student", "Staff", "Librarian")
+STATUSES = ("Active", "Inactive")       # of a room or a user
+
+# What the room list may be sorted by. Anything else means room_name.
+ROOM_SORT = {"room_name": "Name", "floor": "Floor", "capacity": "Size", "upcoming": "Upcoming bookings"}
+
+# No 0 and O, or 1, I and L: they are easy to mix up when typing
+CODE_LETTERS = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
+
+# The settings that are numbers: lowest value, highest value, step
+NUMBER_SETTINGS = {
+    "max_duration_minutes": (15, 780, 15),
+    "max_advance_days": (0, 60, 1),
+    "min_group_size": (1, 10, 1),
+    "max_bookings_per_day": (1, 20, 1),
+    "max_bookings_per_week": (1, 50, 1),
+    "checkin_open_minutes": (0, 60, 1),
+    "noshow_grace_minutes": (1, 60, 1),
+    "late_cancel_minutes": (0, 1440, 1),
+    "ban_threshold": (1, 20, 1),
+    "ban_window_days": (1, 365, 1),
+    "ban_days": (1, 365, 1),
+}
+TIME_SETTINGS = ("open_time", "close_time")
 
 
 @bp.before_request
@@ -13,6 +55,358 @@ def librarians_only():
     """Runs before every page in this file, so no page can be left open by mistake."""
 
 
+def read_page(sql, conditions, order):
+    """Run a list query, 25 rows at a time.
+
+    conditions is a list of (SQL text, values). The SQL texts and the order are
+    always written in this file. What the user typed is only in the values.
+    The query must return COUNT(*) OVER () AS total.
+    """
+    page = min(max(request.args.get("page", 1, type=int), 1), 10_000)
+    where = " AND ".join(text for text, _ in conditions) or "TRUE"
+    values = [value for _, some in conditions for value in some]
+    rows = query(f"{sql} WHERE {where} ORDER BY {order} LIMIT %s OFFSET %s",
+                 (*values, PAGE_SIZE, (page - 1) * PAGE_SIZE))
+    total = rows[0]["total"] if rows else 0
+    return rows, {"number": page, "last": ceil(total / PAGE_SIZE), "total": total}
+
+
+# ---------- Bookings ----------
+
+def read_day(text):
+    """The start and end of the day in a filter, or None for every day."""
+    try:
+        day = datetime.strptime(text, "%Y-%m-%d")
+        return day, day + timedelta(days=1)
+    except (ValueError, OverflowError):     # OverflowError: after the year 9999
+        return None
+
+
 @bp.route("/")
 def index():
-    return render_template("admin/index.html")
+    """All bookings. Without a date in the address, it shows today."""
+    filters = {"date": request.args.get("date", f"{mysql_now():%Y-%m-%d}"),
+               "room": request.args.get("room", type=int),
+               "status": request.args.get("status", ""),
+               "person": request.args.get("person", "").strip()}
+    day = read_day(filters["date"])
+    conditions = []
+    if day:
+        conditions.append(("b.start_time >= %s AND b.start_time < %s", day))
+    if filters["room"]:
+        conditions.append(("b.room_id = %s", (filters["room"],)))
+    if filters["status"] in BOOKING_STATUSES:
+        conditions.append(("b.status = %s", (filters["status"],)))
+    if filters["person"]:
+        conditions.append(("(INSTR(c.full_name, %s) > 0 OR INSTR(c.email, %s) > 0)",
+                           (filters["person"], filters["person"])))
+
+    bookings, page = read_page("""
+        SELECT b.booking_id, r.room_name, b.start_time, b.end_time, b.purpose, b.status,
+               c.full_name AS creator, COUNT(*) OVER () AS total
+        FROM Booking b
+        JOIN Room r ON r.room_id = b.room_id
+        JOIN `User` c ON c.user_id = b.user_id""",
+        conditions, "b.start_time, r.room_name" if day else "b.start_time DESC, r.room_name")
+    rooms = query("SELECT room_id, room_name FROM Room ORDER BY room_name")
+    return render_template("admin/bookings.html", bookings=bookings, page=page, filters=filters,
+                           day=day[0] if day else None, rooms=rooms, statuses=BOOKING_STATUSES)
+
+
+@bp.route("/bookings/<int:booking_id>")
+def booking(booking_id):
+    checkin = query("SELECT ci.checkin_time, ci.checkout_time, u.full_name FROM CheckIn ci "
+                    "JOIN `User` u ON u.user_id = ci.checked_in_by WHERE ci.booking_id = %s",
+                    (booking_id,))
+    penalty = query("SELECT reason, created_at FROM Penalty WHERE booking_id = %s", (booking_id,))
+    # changed_by is NULL when the scheduled event made the change
+    history = query("SELECT l.new_status, l.changed_at, u.full_name FROM Booking_Log l "
+                    "LEFT JOIN `User` u ON u.user_id = l.changed_by "
+                    "WHERE l.booking_id = %s ORDER BY l.changed_at, l.log_id", (booking_id,))
+    return render_template("admin/booking.html", booking=find_booking(booking_id),
+                           members=find_members(booking_id), history=history,
+                           checkin=checkin[0] if checkin else None,
+                           penalty=penalty[0] if penalty else None)
+
+
+@bp.route("/bookings/<int:booking_id>/edit", methods=["GET", "POST"])
+def edit(booking_id):
+    return edit_booking(find_booking(booking_id), url_for("admin.booking", booking_id=booking_id))
+
+
+@bp.route("/bookings/<int:booking_id>/cancel", methods=["GET", "POST"])
+def cancel(booking_id):
+    return cancel_booking(find_booking(booking_id), url_for("admin.booking", booking_id=booking_id))
+
+
+# ---------- Rooms ----------
+
+@bp.route("/rooms")
+def rooms():
+    filters = {"name": request.args.get("name", "").strip(),
+               "status": request.args.get("status", ""),
+               "sort": request.args.get("sort")}
+    if filters["sort"] not in ROOM_SORT:
+        filters["sort"] = "room_name"
+    conditions = []
+    if filters["name"]:
+        conditions.append(("INSTR(r.room_name, %s) > 0", (filters["name"],)))
+    if filters["status"] in STATUSES:
+        conditions.append(("r.status = %s", (filters["status"],)))
+
+    rows, page = read_page("""
+        SELECT r.room_id, r.room_name, r.floor, r.capacity, r.status,
+               (SELECT GROUP_CONCAT(a.amenity_name ORDER BY a.amenity_name SEPARATOR ', ')
+                FROM Room_Amenity ra JOIN Amenity a ON a.amenity_id = ra.amenity_id
+                WHERE ra.room_id = r.room_id) AS amenities,
+               (SELECT COUNT(*) FROM Booking b WHERE b.room_id = r.room_id
+                AND b.status = 'Confirmed' AND b.start_time > NOW()) AS upcoming,
+               COUNT(*) OVER () AS total
+        FROM Room r""", conditions, f"{filters['sort']}, room_name")
+    return render_template("admin/rooms.html", rooms=rows, page=page, filters=filters,
+                           sort_columns=ROOM_SORT, statuses=STATUSES)
+
+
+def save_room(room_id=None):
+    """Save the room form, for a new room if there is no room_id. If it is refused, show why."""
+    form = request.form
+    name, status = form.get("room_name", "").strip(), form.get("status")
+    floor, capacity = form.get("floor", type=int), form.get("capacity", type=int)
+    if not name or floor is None or capacity is None or status not in STATUSES:
+        flash("Please fill in the name, the floor and the number of people.", "danger")
+        return False
+    try:
+        with transaction() as execute:
+            if room_id:
+                execute("UPDATE Room SET room_name = %s, floor = %s, capacity = %s, status = %s "
+                        "WHERE room_id = %s", (name, floor, capacity, status, room_id))
+            else:
+                code = "".join(secrets.choice(CODE_LETTERS) for _ in range(6))
+                execute("INSERT INTO Room (room_name, floor, capacity, status, checkin_code) "
+                        "VALUES (%s, %s, %s, %s, %s)", (name, floor, capacity, status, code))
+                room_id = execute("SELECT LAST_INSERT_ID() AS id")[0]["id"]
+            execute("DELETE FROM Room_Amenity WHERE room_id = %s", (room_id,))
+            execute("INSERT INTO Room_Amenity (room_id, amenity_id) SELECT %s, amenity_id "
+                    "FROM Amenity WHERE amenity_id MEMBER OF (CAST(%s AS JSON))",
+                    (room_id, json.dumps(form.getlist("amenity", type=int))))
+        flash(f"{name} is saved.", "success")
+        return True
+    except mysql.connector.Error as error:
+        flash(user_message(error), "danger")
+        return False
+
+
+def show_room_form(values, chosen, room=None):
+    amenities = query("SELECT amenity_id, amenity_name FROM Amenity ORDER BY amenity_name")
+    return render_template("admin/room.html", values=values, chosen=chosen, room=room,
+                           amenities=amenities, statuses=STATUSES)
+
+
+@bp.route("/rooms/new", methods=["GET", "POST"])
+def new_room():
+    if request.method == "POST" and save_room():
+        return redirect(url_for("admin.rooms"))
+    return show_room_form(request.form, request.form.getlist("amenity", type=int))
+
+
+@bp.route("/rooms/<int:room_id>", methods=["GET", "POST"])
+def room(room_id):
+    rows = query("SELECT r.*, COUNT(b.booking_id) AS bookings, "
+                 "COALESCE(SUM(b.status = 'Confirmed' AND b.start_time > NOW()), 0) AS upcoming "
+                 "FROM Room r LEFT JOIN Booking b ON b.room_id = r.room_id "
+                 "WHERE r.room_id = %s GROUP BY r.room_id", (room_id,))
+    if not rows:
+        abort(404)
+    if request.method == "POST":
+        if save_room(room_id):
+            return redirect(url_for("admin.rooms"))
+        return show_room_form(request.form, request.form.getlist("amenity", type=int), rows[0])
+    chosen = query("SELECT amenity_id FROM Room_Amenity WHERE room_id = %s", (room_id,))
+    return show_room_form(rows[0], [row["amenity_id"] for row in chosen], rows[0])
+
+
+@bp.route("/rooms/<int:room_id>/delete", methods=["POST"])
+def delete_room(room_id):
+    try:
+        query("DELETE FROM Room WHERE room_id = %s", (room_id,))
+        flash("The room is deleted.", "success")
+    except mysql.connector.Error as error:
+        if error.errno != 1451:     # a foreign key: bookings point to this room
+            raise
+        flash("This room has bookings, so it cannot be deleted. Make it inactive instead.", "danger")
+    return redirect(url_for("admin.rooms"))
+
+
+@bp.route("/rooms/qr")
+@bp.route("/rooms/<int:room_id>/qr")
+def qr(room_id=None):
+    """Posters to print: one room, or every active room."""
+    if room_id is None:
+        rows = query("SELECT room_name, floor, checkin_code FROM Room "
+                     "WHERE status = 'Active' ORDER BY floor, room_name")
+    else:
+        rows = query("SELECT room_name, floor, checkin_code FROM Room WHERE room_id = %s", (room_id,))
+    if not rows:
+        abort(404)
+    for row in rows:
+        link = url_for("bookings.checkin", code=row["checkin_code"], _external=True)
+        row["image"] = segno.make(link).svg_data_uri(scale=8)
+    only_here = request.host.split(":")[0] in ("localhost", "127.0.0.1")
+    return render_template("admin/qr.html", rooms=rows, only_here=only_here, host=request.host)
+
+
+# ---------- Amenities ----------
+
+@bp.route("/amenities")
+def amenities():
+    rows = query("SELECT a.amenity_id, a.amenity_name, COUNT(ra.room_id) AS rooms "
+                 "FROM Amenity a LEFT JOIN Room_Amenity ra ON ra.amenity_id = a.amenity_id "
+                 "GROUP BY a.amenity_id, a.amenity_name ORDER BY a.amenity_name")
+    return render_template("admin/amenities.html", amenities=rows)
+
+
+def save_amenity(sql, values=()):
+    """Add or rename. The name comes first in the SQL."""
+    name = request.form.get("amenity_name", "").strip()
+    if not name:
+        flash("Please enter a name.", "danger")
+    else:
+        try:
+            query(sql, (name, *values))
+            flash(f"{name} is saved.", "success")
+        except mysql.connector.Error as error:
+            flash(user_message(error), "danger")
+    return redirect(url_for("admin.amenities"))
+
+
+@bp.route("/amenities", methods=["POST"])
+def add_amenity():
+    return save_amenity("INSERT INTO Amenity (amenity_name) VALUES (%s)")
+
+
+@bp.route("/amenities/<int:amenity_id>", methods=["POST"])
+def rename_amenity(amenity_id):
+    return save_amenity("UPDATE Amenity SET amenity_name = %s WHERE amenity_id = %s", (amenity_id,))
+
+
+@bp.route("/amenities/<int:amenity_id>/delete", methods=["POST"])
+def delete_amenity(amenity_id):
+    # ON DELETE CASCADE also removes it from the rooms that had it
+    query("DELETE FROM Amenity WHERE amenity_id = %s", (amenity_id,))
+    flash("The amenity is deleted.", "success")
+    return redirect(url_for("admin.amenities"))
+
+
+# ---------- Users ----------
+
+CURRENT_BAN = "ban.user_id = u.user_id AND ban.start_date <= NOW() AND ban.end_date > NOW()"
+
+
+@bp.route("/users")
+def users():
+    filters = {"person": request.args.get("person", "").strip(),
+               "role": request.args.get("role", ""),
+               "status": request.args.get("status", "")}
+    conditions = []
+    if filters["person"]:
+        conditions.append(("(INSTR(u.full_name, %s) > 0 OR INSTR(u.email, %s) > 0)",
+                           (filters["person"], filters["person"])))
+    if filters["role"] in ROLES:
+        conditions.append(("u.role = %s", (filters["role"],)))
+    if filters["status"] in STATUSES:
+        conditions.append(("u.status = %s", (filters["status"],)))
+    if filters["status"] == "Banned":
+        conditions.append((f"EXISTS (SELECT 1 FROM Ban ban WHERE {CURRENT_BAN})", ()))
+
+    rows, page = read_page(f"""
+        SELECT u.user_id, u.full_name, u.email, u.role, u.status,
+               (SELECT MAX(ban.end_date) FROM Ban ban WHERE {CURRENT_BAN}) AS banned_until,
+               COUNT(*) OVER () AS total
+        FROM `User` u""", conditions, "u.full_name, u.user_id")
+    return render_template("admin/users.html", users=rows, page=page, filters=filters,
+                           roles=ROLES, statuses=(*STATUSES, "Banned"))
+
+
+@bp.route("/users/<int:user_id>", methods=["GET", "POST"])
+def user(user_id):
+    rows = query("SELECT u.user_id, u.full_name, u.email, u.role, u.status, "
+                 "(SELECT COUNT(*) FROM Booking b WHERE b.user_id = u.user_id "
+                 " AND b.status = 'Confirmed' AND b.start_time > NOW()) AS upcoming "
+                 "FROM `User` u WHERE u.user_id = %s", (user_id,))
+    if not rows:
+        abort(404)
+    if request.method == "POST":
+        role, status = request.form.get("role"), request.form.get("status")
+        if role not in ROLES or status not in STATUSES:
+            abort(400)
+        if user_id == g.user["user_id"]:
+            flash("You cannot change your own account. Ask another librarian.", "danger")
+        else:
+            query("UPDATE `User` SET role = %s, status = %s WHERE user_id = %s", (role, status, user_id))
+            flash(f"{rows[0]['full_name']} is saved.", "success")
+        return redirect(url_for("admin.user", user_id=user_id))
+
+    bans = query("SELECT start_date, end_date, reason, start_date <= NOW() AND end_date > NOW() AS is_current "
+                 "FROM Ban WHERE user_id = %s ORDER BY start_date DESC", (user_id,))
+    penalties = query("SELECT p.reason, p.created_at, b.booking_id, b.start_time, r.room_name "
+                      "FROM Penalty p JOIN Booking b ON b.booking_id = p.booking_id "
+                      "JOIN Room r ON r.room_id = b.room_id "
+                      "WHERE b.user_id = %s ORDER BY p.created_at DESC", (user_id,))
+    return render_template("admin/user.html", user=rows[0], bans=bans, penalties=penalties,
+                           roles=ROLES, statuses=STATUSES)
+
+
+@bp.route("/users/<int:user_id>/lift-ban", methods=["POST"])
+def lift_ban(user_id):
+    try:
+        query("CALL sp_lift_ban(%s, %s)", (g.user["user_id"], user_id))
+        flash("The ban is lifted. This user can book again.", "success")
+    except mysql.connector.Error as error:
+        flash(user_message(error), "danger")
+    return redirect(url_for("admin.user", user_id=user_id))
+
+
+# ---------- Settings ----------
+
+def setting_problems(values, names):
+    """Everything that is wrong with the new settings.
+
+    MySQL stores settings as text, so it cannot refuse a typing mistake. It
+    would count as 0, and could block every booking.
+    """
+    problems = []
+    for key, (low, high, step) in NUMBER_SETTINGS.items():
+        number = int(values[key]) if re.fullmatch(r"[0-9]{1,4}", values[key]) else -1
+        if not low <= number <= high or number % step:
+            steps = f", in steps of {step}" if step > 1 else ""
+            problems.append(f"{names[key]}: enter a number from {low} to {high}{steps}.")
+    for key in TIME_SETTINGS:
+        if not re.fullmatch(r"([01][0-9]|2[0-3]):(00|15|30|45)", values[key]):
+            problems.append(f"{names[key]}: enter a time on a 15-minute mark.")
+    if not problems:
+        if values["open_time"] >= values["close_time"]:
+            problems.append("The library must open before it closes.")
+        if int(values["max_bookings_per_week"]) < int(values["max_bookings_per_day"]):
+            problems.append("The weekly limit cannot be lower than the daily limit.")
+    return problems
+
+
+@bp.route("/settings", methods=["GET", "POST"])
+def settings():
+    rows = query("SELECT setting_key, setting_value, description FROM System_Setting")
+    names = {row["setting_key"]: row["description"] for row in rows}
+    values = {row["setting_key"]: row["setting_value"] for row in rows}
+    if request.method == "POST":
+        values = {key: request.form.get(key, "").strip() for key in names}
+        problems = setting_problems(values, names)
+        for problem in problems:
+            flash(problem, "danger")
+        if not problems:
+            with transaction() as execute:
+                for key, value in values.items():
+                    execute("UPDATE System_Setting SET setting_value = %s WHERE setting_key = %s",
+                            (value, key))
+            flash("The settings are saved.", "success")
+            return redirect(url_for("admin.settings"))
+    return render_template("admin/settings.html", names=names, values=values,
+                           number_settings=NUMBER_SETTINGS)

@@ -1,5 +1,7 @@
 """The only file that connects to MySQL."""
 
+from contextlib import contextmanager
+
 import mysql.connector
 from flask import current_app, g
 
@@ -11,6 +13,13 @@ CHECK_MESSAGES = {
     "chk_booking_same_day": "The booking must start and end on the same day.",
     "chk_booking_start_quarter": "The start time must be on a 15-minute mark.",
     "chk_booking_end_quarter": "The end time must be on a 15-minute mark.",
+    "chk_room_capacity": "A room needs space for at least 2 people.",
+}
+
+# What to show when a UNIQUE key refuses a value (error 1062)
+DUPLICATE_MESSAGES = {
+    "uq_room_name": "There is already a room with this name.",
+    "uq_amenity_name": "There is already an amenity with this name.",
 }
 
 
@@ -31,6 +40,10 @@ def current_account():
 
 def run(connection, sql, values=()):
     """Run one prepared statement and return its rows as dictionaries."""
+    # The driver crashes on a whole number above 64 bits, for example from a
+    # changed address. As text, MySQL treats it as any number that is too large.
+    values = [str(value) if isinstance(value, int) and abs(value) >= 2 ** 63 else value
+              for value in values]
     cursor = connection.cursor(prepared=True, dictionary=True)
     try:
         cursor.execute(sql, values)
@@ -55,6 +68,28 @@ def query(sql, values=(), account=None):
         connection.close()
 
 
+@contextmanager
+def transaction():
+    """Several statements that are saved together or not at all:
+
+        with transaction() as execute:
+            execute("UPDATE ...", (1, 2))
+            execute("DELETE ...", (1,))
+
+    Not for the booking procedures: they manage their own transactions.
+    """
+    connection = connect(current_account())
+    try:
+        connection.start_transaction()
+        yield lambda sql, values=(): run(connection, sql, values)
+        connection.commit()
+    except Exception:
+        connection.rollback()
+        raise
+    finally:
+        connection.close()
+
+
 def user_message(error):
     """Turn a MySQL error into text for the user.
 
@@ -67,6 +102,12 @@ def user_message(error):
         for constraint, text in CHECK_MESSAGES.items():
             if constraint in error.msg:
                 return text
+    if error.errno == 1062:     # a UNIQUE key
+        for key, text in DUPLICATE_MESSAGES.items():
+            if key in error.msg:
+                return text
     if error.errno == 1406:     # longer than the column
         return "One of the values is too long."
+    if error.errno == 1264:     # a number that does not fit in the column
+        return "One of the numbers is too large or too small."
     raise error

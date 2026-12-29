@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui %}
+{% set section = 'admin.rooms' %}
+{% block title %}{{ room.room_name if room else 'Add a room' }}{% endblock %}
+{% block content %}
+<h1>{{ room.room_name if room else 'Add a room' }}</h1>
+{% if room and room.upcoming %}
+<div class="alert alert-warning">{{ ui.icon('alert') }}<span>This room has {{ room.upcoming }} upcoming
+  booking{{ '' if room.upcoming == 1 else 's' }}. They stay as they are if you make the room inactive or smaller.
+  <a href="{{ url_for('admin.index', date='', room=room.room_id, status='Confirmed') }}">See the bookings</a></span></div>
+{% endif %}
+<form method="post" class="panel">
+  {{ ui.csrf() }}
+  <div class="row g-3">
+    <div class="col-md-6">
+      <label class="form-label" for="room_name">Name</label>
+      <input class="form-control" id="room_name" name="room_name" maxlength="50" value="{{ values.room_name }}" required>
+    </div>
+    <div class="col-6 col-md-2">
+      <label class="form-label" for="floor">Floor</label>
+      <input class="form-control" type="number" id="floor" name="floor" min="0" max="100" value="{{ values.floor }}" required>
+    </div>
+    <div class="col-6 col-md-2">
+      <label class="form-label" for="capacity">People</label>
+      <input class="form-control" type="number" id="capacity" name="capacity" min="2" max="100"
+             value="{{ values.capacity }}" required>
+    </div>
+    <div class="col-md-2">{{ ui.filter_select('status', 'Status', statuses, values.status, everything=None) }}</div>
+    <fieldset class="col-12">
+      <legend class="form-label fs-6">Amenities</legend>
+      <div class="d-flex flex-wrap gap-2">
+        {% for amenity in amenities %}
+        <input class="btn-check" type="checkbox" name="amenity" value="{{ amenity.amenity_id }}"
+               id="amenity-{{ amenity.amenity_id }}" {{ 'checked' if amenity.amenity_id in chosen }}>
+        <label class="btn chip" for="amenity-{{ amenity.amenity_id }}">{{ amenity.amenity_name }}</label>
+        {% endfor %}
+      </div>
+    </fieldset>
+    <div class="col-12 actions">
+      <button class="btn btn-primary">{{ ui.icon('check') }}Save</button>
+      <a class="btn btn-outline-primary" href="{{ url_for('admin.rooms') }}">Back to rooms</a>
+    </div>
+  </div>
+</form>
+
+{% if room %}
+<h2 class="mt-5">Delete this room</h2>
+{% if room.bookings %}
+<p>This room has {{ room.bookings }} booking{{ '' if room.bookings == 1 else 's' }}, so it cannot be deleted: the
+  reports need them. Make it inactive instead, and nobody can book it.</p>
+{% else %}
+<form method="post" action="{{ url_for('admin.delete_room', room_id=room.room_id) }}"
+      data-confirm="Delete {{ room.room_name }}? This cannot be undone.">
+  {{ ui.csrf() }}
+  <p>Nobody has booked this room, so you can delete it.</p>
+  <button class="btn btn-outline-danger">Delete</button>
+</form>
+{% endif %}
+{% endif %}
+{% endblock %}

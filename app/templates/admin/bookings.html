@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui %}
+{% import "bookings/_parts.html" as parts %}
+{% block title %}Bookings{% endblock %}
+{% block content %}
+<h1>Bookings</h1>
+<form class="panel mb-4">
+  <div class="row g-3 align-items-end">
+    <div class="col-sm-6 col-lg">
+      <label class="form-label" for="date">Date</label>
+      <input class="form-control" type="date" id="date" name="date" value="{{ filters.date if day }}">
+    </div>
+    <div class="col-sm-6 col-lg">
+      <label class="form-label" for="room">Room</label>
+      <select class="form-select" id="room" name="room">
+        <option value="">All</option>
+        {% for room in rooms %}
+        <option value="{{ room.room_id }}" {{ 'selected' if room.room_id == filters.room }}>{{ room.room_name }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="col-sm-6 col-lg">{{ ui.filter_select('status', 'Status', statuses, filters.status) }}</div>
+    <div class="col-sm-6 col-lg">
+      <label class="form-label" for="person">Booked by</label>
+      <input class="form-control" id="person" name="person" value="{{ filters.person }}" placeholder="Name or email">
+    </div>
+    <div class="col-lg-auto"><button class="btn btn-primary w-100">{{ ui.icon('search') }}Show</button></div>
+  </div>
+</form>
+
+<div class="list-top">
+  <h2>{{ day.strftime('%A %d %B %Y') if day else 'All days' }}: {{ page.total }}
+    booking{{ '' if page.total == 1 else 's' }}</h2>
+  {% if day %}
+  <a href="{{ url_for('admin.index', date='', room=filters.room, status=filters.status, person=filters.person) }}">Show all days</a>
+  {% else %}
+  <a href="{{ url_for('admin.index', room=filters.room, status=filters.status, person=filters.person) }}">Show today</a>
+  {% endif %}
+</div>
+{% if bookings %}
+<ul class="rows">
+  {% for booking in bookings %}
+  <li>
+    <div class="when"><strong>{{ booking.start_time.strftime('%H:%M') }} to {{ booking.end_time.strftime('%H:%M') }}</strong>
+      {% if not day %}<br><span class="muted">{{ booking.start_time.strftime('%a %d %b %Y') }}</span>{% endif %}</div>
+    <div class="main"><strong>{{ booking.room_name }}</strong>, {{ booking.creator }}<br>
+      <span class="muted">{{ booking.purpose }}</span></div>
+    {{ parts.status_badge(booking.status) }}
+    <a class="btn btn-outline-primary" href="{{ url_for('admin.booking', booking_id=booking.booking_id) }}"
+       aria-label="View {{ booking.room_name }} at {{ booking.start_time.strftime('%H:%M') }}">View</a>
+  </li>
+  {% endfor %}
+</ul>
+{{ ui.pager(page, 'admin.index', filters) }}
+{% else %}
+<p class="panel panel-sky">No bookings match these filters.</p>
+{% endif %}
+{% endblock %}

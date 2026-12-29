@@ -1,5 +1,9 @@
 {# Small pieces that many pages use. #}
 
+{% macro csrf() %}
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+{%- endmacro %}
+
 {% macro icon(name) %}
 <svg class="icon" aria-hidden="true"><use href="{{ url_for('static', filename='img/icons.svg') }}#{{ name }}"></use></svg>
 {%- endmacro %}
@@ -43,4 +47,31 @@
   <span>{{ moment.strftime('%a') }}</span><strong>{{ moment.day }}</strong><span>{{ moment.strftime('%b') }}</span>
 </div>
 <span class="visually-hidden">{{ moment.strftime('%A %d %B %Y') }}</span>
+{% endmacro %}
+
+{# A drop-down filter. options is a list of names, or a dictionary {value: name}. #}
+{% macro filter_select(name, label, options, chosen, everything='All') %}
+<label class="form-label" for="{{ name }}">{{ label }}</label>
+<select class="form-select" id="{{ name }}" name="{{ name }}">
+  {% if everything %}<option value="">{{ everything }}</option>{% endif %}
+  {% for value in options %}
+  <option value="{{ value }}" {{ 'selected' if value == chosen }}>
+    {{- options[value] if options is mapping else value }}</option>
+  {% endfor %}
+</select>
+{% endmacro %}
+
+{# Previous and Next. The links keep the filters. #}
+{% macro pager(page, endpoint, filters) %}
+{% if page.last > 1 %}
+<nav class="actions align-items-center justify-content-center" aria-label="Pages">
+  {% if page.number > 1 %}
+  <a class="btn btn-outline-primary" href="{{ url_for(endpoint, page=page.number - 1, **filters) }}">Previous</a>
+  {% endif %}
+  <span>Page {{ page.number }} of {{ page.last }}</span>
+  {% if page.number < page.last %}
+  <a class="btn btn-outline-primary" href="{{ url_for(endpoint, page=page.number + 1, **filters) }}">Next</a>
+  {% endif %}
+</nav>
+{% endif %}
 {% endmacro %}
