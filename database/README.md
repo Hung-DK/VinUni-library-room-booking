@@ -10,6 +10,7 @@ How to build the local database and load sample data.
 | `views.sql` | Indexes and reporting views. |
 | `security.sql` | The MySQL accounts and what each one may do. |
 | `check_seed.sql` | Checks the loaded sample data against the booking rules. |
+| `check_security.py` | Checks what each MySQL account may and may not do. |
 | `reset_db.sh` | Drops the database, recreates it and loads the files above in order. |
 | `generate_seed.py` | Writes `seed.sql`. |
 
@@ -77,6 +78,12 @@ Passwords are protected twice. The app turns a password into a scrypt hash, and 
 - If you add a procedure or view that the app uses, also grant it in `security.sql`. Otherwise the app gets error 1370 (procedure) or 1142 (view).
 - Accounts belong to the whole MySQL server, so rebuilding or dropping a database does not remove them. To change a password, edit `.env` and run `reset_db.sh`.
 - Running `security.sql` again adds rights but never takes any away. If you delete a `GRANT` from it, drop the role first (for example `DROP ROLE role_lib_member;`), then rebuild every database that uses it.
+
+To check the accounts, run this after `reset_db.sh`. Every line should start with `PASS`. It changes nothing in the database.
+
+```bash
+.venv/Scripts/python database/check_security.py   # macOS / Linux: .venv/bin/python
+```
 
 ## Stored procedures
 
