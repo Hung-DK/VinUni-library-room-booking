@@ -76,7 +76,13 @@ h3 { font-size: 1.05rem; margin-bottom: 0.15rem; }
   stroke-linejoin: round;
 }
 
-:focus-visible {
+/* Where the keyboard is. Without the longer names, Bootstrap would show a pale glow
+   instead on buttons and fields, which is hard to see. */
+:focus-visible,
+.btn:focus-visible,
+.btn-check:focus-visible + .btn,
+.form-control:focus-visible,
+.form-select:focus-visible {
   outline: 3px solid var(--blue);
   outline-offset: 2px;
 }
@@ -178,6 +184,7 @@ footer {
 
 .btn {
   --bs-btn-font-weight: 600;
+  --bs-btn-focus-box-shadow: none;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -227,6 +234,12 @@ footer {
 .form-select {
   min-height: 44px;
   border-color: #8494a7;
+}
+
+.form-control:focus,
+.form-select:focus {
+  border-color: var(--blue);
+  box-shadow: none;
 }
 
 .form-label {
@@ -608,8 +621,6 @@ footer {
 .btn-check:checked + .chip,
 .btn.chip[aria-pressed="true"] { border-color: var(--navy); background: var(--navy); color: #fff; }
 .btn-check:checked + .chip::before { content: "\2713"; }
-.btn-check:focus-visible + .chip,
-.chip:focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; }
 
 /* The + and the check mark are equally wide, so the other buttons do not move */
 .chip[aria-pressed]::before { content: "+"; width: 1em; }
