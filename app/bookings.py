@@ -15,7 +15,8 @@ from werkzeug.datastructures import CombinedMultiDict, MultiDict
 from app import ics
 from app.auth import role_required
 from app.db import query, user_message
-from app.rooms import bookable_days, day_plan, get_settings, mysql_now, to_minutes, week_plan
+from app.rooms import (bookable_days, bookings_made, day_plan, get_settings,
+                       mysql_now, to_minutes, week_plan)
 
 bp = Blueprint("bookings", __name__)
 
@@ -116,34 +117,6 @@ def booked_with_before():
         LIMIT %s""", (g.user["user_id"], PEOPLE_SHOWN))
 
 
-def bookings_made(days, booking_id=0):
-    """How much of the booking limits has the user used? One row for each day:
-    day, monday, sunday, in_day and in_week (the bookings made on that day and
-    in that week), day_full and week_full. booking_id is not counted: it is the
-    booking that is being edited.
-
-    This only informs the user: sp_check_booking_rules decides, with the same function.
-    """
-    user_id = g.user["user_id"]
-    return query("""
-        WITH days AS (
-            SELECT day, day - INTERVAL WEEKDAY(day) DAY AS monday
-            FROM JSON_TABLE(%s, '$[*]' COLUMNS (day DATE PATH '$')) AS j
-        ), made AS (
-            SELECT day, monday, monday + INTERVAL 6 DAY AS sunday,
-                   fn_bookings_made(%s, day, 1, %s) AS in_day,
-                   fn_bookings_made(%s, monday, 7, %s) AS in_week
-            FROM days
-        )
-        SELECT made.*,
-               in_day >= (SELECT setting_value FROM System_Setting
-                          WHERE setting_key = 'max_bookings_per_day') AS day_full,
-               in_week >= (SELECT setting_value FROM System_Setting
-                           WHERE setting_key = 'max_bookings_per_week') AS week_full
-        FROM made ORDER BY day""",
-        (json.dumps([f"{day:%Y-%m-%d}" for day in days]), user_id, booking_id, user_id, booking_id))
-
-
 # ---------- Search ----------
 
 def find_rooms(start, end, people, amenity_ids):
@@ -239,15 +212,14 @@ def show_booking_form(title, values, booking=None, back_url=None):
     rooms = query("SELECT room_id, room_name, floor, capacity FROM Room "
                   "WHERE status = 'Active' OR room_id = %s ORDER BY room_name",
                   (booking["room_id"] if booking else 0,))
+    leave_out = booking["booking_id"] if booking else 0
+    made = bookings_made(bookable_days(settings, now), leave_out)
     room_id, week, suggestion = values.get("room_id", type=int), None, None
     if room_id in [room["room_id"] for room in rooms]:
-        week = week_plan(room_id, settings, now, booking["booking_id"] if booking else 0)
+        week = week_plan(room_id, settings, now, made, leave_out)
         suggestion = first_free_hour(week, choices["times"], values.get("date"))
     # Suggest a time for what the link or form did not fill in
     values = CombinedMultiDict([values, MultiDict(suggestion or next_hour(choices))])
-    made = []       # how much of the limits is used. Librarians have no limits.
-    if g.user["role"] != "Librarian":
-        made = bookings_made(bookable_days(settings, now), booking["booking_id"] if booking else 0)
     return render_template("bookings/form.html", title=title, values=values, rooms=rooms, week=week,
                            settings=settings, choices=choices, booking=booking, back_url=back_url,
                            people=booked_with_before(), made=made)

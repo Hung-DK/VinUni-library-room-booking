@@ -43,7 +43,7 @@ function showChoice() {
 
     // What is in the way? For "later" only the start counts, see week_plan() in rooms.py.
     const problems = [
-      ...blocksOf(day, ".past, .busy, .mine").filter((block) => block.start < to && block.end > from),
+      ...blocksOf(day, ".limit, .past, .busy, .mine").filter((block) => block.start < to && block.end > from),
       ...blocksOf(day, ".later").filter((block) => block.start < from),
     ].map((block) => block.text);
     chosen.classList.toggle("conflict", problems.length > 0);
@@ -60,7 +60,7 @@ calendar.addEventListener("click", (event) => {
   const clicked = opens + (closes - opens) * (event.clientY - box.top) / box.height;
 
   // The free time around the click, from the end of one booking to the start of the next
-  const taken = blocksOf(day, ".past, .busy");
+  const taken = blocksOf(day, ".limit, .past, .busy");
   const blocked = [...taken, ...blocksOf(day, ".later")]
     .find((block) => block.start <= clicked && block.end > clicked);
   if (blocked) {

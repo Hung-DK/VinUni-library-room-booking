@@ -10,7 +10,7 @@ import pytest
 from conftest import log_in, post
 from flask import g
 
-from app.bookings import bookings_made
+from app.rooms import bookings_made
 
 
 @pytest.fixture

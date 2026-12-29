@@ -1,5 +1,6 @@
 """When is each room free? The day bars, and the week calendar of one room."""
 
+import json
 from datetime import timedelta
 
 from flask import Blueprint, abort, g, render_template, request
@@ -67,11 +68,42 @@ def day_plan(day, settings, now, chosen=None):
 
 # ---------- The week calendar on the booking page ----------
 
-def week_plan(room_id, settings, now, leave_out=0):
+def bookings_made(days, leave_out=0):
+    """How much of the booking limits has the user used? One row for each day:
+    day, monday, sunday, in_day and in_week (the bookings made on that day and
+    in that week), day_full and week_full. leave_out is the booking that is being
+    changed: it does not count.
+
+    This only informs the user: sp_check_booking_rules decides, with the same function.
+    """
+    if g.user["role"] == "Librarian":       # they cannot book, so they have no limits
+        return []
+    user_id = g.user["user_id"]
+    return query("""
+        WITH days AS (
+            SELECT day, day - INTERVAL WEEKDAY(day) DAY AS monday
+            FROM JSON_TABLE(%s, '$[*]' COLUMNS (day DATE PATH '$')) AS j
+        ), made AS (
+            SELECT day, monday, monday + INTERVAL 6 DAY AS sunday,
+                   fn_bookings_made(%s, day, 1, %s) AS in_day,
+                   fn_bookings_made(%s, monday, 7, %s) AS in_week
+            FROM days
+        )
+        SELECT made.*,
+               in_day >= (SELECT setting_value FROM System_Setting
+                          WHERE setting_key = 'max_bookings_per_day') AS day_full,
+               in_week >= (SELECT setting_value FROM System_Setting
+                           WHERE setting_key = 'max_bookings_per_week') AS week_full
+        FROM made ORDER BY day""",
+        (json.dumps([f"{day:%Y-%m-%d}" for day in days]), user_id, leave_out, user_id, leave_out))
+
+
+def week_plan(room_id, settings, now, made, leave_out=0):
     """The calendar of one room: one column for every day that can be booked.
 
     A column goes from opening time (0%, at the top) to closing time (100%).
-    leave_out is the booking that is being changed: its own time is free for it.
+    made is what bookings_made() returns for these days. leave_out is the
+    booking that is being changed: its own time is free for it.
     """
     opens, closes = to_minutes(settings["open_time"]), to_minutes(settings["close_time"])
 
@@ -86,6 +118,13 @@ def week_plan(room_id, settings, now, leave_out=0):
 
     first = now.replace(hour=0, minute=0, second=0, microsecond=0)
     days = [{"date": day, "blocks": []} for day in bookable_days(settings, now)]
+
+    # Days on which the user has no booking left. This block comes first, so that
+    # the booked times are drawn on top of it.
+    for day, limits in zip(days, made):
+        if limits["day_full"] or limits["week_full"]:
+            text = "You have no booking left " + ("in this week" if limits["week_full"] else "on this day")
+            day["blocks"].append(block("limit", opens, closes, text))
 
     # A booking can start between now and the same time on the last day. "later"
     # is about the start only: a booking may begin before it and end inside it.
@@ -128,5 +167,6 @@ def calendar():
     room_id = request.args.get("room", type=int)
     if not query("SELECT room_id FROM Room WHERE room_id = %s", (room_id,)):
         abort(404)
-    week = week_plan(room_id, get_settings(), mysql_now(), request.args.get("leave_out", 0, type=int))
-    return render_template("bookings/_week.html", week=week)
+    settings, now, leave_out = get_settings(), mysql_now(), request.args.get("leave_out", 0, type=int)
+    made = bookings_made(bookable_days(settings, now), leave_out)
+    return render_template("bookings/_week.html", week=week_plan(room_id, settings, now, made, leave_out))

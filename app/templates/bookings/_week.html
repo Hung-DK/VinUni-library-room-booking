@@ -5,7 +5,9 @@
   </svg>
   {% for day in week.days %}
   <div class="week-day">
-    <div class="week-name" aria-hidden="true">{{ day.date.strftime('%a') }} <strong>{{ day.date.day }}</strong></div>
+    {# The date is crossed out if the user has no booking left on this day #}
+    <div class="week-name{{ ' no-booking-left' if 'limit' in day.blocks | map(attribute='kind') }}" aria-hidden="true">
+      {{ day.date.strftime('%a') }} <strong>{{ day.date.day }}</strong></div>
     <svg class="day-bar week-bar" role="img" data-date="{{ day.date.strftime('%Y-%m-%d') }}"
          data-name="{{ day.date.strftime('%A %d %B') }}" aria-label="
          {{- day.date.strftime('%A %d %B') }}: {{ day.blocks | map(attribute='text') | join(', ') or 'No bookings' }}">
@@ -26,6 +28,7 @@
 <ul class="legend mt-2">
   <li><span class="key key-free"></span>Free: tap to choose</li>
   <li><span class="key key-busy"></span>Booked</li>
+  <li><span class="key key-closed"></span>Cannot be booked</li>
   <li><span class="key key-mine"></span>Your bookings</li>
   <li><span class="key key-chosen"></span>Your choice</li>
 </ul>
