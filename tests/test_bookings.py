@@ -403,6 +403,20 @@ def test_member_checks_in_and_out(make_user, soon, room, checkin_open, bookings_
     assert bookings_of(user)[0]["status"] == "Completed"
 
 
+def test_check_in_page_shows_the_next_booking(make_user, soon, book, room, now):
+    """So it is clear which room it is, and from when check-in is possible."""
+    user, friend = make_user(), make_user()
+    assert "You have no upcoming bookings." in user.client.get("/checkin").text
+    book(user, friend, start="16:00", end="17:00")
+    page = friend.client.get("/checkin").text
+    assert "Your next booking" in page and room.name in page and "16:00" in page
+    soon(user, friend)          # before the other one, so now this is the next booking
+    page = friend.client.get(f"/checkin/{room.code}").text
+    assert "Starts soon" in page and "16:00" not in page
+    # Also if the check-in is refused
+    assert "Starts soon" in post(friend.client, "/checkin", {"code": "WRONG"}).text
+
+
 def test_check_in_refused(make_user, soon, room, checkin_open, bookings_of):
     user, friend, stranger = make_user(), make_user(), make_user()
     soon(user, friend)

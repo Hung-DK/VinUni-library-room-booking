@@ -416,6 +416,11 @@ def my_bookings():
         ORDER BY b.start_time""", (user_id, user_id, user_id))
 
 
+def next_booking():
+    """The booking that is now, or else the next one. None if there is none."""
+    return next((row for row in my_bookings() if row["is_current"]), None)
+
+
 @bp.route("/bookings")
 def index():
     rows = my_bookings()
@@ -444,7 +449,8 @@ def calendar_file(booking_id):
 def checkin(code=""):
     """The room's QR code opens this page. Opening it changes nothing: the
     user still has to press a button, which sends a POST."""
-    return render_template("bookings/checkin.html", code=code, settings=get_settings())
+    return render_template("bookings/checkin.html", code=code, settings=get_settings(),
+                           next_booking=next_booking())
 
 
 def send_code(sql, message):
