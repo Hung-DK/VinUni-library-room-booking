@@ -22,7 +22,7 @@ The system addresses three problems:
 2. **No-shows waste space:** bookings are not tied to actual use.
 3. **No usage data:** the library cannot make data-driven decisions about its rooms.
 
-> **Scope:** This project covers **study rooms only**. Individual seat booking is out of scope.
+> **Scope:** This project covers **study rooms only**. Individual seat booking is out of scope. The sample data uses the library's 19 real group discussion rooms; its users and bookings are invented.
 
 ---
 
@@ -104,7 +104,7 @@ Rules are based on the official [VinUni Library Policies for Users](https://poli
 |---|---|---|
 | **User** | `user_id` (PK), `full_name`, `email` (UNIQUE), `password_hash` (encrypted), `password_iv`, `role`, `status` | Students, staff and librarians |
 | **Room** | `room_id` (PK), `room_name`, `floor`, `capacity`, `checkin_code` (UNIQUE), `status` | Bookable study rooms, for groups of 2 or more |
-| **Amenity** | `amenity_id` (PK), `amenity_name` | e.g. whiteboard, TV screen, power outlets |
+| **Amenity** | `amenity_id` (PK), `amenity_name` | e.g. TV screen, whiteboard, second whiteboard |
 | **Room_Amenity** | `room_id` (PK, FK), `amenity_id` (PK, FK) | Junction table: rooms ↔ amenities (M:N) |
 | **Booking** | `booking_id` (PK), `user_id` (FK), `room_id` (FK), `start_time`, `end_time`, `purpose`, `status`, `created_at` | Central table; status ∈ {Confirmed, CheckedIn, Completed, Cancelled, NoShow} |
 | **Booking_Member** | `booking_id` (PK, FK), `user_id` (PK, FK) | Junction table: the other people in a booking, not the creator (M:N) |
@@ -199,7 +199,8 @@ All members share responsibility for testing, documentation and the final presen
 ├── docs/                 # ERD, schema design, notes for the report
 ├── database/
 │   ├── schema.sql        # tables and constraints
-│   ├── generate_seed.py  # writes seed.sql
+│   ├── discussion-rooms.csv # the library's rooms
+│   ├── generate_seed.py  # reads the rooms and writes seed.sql
 │   ├── seed.sql          # sample data (generated)
 │   ├── procedures.sql    # stored procedures, triggers, event
 │   ├── views.sql         # views and indexes
