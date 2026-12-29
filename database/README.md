@@ -106,6 +106,7 @@ The application changes bookings only through these, and uses them to search for
 - The *acting user* is the creator or a librarian.
 - `sp_lift_ban` ends the user's current ban now. It raises error 1644 if the user is not banned, or if the first id is not an active librarian.
 - `sp_search_rooms` and the booking procedures check the time with the same procedure, `sp_check_booking_time`.
+- The booking procedures and the booking page count a user's bookings with the same function, `fn_bookings_made` (user, first day, number of days, booking to leave out), so the page always agrees with the daily and weekly limits. Cancelled bookings do not count.
 - A broken rule raises error 1644 (SQLSTATE 45000) with a message that can be shown to the user. Times that are not on a 15-minute mark, an end before the start, or a blank purpose raise error 3819 from the `CHECK` constraints.
 - `sp_register_user` always creates an active Student. An email that is already registered raises error 1644, and one outside `@vinuni.edu.vn` raises error 3819.
 - `sp_get_login` returns no row for an unknown email. With the wrong key, `password_hash` is NULL or unreadable: treat it as a failed login. It does not check the password or the status, so the app must check the password and refuse inactive users.

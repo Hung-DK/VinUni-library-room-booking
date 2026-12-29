@@ -7,7 +7,7 @@
 --   sp_create_booking, sp_modify_booking, sp_cancel_booking,
 --   sp_check_in, sp_check_out
 -- and finds free rooms with sp_search_rooms. Librarians end a ban early
--- with sp_lift_ban.
+-- with sp_lift_ban. fn_bookings_made shows a user how much of the limits is used.
 -- Each one runs in its own transaction, so do not call it inside another.
 -- A broken rule raises SQLSTATE 45000 with a message for the user.
 --
@@ -81,6 +81,20 @@ BEGIN
     END IF;
 END$$
 
+-- How many bookings of a user count for the limits, in p_days days from
+-- p_first_day. p_booking_id does not count: the booking being modified, or 0.
+-- The rules below and the booking page both use this, so they always agree.
+CREATE FUNCTION fn_bookings_made(
+    p_user_id INT, p_first_day DATE, p_days INT, p_booking_id INT) RETURNS INT
+READS SQL DATA
+BEGIN
+    DECLARE v_count INT;
+    SELECT COUNT(*) INTO v_count FROM Booking
+    WHERE user_id = p_user_id AND status <> 'Cancelled' AND booking_id <> p_booking_id
+      AND start_time >= p_first_day AND start_time < p_first_day + INTERVAL p_days DAY;
+    RETURN v_count;
+END$$
+
 -- Lock the room, then check every rule for a new or modified booking.
 -- p_booking_id is the booking being modified, or 0 for a new one.
 -- The 15-minute marks, same day and end after start are CHECK constraints.
@@ -129,16 +143,12 @@ BEGIN
 
     -- The creator's daily and weekly limits
     SET v_day = DATE(p_start), v_monday = DATE(p_start) - INTERVAL WEEKDAY(p_start) DAY;
-    SELECT COUNT(*) INTO v_count FROM Booking
-    WHERE user_id = p_creator_id AND status <> 'Cancelled' AND booking_id <> p_booking_id
-      AND start_time >= v_day AND start_time < v_day + INTERVAL 1 DAY;
-    IF v_count >= fn_setting('max_bookings_per_day') THEN
+    IF fn_bookings_made(p_creator_id, v_day, 1, p_booking_id)
+       >= fn_setting('max_bookings_per_day') THEN
         SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'The daily booking limit is reached';
     END IF;
-    SELECT COUNT(*) INTO v_count FROM Booking
-    WHERE user_id = p_creator_id AND status <> 'Cancelled' AND booking_id <> p_booking_id
-      AND start_time >= v_monday AND start_time < v_monday + INTERVAL 7 DAY;
-    IF v_count >= fn_setting('max_bookings_per_week') THEN
+    IF fn_bookings_made(p_creator_id, v_monday, 7, p_booking_id)
+       >= fn_setting('max_bookings_per_week') THEN
         SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'The weekly booking limit is reached';
     END IF;
 
