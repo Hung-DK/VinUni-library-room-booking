@@ -33,7 +33,7 @@
   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
   <div class="col-lg-8">
     <div class="panel mb-4">
-      <h2><span class="step">1</span>Room and time</h2>
+      <h2><span class="step" aria-hidden="true">01/</span>Room and time</h2>
       <label class="form-label" for="room_id">Room</label>
       <select class="form-select" id="room_id" name="room_id" required>
         <option value="">Choose a room</option>
@@ -52,7 +52,7 @@
     </div>
 
     <div class="panel">
-      <h2><span class="step">2</span>{{ 'The' if for_librarian else 'Your' }} group</h2>
+      <h2><span class="step" aria-hidden="true">02/</span>{{ 'The' if for_librarian else 'Your' }} group</h2>
       <label class="form-label" for="purpose">Purpose</label>
       <input class="form-control" id="purpose" name="purpose" maxlength="255" value="{{ values.purpose }}"
              aria-describedby="purpose-help" required>

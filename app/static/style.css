@@ -63,6 +63,15 @@ h1 { font-size: 1.75rem; margin-bottom: 1.25rem; }
 h2 { font-size: 1.2rem; margin-bottom: 0.75rem; }
 h3 { font-size: 1rem; margin-bottom: 0.15rem; }
 
+/* A red stroke after the title of a page, as in VinUni's campus guide. Screen readers skip it. */
+.page > h1::after,
+.list-top > h1::after {
+  margin-left: 0.15em;
+  color: var(--red);
+  content: "/";
+  content: "/" / "";
+}
+
 .muted {
   color: var(--muted);
   font-size: 0.9rem;
@@ -420,17 +429,7 @@ footer {
 .week-bar text { fill: var(--navy); font-size: 0.75rem; font-weight: 600; text-anchor: middle; dominant-baseline: central; }
 
 /* The booking form: numbered steps on the left, and a summary on the right that stays in view */
-.step {
-  display: inline-grid;
-  place-items: center;
-  width: 1.75rem;
-  height: 1.75rem;
-  margin-right: 0.6rem;
-  border-radius: 50%;
-  background: var(--navy);
-  color: #fff;
-  font-size: 0.9rem;
-}
+.step { margin-right: 0.5rem; color: var(--red); }
 
 .summary { position: sticky; top: 1rem; }
 .summary h3 { margin: 1.5rem 0 0.75rem; }
@@ -508,12 +507,12 @@ footer {
 .room-card > .status { grid-area: picture; place-self: start; margin: 0.6rem; }
 
 .room-card .room-plan { grid-area: picture; }
-.room-plan { display: block; width: 100%; background: var(--sky); }
-.room-plan .walls { fill: #fff; stroke: #aec3da; stroke-width: 2; }
-.room-plan .board { fill: #fff; stroke: var(--blue); stroke-width: 1.5; }
-.room-plan .screen { fill: var(--navy); }
-.room-plan .desk { fill: #f6e7d2; stroke: #dcc39c; stroke-width: 1.5; }
-.room-plan .seat { fill: var(--chart); }
+.room-plan { display: block; width: 100%; background: var(--sky); fill: none; stroke: var(--blue); stroke-width: 1.25; }
+.room-plan .floor { fill: #fff; stroke: none; }
+.room-plan .desk { fill: #fff; }
+.room-plan .chair { fill: var(--sky); }
+.room-plan .board { fill: var(--blue); }
+.room-plan .screen { fill: var(--red); stroke: var(--red); }
 
 /* The next free times of a room, as on websites that book restaurants */
 .slots { display: flex; gap: 0.5rem; margin-top: 0.35rem; }
@@ -624,11 +623,32 @@ footer {
 
 /* ---------- Home ---------- */
 
+/* A line drawing of the campus on navy, with a red corner: the look of VinUni's campus guide */
 .hero {
-  padding: 2.5rem 0;
-  /* The navy layer keeps white text readable on top of the photo */
-  background: linear-gradient(90deg, var(--navy) 35%, rgb(0 43 91 / 0.35)),
-              var(--navy) url("img/campus.webp") right 40% / cover;
+  position: relative;
+  isolation: isolate;
+  padding: 4.5rem 0 2.5rem;
+  background: var(--navy);
+}
+
+.hero::after {
+  position: absolute;
+  z-index: -1;                /* behind the text */
+  inset: 0 0 0.75rem calc(50% - 8rem);
+  background: url("img/campus-lines.svg") left bottom / auto 100% no-repeat;
+  content: "";
+}
+
+.hero::before,
+.auth-side::before {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 4.5rem;
+  height: 4.5rem;
+  background: var(--red);
+  clip-path: polygon(0 0, 100% 0, 0 100%);
+  content: "";
 }
 
 .hero h1 { color: #fff; font-size: 2rem; margin-bottom: 0.35rem; }
@@ -920,18 +940,27 @@ summary {
   overflow: hidden;
 }
 
+/* Like the cover of VinUni's campus guide: the photo in two colours, light blue and navy */
 .auth-side {
+  position: relative;
   display: flex;
   flex-direction: column;
   justify-content: flex-end;
   min-height: 28rem;
-  padding: 2rem;
-  background: linear-gradient(rgb(0 43 91 / 0.1) 30%, rgb(0 43 91 / 0.95) 75%),
-              var(--navy) url("img/campus.webp") center / cover;
-  color: #fff;
+  background-color: #8fb8e6;
+  background-image: linear-gradient(var(--navy), var(--navy)), linear-gradient(#8fb8e6, #8fb8e6), url("img/campus.webp");
+  background-position: center;
+  background-size: cover;
+  background-blend-mode: screen, color, normal;
 }
 
-.auth-side p { color: #fff; font: 700 1.5rem/1.3 var(--heading-font); margin: 0; }
+.auth-side p {
+  margin: 0;
+  padding: 1.5rem 2rem;
+  background: var(--navy);
+  color: #fff;
+  font: 700 1.5rem/1.3 var(--heading-font);
+}
 .auth-form { padding: 2.5rem; }
 
 /* ---------- Tablets and phones ---------- */
@@ -979,13 +1008,19 @@ summary {
 @media (max-width: 767.98px) {
   .page { padding-top: 1.5rem; }
   h1 { font-size: 1.5rem; }
-  /* The text reaches further over the photo here, so the navy layer is darker */
-  .hero {
-    padding: 1.5rem 0;
-    background-image: linear-gradient(rgb(0 43 91 / 0.85), rgb(0 43 91 / 0.85)), url("img/campus.webp");
-  }
-
+  .hero { padding: 2.25rem 0 1.5rem; }
+  .hero::before { width: 2.25rem; height: 2.25rem; }
   .hero h1 { font-size: 1.5rem; }
+
+  /* Only the tower, on the right of the text */
+  .hero h1, .hero p { max-width: calc(100% - 5.5rem); }
+  .hero::after {
+    inset: 0 0 auto auto;
+    width: 9rem;
+    height: 7.5rem;
+    background-position: right -6rem bottom;
+    mask-image: linear-gradient(90deg, transparent, #000 45%);
+  }
   .hero-search { margin-bottom: 0; }
   .hero .search-bar { margin: 1rem 0 0; }
   .panel { padding: 1.1rem; }
@@ -1031,12 +1066,7 @@ summary {
 
   .panel.auth { grid-template-columns: 1fr; }
 
-  .auth-side {
-    min-height: 9rem;
-    padding: 1.25rem;
-    background-image: linear-gradient(rgb(0 43 91 / 0.75), rgb(0 43 91 / 0.75)), url("img/campus.webp");
-  }
-
-  .auth-side p { font-size: 1.2rem; }
+  .auth-side { min-height: 11rem; }
+  .auth-side p { padding: 0.9rem 1.25rem; font-size: 1.2rem; }
   .auth-form { padding: 1.25rem; }
 }
