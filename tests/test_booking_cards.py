@@ -147,7 +147,8 @@ def test_calendar_file(make_user, room, add_booking, admin_sql, now):
         assert timedelta(0) <= vietnam_time(event["DTSTAMP"]) - now < timedelta(minutes=1)
         assert event["SUMMARY"] == f"{room.name}, VinUni Library"
         assert event["LOCATION"] == f"{room.name}, floor 9, VinUni Library"
-        assert event["DESCRIPTION"].startswith("Check in between 09:50 and 10:10.\n")
+        assert event["DESCRIPTION"] == \
+            "Check in between 09:50 and 10:10.\nIf the booking changes, this event does not."
         assert parts["VALARM"] == {"ACTION": "DISPLAY", "TRIGGER": "-PT10M",
                                    "DESCRIPTION": f"Check-in is open for {room.name}"}
         # Many people share their calendar, so the rest stays private

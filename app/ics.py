@@ -39,7 +39,7 @@ def write(booking, now):
         "VERSION:2.0",
         "PRODID:-//COMP3030//VinUni Library study rooms//EN",
         "BEGIN:VEVENT",
-        # Always the same for one booking. Without it, a second download is a second event.
+        # Always the same for one booking, so a calendar app can see that a new file is the same event
         f"UID:booking-{booking['booking_id']}@vinuni-library-study-rooms",
         f"DTSTAMP:{utc(now)}",
         f"DTSTART:{utc(booking['start_time'])}",
@@ -47,7 +47,7 @@ def write(booking, now):
         "SUMMARY:" + escape(f"{room}, VinUni Library"),
         "LOCATION:" + escape(f"{room}, floor {booking['floor']}, VinUni Library"),
         "DESCRIPTION:" + escape(f"Check in between {opens:%H:%M} and {closes:%H:%M}.\n"
-                                "If you change or cancel the booking, change this event too."),
+                                "If the booking changes, this event does not."),
         "BEGIN:VALARM",
         "ACTION:DISPLAY",
         "DESCRIPTION:" + escape(f"Check-in is open for {room}"),
