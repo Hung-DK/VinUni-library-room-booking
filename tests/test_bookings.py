@@ -3,7 +3,7 @@
 import html
 import re
 from concurrent.futures import ThreadPoolExecutor
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 import pytest
 from conftest import log_in, new_email, post
@@ -70,7 +70,8 @@ def test_search_to_booking_in_three_steps(make_user, room, tomorrow, book, booki
     assert book(user, friend).location == "/bookings"                                     # 3
 
     page = user.client.get("/bookings").text
-    assert "Your room is booked" in page and room.name in page and "Group project" in page
+    day = datetime.strptime(tomorrow, "%Y-%m-%d")
+    assert f"Your room is booked: {room.name}, {day:%A %d %B}, 10:00 to 11:00." in page and "Group project" in page
     assert len(bookings_of(user)) == 1
 
 
@@ -90,12 +91,16 @@ def test_back_to_search_shows_the_same_search_again(make_user, room, tomorrow, a
 
 def test_booked_room_is_not_offered_until_it_is_cancelled(make_user, room, tomorrow, book, bookings_of):
     user, friend = make_user(), make_user()
+
+    def offered(start, end):
+        page = user.client.get(search_url(tomorrow, start, end)).text
+        return room.name in page.split('id="results"')[1]      # above it, a message can name the room
+
     book(user, friend)
-    assert room.name not in user.client.get(search_url(tomorrow, "10:45", "11:45")).text
-    assert room.name in user.client.get(search_url(tomorrow, "11:00", "12:00")).text
-    assert room.name in user.client.get(search_url(tomorrow, "09:00", "10:00")).text
+    assert not offered("10:45", "11:45")
+    assert offered("11:00", "12:00") and offered("09:00", "10:00")
     post(user.client, f"/bookings/{bookings_of(user)[0]['booking_id']}/cancel")
-    assert room.name in user.client.get(search_url(tomorrow)).text
+    assert offered("10:45", "11:45")
 
 
 def test_search_filters(make_user, room, tomorrow, admin_sql):
@@ -286,6 +291,7 @@ def test_edit(make_user, book, bookings_of, admin_sql):
 
     reply = book(user, other, url=f"/bookings/{booking_id}/edit", start="10:15", end="12:00", purpose="New plan")
     assert reply.location == "/bookings"
+    assert re.search(r"The booking is changed: .*, 10:15 to 12:00\.", user.client.get("/bookings").text)
     booking, = bookings_of(user)
     assert (f"{booking['start_time']:%H:%M}", f"{booking['end_time']:%H:%M}", booking["purpose"]) == \
         ("10:15", "12:00", "New plan")

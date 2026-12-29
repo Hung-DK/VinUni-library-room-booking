@@ -213,16 +213,23 @@ def search():
 
 # ---------- Book, edit, cancel ----------
 
+def describe(booking):
+    """For example "Room 3.06, Thursday 31 December, 15:00 to 16:30"."""
+    start, end = booking["start_time"], booking["end_time"]
+    return f"{booking['room_name']}, {start:%A %d %B}, {start:%H:%M} to {end:%H:%M}"
+
+
 def save_booking(sql, first_values):
-    """Send the booking form to a procedure. FormError tells why it was refused."""
+    """Send the booking form to a procedure, and return its answer. FormError
+    tells why it was refused."""
     form = request.form
     start, end = read_times(form)
     # MySQL refuses a purpose of only spaces, but not of tabs or line breaks
     purpose = form.get("purpose", "").strip()
     try:
         members = member_ids(read_emails(form.get("members", "")))
-        query(sql, first_values + (form.get("room_id", type=int), start, end,
-                                   purpose, json.dumps(members)))
+        return query(sql, first_values + (form.get("room_id", type=int), start, end,
+                                          purpose, json.dumps(members)))
     except mysql.connector.Error as error:
         raise FormError(user_message(error))
 
@@ -303,10 +310,10 @@ def new():
             return book_again(own_booking(request.args.get("again", type=int)))
         return show_booking_form("Book a room", request.args)
     try:
-        save_booking("CALL sp_create_booking(%s, %s, %s, %s, %s, %s)", (g.user["user_id"],))
+        rows = save_booking("CALL sp_create_booking(%s, %s, %s, %s, %s, %s)", (g.user["user_id"],))
     except FormError as error:
         return show_booking_form("Book a room", request.form, problem=str(error))
-    flash("Your room is booked.", "success")
+    flash(f"Your room is booked: {describe(find_booking(rows[0]['booking_id']))}.", "success")
     return redirect(url_for("bookings.index"))
 
 
@@ -344,7 +351,7 @@ def edit_booking(booking, back_url):
                      (g.user["user_id"], booking["booking_id"]))
     except FormError as error:
         return show_booking_form("Edit booking", request.form, booking, back_url, problem=str(error))
-    flash("The booking is changed.", "success")
+    flash(f"The booking is changed: {describe(find_booking(booking['booking_id']))}.", "success")
     return redirect(back_url)
 
 
@@ -355,7 +362,7 @@ def cancel_booking(booking, back_url):
                                settings=get_settings())
     try:
         query("CALL sp_cancel_booking(%s, %s)", (g.user["user_id"], booking["booking_id"]))
-        flash("The booking is cancelled.", "success")
+        flash(f"The booking is cancelled: {describe(booking)}.", "success")
     except mysql.connector.Error as error:
         flash(user_message(error), "danger")
     return redirect(back_url)
