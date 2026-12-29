@@ -69,7 +69,7 @@ Passwords are protected twice. The app turns a password into a scrypt hash, and 
 | Account | Password in `.env` | Used for | May do |
 |---|---|---|---|
 | `lib_admin` | `DB_ADMIN_PASSWORD` | Maintenance | Everything, on this database only |
-| `lib_member` | `DB_MEMBER_PASSWORD` | Login, registration, students and staff | Run the login, registration, search, booking and check-in procedures. Read bookings, bans, settings, amenities, rooms without `checkin_code`, and users without the password columns. Cannot change any table directly |
+| `lib_member` | `DB_MEMBER_PASSWORD` | Login, registration, students and staff | Run the login, registration, search, booking and check-in procedures, and count the bookings of a user. Read bookings, bans, settings, amenities, rooms without `checkin_code`, and users without the password columns. Cannot change any table directly |
 | `lib_librarian` | `DB_LIBRARIAN_PASSWORD` | Logged-in librarians | Modify and cancel bookings and lift bans through the procedures. Read every table, except the password columns. Change rooms and amenities, setting values, and users' role and status |
 | `lib_report` | `DB_REPORT_PASSWORD` | Reports page | Read the six reporting views, and nothing else |
 
