@@ -86,7 +86,8 @@ def test_back_to_search_shows_the_same_search_again(make_user, room, tomorrow, a
     link = re.search(rf'href="(/bookings/new\?room_id={room.id}&[^"]*)"', results)[1]
     for page in (client.get(link).text, post(client, link, {"date": tomorrow, "start": "10:00", "end": "11:00"}).text):
         assert f'href="{search}#results"' in html.unescape(page)
-    assert f'/search?date={tomorrow}&start=' in html.unescape(client.get(f"/bookings/new?date={tomorrow}").text)
+    page = client.get(f"/bookings/new?date={tomorrow}&start=10:00&end=11:00").text      # not from a search
+    assert f'href="/search?date={tomorrow}&start=10:00&end=11:00#results"' in html.unescape(page)
 
 
 def test_booked_room_is_not_offered_until_it_is_cancelled(make_user, room, tomorrow, book, bookings_of):
