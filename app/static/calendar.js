@@ -1,6 +1,6 @@
 // The week calendar on the booking page. The server draws the days of one room.
 // This script shows the chosen time in them, and fills in the form after a click.
-// startField, endField, wantedLength, toMinutes() and lastEnd() are in app.js.
+// startField, endField, wantedLength, toMinutes(), lastEnd() and limitEnd() are in app.js.
 const calendar = document.querySelector("#calendar");
 const roomField = document.querySelector("#room_id");
 const dateField = document.querySelector("#date");
@@ -86,6 +86,7 @@ calendar.addEventListener("click", (event) => {
   dateField.value = day.dataset.date;
   startField.value = start;
   endField.value = end;
+  limitEnd();
   showChoice();
   if (length < wantedLength) {      // the next click tries the wanted length again
     say(`${day.dataset.name}, ${start} to ${end}. Only ${length} minutes are free from here.`, true);

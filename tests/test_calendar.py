@@ -8,7 +8,7 @@ import mysql.connector
 import pytest
 from flask import g
 
-from app.rooms import get_settings, week_plan
+from app.rooms import get_settings, to_minutes, week_plan
 
 
 @pytest.fixture
@@ -219,6 +219,26 @@ def test_suggests_an_hour_in_which_the_room_is_free(student, admin_sql):
         date, start, end = chosen(student.client.get(f"/bookings/new?room_id={row['room_id']}").text)
         rooms = admin_sql("CALL sp_search_rooms(%s, %s, 1, '[]')", (f"{date} {start}", f"{date} {end}"))
         assert row["room_id"] in [room["room_id"] for room in rooms]
+
+
+def test_suggests_a_shorter_time_if_one_hour_is_not_allowed(student, room, setting):
+    setting("max_duration_minutes", "45")
+    for address in ("/search", "/bookings/new", f"/bookings/new?room_id={room.id}"):
+        page = student.client.get(address).text
+        _, start, end = chosen(page)
+        assert 0 < to_minutes(end) - to_minutes(start) <= 45, address
+        assert 'data-longest="45"' in page      # app.js offers no later end
+
+
+def test_a_time_that_is_no_longer_offered_keeps_the_list_in_order(student, room, setting, admin_sql, tomorrow_at):
+    """calendar.js takes the first time in the list that fits, so the order matters."""
+    booking_id = add_booking(admin_sql, student, room, tomorrow_at(18))
+    setting("close_time", "17:00")
+    page = student.client.get(f"/bookings/{booking_id}/edit").text
+    assert chosen(page)[1:] == ("18:00", "19:00")
+    for name in ("start", "end"):
+        times = re.findall(r"<option[^>]*>([\d:]+)</option>", page.split(f'name="{name}"')[1].split("</select>")[0])
+        assert times == sorted(set(times)) and len(times) == 38     # 08:00 to 17:00, and the old time
 
 
 def test_suggests_an_hour_on_the_chosen_date(student, room, admin_sql, tomorrow_at):

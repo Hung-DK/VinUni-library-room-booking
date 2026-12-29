@@ -34,9 +34,19 @@ function lastEnd(minute) {
   return times.findLast((time) => toMinutes(time) <= minute);
 }
 
+// The "To" list offers only times after "From", up to the longest booking that is allowed
+function limitEnd() {
+  for (const option of endField.options) {
+    const length = toMinutes(option.value) - toMinutes(startField.value);
+    const fits = length > 0 && length <= Number(endField.dataset.longest);
+    option.hidden = option.disabled = !fits && !option.selected;    // iPhones ignore hidden
+  }
+}
+
 function rememberLength() {
   const length = toMinutes(endField.value) - toMinutes(startField.value);
-  if (length > 0) wantedLength = length;
+  if (length > 0) wantedLength = Math.min(length, Number(endField.dataset.longest));
+  limitEnd();
 }
 
 if (startField) {
@@ -45,5 +55,6 @@ if (startField) {
   // When "From" changes, "To" moves along, so that a booking keeps its length
   startField.addEventListener("change", () => {
     endField.value = lastEnd(toMinutes(startField.value) + wantedLength);
+    limitEnd();
   });
 }
