@@ -148,7 +148,7 @@ def test_quick_periods_keep_the_other_filters(make_user, librarian, room, now, i
         address = html.unescape(re.search(rf'href="([^"]*)">{name}</a>', page)[1])
         page = librarian.client.get(address).text
         assert re.findall(r"In (-?\d+) days\.", page) == [str(number) for number in found], name
-        assert re.findall(r'btn-primary"\s+href="[^"]*">([^<]*)</a>', page) == [name]
+        assert re.findall(r'chip" aria-current="true"\s+href="[^"]*">([^<]*)</a>', page) == [name]
         assert f'value="{user.email}"' in page and f'value="{room.id}" selected' in page
 
 

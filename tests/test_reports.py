@@ -171,16 +171,15 @@ def test_period_buttons(read_report, today, bookings):
     yesterday, earliest = today - timedelta(days=1), min(b["start_time"] for b in bookings).date()
 
     def buttons(page):
-        return re.findall(r'<a class="btn (btn-[a-z-]+)"\s+href="([^"]+)">Last (\d+) days</a>', page)
+        return re.findall(r'<a class="btn chip" (aria-current="true")?\s+href="([^"]+)">Last (\d+) days</a>', page)
 
     page = read_report()
-    assert [(style, days) for style, _, days in buttons(page)] == [
-        ("btn-outline-primary", "7"), ("btn-primary", "30"), ("btn-outline-primary", "90")]
+    assert [(bool(chosen), days) for chosen, _, days in buttons(page)] == [(False, "7"), (True, "30"), (False, "90")]
     for _, address, days in buttons(page):
         address = parse_qs(urlsplit(html.unescape(address)).query)
         page = read_report(address["from"][0], address["to"][0])
         assert shows_period(page, max(today - timedelta(days=int(days)), earliest), yesterday)
-        assert [number for style, _, number in buttons(page) if style == "btn-primary"] == [days]
+        assert [number for chosen, _, number in buttons(page) if chosen] == [days]
 
 
 # ---------- The numbers ----------

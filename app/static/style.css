@@ -23,6 +23,7 @@
   --bs-border-color: var(--line);
   --bs-border-radius: 0.5rem;   /* buttons and fields */
   --round: 1rem;                /* cards, panels and lists */
+  --lift: 0 1px 3px rgb(0 43 91 / 0.1), 0 8px 24px rgb(0 43 91 / 0.12);     /* only for what floats */
   --bs-link-color-rgb: 19, 77, 139;
   --bs-link-hover-color-rgb: 0, 43, 91;
   --bs-secondary-color: var(--muted);
@@ -268,6 +269,52 @@ footer {
   background: var(--sky);
 }
 
+/* A search or some filters: one white bar, as on the big booking websites. The name of a
+   field stands inside the field, so all of it can be tapped. */
+.search-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  padding: 0.5rem;
+  border: 1px solid var(--edge);
+  border-radius: var(--round);
+  background: #fff;
+}
+
+.search-bar > div { position: relative; flex: 1 1 8rem; min-width: 0; }
+.search-bar > .btn { padding-inline: 1.75rem; }
+
+.search-bar > div + div::before {     /* a thin line between two fields */
+  position: absolute;
+  top: 25%;
+  left: -0.3rem;
+  height: 50%;
+  border-left: 1px solid var(--line);
+  content: "";
+}
+
+.search-bar .form-label {
+  position: absolute;
+  top: 0.4rem;
+  left: 0.9rem;
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+.search-bar .form-control,
+.search-bar .form-select {
+  height: 3.5rem;
+  padding: 1.5rem 0.9rem 0.3rem;
+  border-color: transparent;
+  background-color: transparent;
+  color: var(--navy);
+  font-weight: 600;
+}
+
+.search-bar .form-control:hover,
+.search-bar .form-select:hover { background-color: var(--sky); }
+
 .actions {
   display: flex;
   flex-wrap: wrap;
@@ -505,7 +552,16 @@ footer {
 
 .hero h1 { color: #fff; font-size: 2rem; margin-bottom: 0.35rem; }
 .hero p { color: #fff; }
-.hero .panel { border: 0; }
+
+/* The search bar floats: half of it is on the photo, half of it is below */
+.hero .search-bar {
+  position: relative;
+  margin: 1.5rem 0 -4.6rem;
+  border: 0;
+  box-shadow: var(--lift);
+}
+
+.hero-search { margin-bottom: 2.3rem; }
 
 /* The days or times to choose from: one row, which scrolls sideways if it is too long */
 .days {
@@ -620,9 +676,11 @@ footer {
 .tick input { width: 1.25rem; height: 1.25rem; accent-color: var(--navy); }
 
 /* A choice to switch on and off. An amenity is a hidden checkbox, and this is its
-   label. A person to add to a booking is a real button with aria-pressed. */
+   label. A person to add to a booking is a real button with aria-pressed. A quick
+   period of a librarian is a link; the chosen one has aria-current. */
 .chip {
   border: 1px solid var(--edge);
+  border-radius: 2rem;
   background: #fff;
   color: var(--navy);
 }
@@ -630,6 +688,7 @@ footer {
 .btn.chip:hover,
 .btn.chip:focus-visible { border-color: var(--navy); background: var(--sky); color: var(--navy); }
 .btn-check:checked + .chip,
+.btn.chip[aria-current],
 .btn.chip[aria-pressed="true"] { border-color: var(--navy); background: var(--navy); color: #fff; }
 .btn-check:checked + .chip::before { content: "\2713"; }
 
@@ -846,7 +905,15 @@ summary {
   }
 
   .hero h1 { font-size: 1.5rem; }
+  .hero-search { margin-bottom: 0; }
+  .hero .search-bar { margin: 1rem 0 0; }
   .panel { padding: 1.1rem; }
+
+  /* The fields stand below each other, so each one gets its own frame */
+  .search-bar .form-control, .search-bar .form-select { padding-inline: 0.65rem; border-color: var(--line); }
+  .search-bar .form-label { left: 0.65rem; }
+  .search-bar > div::before { display: none; }
+  .search-bar > .wide, .search-bar > .btn { flex-basis: 100%; }
   .user-bar .container { justify-content: space-between; }
   .brand img { height: 2.6rem; }
 

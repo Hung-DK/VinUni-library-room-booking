@@ -4,38 +4,36 @@
 {% block title %}Bookings{% endblock %}
 {% block content %}
 <h1>Bookings</h1>
-<form class="panel mb-4">
-  <div class="actions mb-3">
-    {% for name, (start, end) in presets.items() %}
-    <a class="btn {{ 'btn-primary' if (filters['from'], filters.to) == (start, end) else 'btn-outline-primary' }}"
-       href="{{ url_for('admin.index', **dict(filters, **{'from': start, 'to': end})) }}">{{ name }}</a>
-    {% endfor %}
+<div class="actions mb-3">
+  {% for name, (start, end) in presets.items() %}
+  <a class="btn chip" {% if (filters['from'], filters.to) == (start, end) %}aria-current="true"{% endif %}
+     href="{{ url_for('admin.index', **dict(filters, **{'from': start, 'to': end})) }}">{{ name }}</a>
+  {% endfor %}
+</div>
+<form class="search-bar mb-4">
+  <div>
+    <label class="form-label" for="from">From</label>
+    <input class="form-control" type="date" id="from" name="from" value="{{ filters['from'] }}">
   </div>
-  <div class="row g-3 align-items-end">
-    <div class="col-6 col-lg">
-      <label class="form-label" for="from">From</label>
-      <input class="form-control" type="date" id="from" name="from" value="{{ filters['from'] }}">
-    </div>
-    <div class="col-6 col-lg">
-      <label class="form-label" for="to">To</label>
-      <input class="form-control" type="date" id="to" name="to" value="{{ filters.to }}">
-    </div>
-    <div class="col-5 col-sm-6 col-lg">
-      <label class="form-label" for="room">Room</label>
-      <select class="form-select" id="room" name="room">
-        <option value="">All</option>
-        {% for room in rooms %}
-        <option value="{{ room.room_id }}" {{ 'selected' if room.room_id == filters.room }}>{{ room.room_name }}</option>
-        {% endfor %}
-      </select>
-    </div>
-    <div class="col-7 col-sm-6 col-lg">{{ ui.filter_select('status', 'Status', statuses, filters.status) }}</div>
-    <div class="col-sm-6 col-lg">
-      <label class="form-label" for="person">Booked by</label>
-      <input class="form-control" id="person" name="person" value="{{ filters.person }}" placeholder="Name or email">
-    </div>
-    <div class="col-lg-auto"><button class="btn btn-primary w-100">{{ ui.icon('search') }}Show</button></div>
+  <div>
+    <label class="form-label" for="to">To</label>
+    <input class="form-control" type="date" id="to" name="to" value="{{ filters.to }}">
   </div>
+  <div>
+    <label class="form-label" for="room">Room</label>
+    <select class="form-select" id="room" name="room">
+      <option value="">All</option>
+      {% for room in rooms %}
+      <option value="{{ room.room_id }}" {{ 'selected' if room.room_id == filters.room }}>{{ room.room_name }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <div>{{ ui.filter_select('status', 'Status', statuses, filters.status) }}</div>
+  <div class="wide">
+    <label class="form-label" for="person">Booked by</label>
+    <input class="form-control" id="person" name="person" value="{{ filters.person }}" placeholder="Name or email">
+  </div>
+  <button class="btn btn-primary">{{ ui.icon('search') }}Show</button>
 </form>
 
 {% set one_day = first and first == last %}

@@ -19,24 +19,22 @@
 
 {% block content %}
 <h1>Reports</h1>
-<form class="panel mb-4">
-  <div class="row g-3 align-items-end">
-    <div class="col-lg-auto actions">
-      {% for name, start in presets.items() %}
-      <a class="btn {{ 'btn-primary' if last == yesterday and first == [start, earliest] | max else 'btn-outline-primary' }}"
-         href="{{ url_for('reports.index', **{'from': start, 'to': yesterday}) }}">{{ name }}</a>
-      {% endfor %}
-    </div>
-    <div class="col-6 col-lg">
-      <label class="form-label" for="from">From</label>
-      <input class="form-control" type="date" id="from" name="from" value="{{ first }}" min="{{ earliest }}" max="{{ today }}">
-    </div>
-    <div class="col-6 col-lg">
-      <label class="form-label" for="to">To</label>
-      <input class="form-control" type="date" id="to" name="to" value="{{ last }}" min="{{ earliest }}" max="{{ today }}">
-    </div>
-    <div class="col-lg-auto"><button class="btn btn-primary w-100">{{ ui.icon('search') }}Show</button></div>
+<div class="actions mb-3">
+  {% for name, start in presets.items() %}
+  <a class="btn chip" {% if last == yesterday and first == [start, earliest] | max %}aria-current="true"{% endif %}
+     href="{{ url_for('reports.index', **{'from': start, 'to': yesterday}) }}">{{ name }}</a>
+  {% endfor %}
+</div>
+<form class="search-bar mb-4">
+  <div>
+    <label class="form-label" for="from">From</label>
+    <input class="form-control" type="date" id="from" name="from" value="{{ first }}" min="{{ earliest }}" max="{{ today }}">
   </div>
+  <div>
+    <label class="form-label" for="to">To</label>
+    <input class="form-control" type="date" id="to" name="to" value="{{ last }}" min="{{ earliest }}" max="{{ today }}">
+  </div>
+  <button class="btn btn-primary">{{ ui.icon('search') }}Show</button>
 </form>
 
 <h2 class="mb-1">{{ first.strftime('%d %B %Y') }} to {{ last.strftime('%d %B %Y') }}: {{ days | length }}

@@ -4,21 +4,19 @@
 {% block title %}Today{% endblock %}
 
 {% block hero %}
-<div class="hero">
+{% set can_book = g.user.role != 'Librarian' %}
+<div class="hero {{ 'hero-search' if can_book }}">
   <div class="container">
     <h1>Hello, {{ g.user.full_name }}</h1>
-    {% if g.user.role == 'Librarian' %}
-    <p class="mb-0">Here is how the study rooms are used today.</p>
-    {% else %}
-    <p>When does your group need a room?</p>
-    <form class="panel" action="{{ url_for('bookings.search') }}#results">
-      <div class="row g-3 align-items-end">
-        {{ parts.when_fields(values, choices, 'col-lg-3', 'col-6 col-lg-2') }}
-        <div class="col-lg-2">{{ parts.people_field(values, choices) }}</div>
-        <div class="col-lg-3">
-          <button class="btn btn-primary w-100">{{ ui.icon('search') }}Find a room</button></div>
-      </div>
+    {% if can_book %}
+    <p class="mb-0">When does your group need a room?</p>
+    <form class="search-bar" action="{{ url_for('bookings.search') }}#results">
+      {{ parts.when_fields(values, choices, 'wide', '') }}
+      <div class="wide">{{ parts.people_field(values, choices) }}</div>
+      <button class="btn btn-primary">{{ ui.icon('search') }}Find a room</button>
     </form>
+    {% else %}
+    <p class="mb-0">Here is how the study rooms are used today.</p>
     {% endif %}
   </div>
 </div>
