@@ -8,6 +8,7 @@ Create test.env first (a copy of .env with DB_NAME=library_test), then run:
 import re
 import uuid
 from pathlib import Path
+from types import SimpleNamespace
 
 import mysql.connector
 import pytest
@@ -39,7 +40,7 @@ def client(app):
     return app.test_client()
 
 
-@pytest.fixture
+@pytest.fixture(scope="session")
 def admin_sql():
     """Run SQL as lib_admin, to prepare data that a test needs."""
     env = dotenv_values(TEST_ENV, interpolate=False)
@@ -54,6 +55,47 @@ def admin_sql():
 
     yield run
     connection.close()
+
+
+@pytest.fixture
+def make_user(app, admin_sql):
+    """Create users. Each one has an id, an email and a logged-in browser."""
+    def make(role="Student"):
+        user = SimpleNamespace(email=new_email(), client=app.test_client())
+        admin_sql("INSERT INTO `User` (full_name, email, password_hash, password_iv, role) "
+                  "VALUES (%s, %s, 'none', REPEAT('0', 16), %s)",
+                  (f"Name of {user.email[:17]}", user.email, role))
+        user.id = admin_sql("SELECT user_id FROM `User` WHERE email = %s", (user.email,))[0]["user_id"]
+        with user.client.session_transaction() as session:
+            session["user_id"] = user.id
+        return user
+    return make
+
+
+@pytest.fixture
+def room(admin_sql):
+    """A new room for 4 people that nobody has booked."""
+    code = uuid.uuid4().hex[:8].upper()
+    admin_sql("INSERT INTO Room (room_name, floor, capacity, checkin_code) VALUES (%s, 9, 4, %s)",
+              (f"Test room {code}", code))
+    room_id = admin_sql("SELECT room_id FROM Room WHERE checkin_code = %s", (code,))[0]["room_id"]
+    yield SimpleNamespace(id=room_id, name=f"Test room {code}", code=code)
+    admin_sql("UPDATE Room SET status = 'Inactive' WHERE room_id = %s", (room_id,))
+
+
+@pytest.fixture
+def setting(admin_sql):
+    """Change a booking rule for one test, then put it back."""
+    before = {}
+
+    def change(key, value):
+        rows = admin_sql("SELECT setting_value FROM System_Setting WHERE setting_key = %s", (key,))
+        before.setdefault(key, rows[0]["setting_value"])
+        admin_sql("UPDATE System_Setting SET setting_value = %s WHERE setting_key = %s", (value, key))
+
+    yield change
+    for key, value in before.items():
+        admin_sql("UPDATE System_Setting SET setting_value = %s WHERE setting_key = %s", (value, key))
 
 
 def new_email():

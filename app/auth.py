@@ -65,19 +65,13 @@ def safe_next(address):
     or digit. This refuses https://other.site and //other.site."""
     if re.fullmatch(r"/([A-Za-z0-9][\w/?=&%+.:-]*)?", address, re.ASCII):
         return address
-    return url_for("auth.home")
-
-
-@bp.route("/")
-@login_required
-def home():
-    return render_template("home.html")
+    return url_for("home.index")
 
 
 @bp.route("/login", methods=["GET", "POST"])
 def login():
     if g.user:
-        return redirect(url_for("auth.home"))
+        return redirect(url_for("home.index"))
     if request.method == "POST":
         email = request.form.get("email", "").strip()
         password = request.form.get("password", "")
@@ -103,7 +97,7 @@ def login():
 @bp.route("/register", methods=["GET", "POST"])
 def register():
     if g.user:
-        return redirect(url_for("auth.home"))
+        return redirect(url_for("home.index"))
     if request.method == "POST":
         name = request.form.get("full_name", "").strip()
         email = request.form.get("email", "").strip()

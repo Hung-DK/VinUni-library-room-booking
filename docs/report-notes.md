@@ -23,6 +23,7 @@ Results are only listed if they were measured. Please repeat them on the final v
 | Hidden links are not access control | One check covers every librarian page and returns 403 |
 | Link that leaves the site after login | Only addresses inside the site are accepted |
 | Shared library computers | Pages are not stored, so Back shows nothing after logout |
+| Injected scripts, or our page inside another site | A Content-Security-Policy header: the browser loads scripts and styles only from our own site, and refuses to show our pages in a frame (added in phase 3) |
 | Weak setup | The app refuses to start if a key is empty or still the example value |
 
 ### Test results
@@ -56,3 +57,42 @@ Also on a temporary MySQL 26.7.0 database, on 29 Dec 2026, before the app existe
 - *Why encrypt a hash?* A stolen copy of the database is useless without the key, even for guessing passwords.
 - *Why two accounts?* If a student page had a bug, MySQL itself would still refuse to change rooms or read check-in codes.
 - *Why is there no booking rule in Python?* Two places can disagree, and only the database can lock rows against simultaneous bookings.
+
+## Phase 3: search, booking and check-in
+
+### How it works
+- Students and staff can search, book, edit, cancel, check in and check out. Librarians get a 403 on these pages.
+- The app contains no booking rules. It sends the form to a stored procedure and shows the procedure's message if it is refused. The form then still holds everything the user typed.
+- The dates and times in the forms come from the settings table and MySQL's clock, so they change when a librarian changes a setting.
+- Members are typed as email addresses. One query turns the whole list into user ids with `JSON_TABLE`, so nothing is added to the SQL text.
+- "My bookings" uses a `UNION` of the bookings a user made and the ones they were added to.
+- The QR code in a room opens the check-in page with the code filled in. Opening the link changes nothing: the user still has to press the button.
+- Only the person who made a booking can open its edit and cancel pages. Anyone else gets a 404, which does not reveal that the booking exists.
+- Before a late cancellation, the page warns that it gives a penalty.
+
+### Room search and booking share the same time rules
+The time rules (past, too far ahead, too long, opening hours) moved from `sp_check_booking_rules` into `sp_check_booking_time`. The new `sp_search_rooms` calls it too. A rule exists once, so the search cannot offer a time that booking refuses.
+
+### Test results
+Measured on 29 Dec 2026, on MySQL 26.7.0 on Hieu's Mac.
+
+| Check | Result |
+|---|---|
+| All app tests (`tests/`) | 116 of 116 passed, in both driver modes |
+| Ten users book the same room at the same time through the web app | 1 booked, 9 refused |
+| Room search compared with the booking rule | 1,200 room and time pairs, 0 differences, median 0.8 ms |
+| Account limits (`check_security.py`) | 29 of 29 passed |
+| Ten bugs added on purpose | The tests caught nine. The sorting test was too weak. It was rewritten and now catches the tenth |
+| In a browser: search, wrong email, book, too early to check in, check in, check out, edit, cancel, phone size, all three roles | Worked |
+
+### Found and fixed while testing
+- The edit form read its email list with `GROUP_CONCAT`, which stops after 1,024 characters without an error. With about 50 people, some would have disappeared from the form. It now reads one row per person, and a test uses a group of 80.
+- Edit and Cancel were 31 pixels tall on a phone. Everything you tap is now at least 44.
+
+### Accessibility
+Every field has a label, status is shown in words and not only by colour, and keyboard users can skip the menu. On "My bookings", all text has a contrast of at least 4.5:1.
+
+### Limitations to mention
+- The search shows free rooms for the chosen time only. It does not suggest other times.
+- "My bookings" shows the latest 20 past bookings.
+- The search does not check the user's own limits or other bookings. The booking procedure does that.

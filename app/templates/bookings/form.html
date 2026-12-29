@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% import "bookings/_parts.html" as parts %}
+{% block title %}{{ title }}{% endblock %}
+{% block content %}
+<h1 class="h3 mb-3">{{ title }}</h1>
+<form method="post" class="card card-body booking-form">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <div class="row g-3">
+    <div class="col-12">
+      <label class="form-label" for="room_id">Room</label>
+      <select class="form-select" id="room_id" name="room_id" required>
+        <option value="">Choose a room</option>
+        {% for room in rooms %}
+        <option value="{{ room.room_id }}" {{ 'selected' if room.room_id | string == values.room_id | string }}>
+          {{ room.room_name }} (floor {{ room.floor }}, up to {{ room.capacity }} people)</option>
+        {% endfor %}
+      </select>
+    </div>
+    {{ parts.when_fields(values, choices) }}
+    <div class="col-12">
+      <label class="form-label" for="purpose">Purpose</label>
+      <input class="form-control" id="purpose" name="purpose" maxlength="255" value="{{ values.purpose }}"
+             aria-describedby="purpose-help" required>
+      <div class="form-text" id="purpose-help">Rooms are for academic use only. Librarians can see this.</div>
+    </div>
+    <div class="col-12">
+      <label class="form-label" for="members">Other people</label>
+      <textarea class="form-control" id="members" name="members" rows="4"
+                aria-describedby="members-help">{{ values.members }}</textarea>
+      <div class="form-text" id="members-help">One VinUni email per line, without your own.
+        A booking needs at least {{ settings.min_group_size }} people, including you.</div>
+    </div>
+    <div class="col-12 d-flex gap-2">
+      <button class="btn btn-primary">{{ 'Save changes' if title == 'Edit booking' else 'Confirm booking' }}</button>
+      {% if title == 'Edit booking' %}
+      <a class="btn btn-outline-secondary" href="{{ url_for('bookings.index') }}">Keep it as it was</a>
+      {% else %}
+      <a class="btn btn-outline-secondary" href="{{ url_for('bookings.search', date=values.date,
+          start=values.start, end=values.end) }}">Back to search</a>
+      {% endif %}
+    </div>
+  </div>
+</form>
+{% endblock %}

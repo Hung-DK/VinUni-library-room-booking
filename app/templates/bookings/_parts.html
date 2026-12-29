@@ -1,0 +1,36 @@
+{# Pieces that several booking pages use. #}
+
+{% macro time_select(name, label, chosen, times) %}
+<label class="form-label" for="{{ name }}">{{ label }}</label>
+<select class="form-select" id="{{ name }}" name="{{ name }}" required>
+  {# Keep a time that is no longer offered, instead of silently choosing another #}
+  {% if chosen not in times %}<option selected>{{ chosen }}</option>{% endif %}
+  {% for time in times %}
+  <option {{ 'selected' if time == chosen }}>{{ time }}</option>
+  {% endfor %}
+</select>
+{% endmacro %}
+
+{% macro when_fields(values, choices) %}
+<div class="col-md-4">
+  <label class="form-label" for="date">Date</label>
+  <input class="form-control" type="date" id="date" name="date" value="{{ values.date }}"
+         min="{{ choices.first_date }}" max="{{ choices.last_date }}" required>
+</div>
+<div class="col-6 col-md-4">{{ time_select('start', 'From', values.start, choices.times) }}</div>
+<div class="col-6 col-md-4">{{ time_select('end', 'To', values.end, choices.times) }}</div>
+{% endmacro %}
+
+{% macro ban_notice(ban_end) %}
+{% if ban_end %}
+<div class="alert alert-warning">You cannot book rooms until
+  {{ ban_end.strftime('%A %d %B, %H:%M') }}, because of repeated no-shows or late cancellations.
+  You can still join other people's bookings.</div>
+{% endif %}
+{% endmacro %}
+
+{% macro status_badge(status) %}
+{% set colours = {'Confirmed': 'primary', 'CheckedIn': 'success', 'NoShow': 'danger'} %}
+{% set names = {'CheckedIn': 'Checked in', 'NoShow': 'No-show'} %}
+<span class="badge text-bg-{{ colours.get(status, 'secondary') }}">{{ names.get(status, status) }}</span>
+{% endmacro %}

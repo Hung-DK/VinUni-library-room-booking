@@ -1,0 +1,269 @@
+"""Search for rooms, book, change and cancel bookings, check in and out.
+
+There are no booking rules here. The stored procedures check them, and the
+pages show the procedures' messages.
+"""
+
+import json
+from datetime import datetime, timedelta
+
+import mysql.connector
+from flask import (Blueprint, abort, flash, g, redirect, render_template,
+                   request, url_for)
+from werkzeug.datastructures import MultiDict
+
+from app.auth import role_required
+from app.db import query, user_message
+
+bp = Blueprint("bookings", __name__)
+
+# What the search results may be sorted by. Anything else means room_name.
+SORT_COLUMNS = {"room_name": "Name", "floor": "Floor", "capacity": "Size"}
+
+PAST_BOOKINGS_SHOWN = 20
+
+
+class FormError(Exception):
+    """A form value that cannot be sent to MySQL. The text is for the user."""
+
+
+@bp.before_request
+@role_required("Student", "Staff")
+def members_only():
+    """Runs before every page in this file. Librarians cannot book rooms."""
+
+
+# ---------- Reading and preparing forms ----------
+
+def get_settings():
+    rows = query("SELECT setting_key, setting_value FROM System_Setting")
+    return {row["setting_key"]: row["setting_value"] for row in rows}
+
+
+def form_choices(settings):
+    """The dates and times a form offers. They follow the settings and
+    MySQL's clock, so nothing changes here when a librarian changes a rule."""
+    def to_minutes(text):
+        hours, minutes = text.split(":")
+        return int(hours) * 60 + int(minutes)
+
+    times = [f"{minute // 60:02}:{minute % 60:02}" for minute in
+             range(to_minutes(settings["open_time"]), to_minutes(settings["close_time"]) + 1, 15)]
+    now = query("SELECT NOW() AS now")[0]["now"]
+    last_day = now + timedelta(days=int(settings["max_advance_days"]))
+    return {"times": times, "now": now, "first_date": f"{now:%Y-%m-%d}",
+            "last_date": f"{last_day:%Y-%m-%d}"}
+
+
+def next_free_hour(choices):
+    """Suggest the next possible start today, or tomorrow morning, for one hour."""
+    times, now = choices["times"], choices["now"]
+    later_today = [time for time in times[:-1] if time > f"{now:%H:%M}"]
+    date = now if later_today else now + timedelta(days=1)
+    start = later_today[0] if later_today else times[0]
+    end = times[min(times.index(start) + 4, len(times) - 1)]
+    return {"date": f"{date:%Y-%m-%d}", "start": start, "end": end}
+
+
+def read_times(values):
+    """The start and end of a form as two datetimes."""
+    try:
+        return [datetime.strptime(f"{values.get('date')} {values.get(name)}", "%Y-%m-%d %H:%M")
+                for name in ("start", "end")]
+    except ValueError:
+        raise FormError("Please choose a date, a start time and an end time.")
+
+
+def member_ids(text):
+    """Turn email addresses, separated by spaces or line breaks, into user ids."""
+    emails = text.replace(",", " ").split()
+    rows = query("SELECT j.email, u.user_id "
+                 "FROM JSON_TABLE(%s, '$[*]' COLUMNS (email TEXT PATH '$')) AS j "
+                 "LEFT JOIN `User` u ON u.email = j.email", (json.dumps(emails),))
+    unknown = [row["email"] for row in rows if row["user_id"] is None]
+    if unknown:
+        raise FormError(f"Not registered: {', '.join(unknown)}")
+    return [row["user_id"] for row in rows]
+
+
+def active_ban():
+    """The end of the user's current ban, or None."""
+    rows = query("SELECT end_date FROM Ban WHERE user_id = %s "
+                 "AND start_date <= NOW() AND end_date > NOW()", (g.user["user_id"],))
+    return rows[0]["end_date"] if rows else None
+
+
+# ---------- Search ----------
+
+@bp.route("/search")
+def search():
+    choices = form_choices(get_settings())
+    values = request.args if "date" in request.args else next_free_hour(choices)
+    amenity_ids = request.args.getlist("amenity", type=int)
+    sort = request.args.get("sort")
+    if sort not in SORT_COLUMNS:
+        sort = "room_name"
+
+    rooms = None    # None: no search yet. An empty list: nothing found.
+    if "date" in request.args:
+        try:
+            start, end = read_times(values)
+            rooms = query("CALL sp_search_rooms(%s, %s, %s, %s)",
+                          (start, end, request.args.get("people", 1, type=int),
+                           json.dumps(amenity_ids)))
+            rooms.sort(key=lambda room: room[sort])
+        except FormError as problem:
+            flash(str(problem), "danger")
+        except mysql.connector.Error as error:
+            flash(user_message(error), "danger")
+
+    amenities = query("SELECT amenity_id, amenity_name FROM Amenity ORDER BY amenity_name")
+    return render_template("bookings/search.html", choices=choices, values=values, rooms=rooms,
+                           amenities=amenities, amenity_ids=amenity_ids, sort=sort,
+                           sort_columns=SORT_COLUMNS, ban_end=active_ban())
+
+
+# ---------- Book, edit, cancel ----------
+
+def save_booking(sql, first_values):
+    """Send the booking form to a procedure. If it is refused, show why."""
+    form = request.form
+    try:
+        start, end = read_times(form)
+        members = member_ids(form.get("members", ""))
+        # MySQL refuses a purpose of only spaces, but not of tabs or line breaks
+        purpose = form.get("purpose", "").strip()
+        query(sql, first_values + (form.get("room_id", type=int), start, end,
+                                   purpose, json.dumps(members)))
+        return True
+    except FormError as problem:
+        flash(str(problem), "danger")
+    except mysql.connector.Error as error:
+        flash(user_message(error), "danger")
+    return False
+
+
+def show_booking_form(title, values):
+    settings = get_settings()
+    # A room that was closed after it was booked is still shown when editing
+    rooms = query("SELECT room_id, room_name, floor, capacity FROM Room "
+                  "WHERE status = 'Active' OR room_id = %s ORDER BY room_name",
+                  (values.get("room_id", type=int),))
+    return render_template("bookings/form.html", title=title, values=values, rooms=rooms,
+                           settings=settings, choices=form_choices(settings))
+
+
+@bp.route("/bookings/new", methods=["GET", "POST"])
+def new():
+    if request.method == "GET":
+        return show_booking_form("Book a room", request.args)
+    if save_booking("CALL sp_create_booking(%s, %s, %s, %s, %s, %s)", (g.user["user_id"],)):
+        flash("Your room is booked.", "success")
+        return redirect(url_for("bookings.index"))
+    return show_booking_form("Book a room", request.form)
+
+
+def own_booking(booking_id):
+    """A booking this user created. Anyone else gets 404."""
+    rows = query("""
+        SELECT b.booking_id, b.room_id, r.room_name, b.start_time, b.end_time, b.purpose,
+               b.start_time < NOW() + INTERVAL
+                   (SELECT setting_value FROM System_Setting
+                    WHERE setting_key = 'late_cancel_minutes') MINUTE AS is_late
+        FROM Booking b JOIN Room r ON r.room_id = b.room_id
+        WHERE b.booking_id = %s AND b.user_id = %s""", (booking_id, g.user["user_id"]))
+    return rows[0] if rows else abort(404)
+
+
+@bp.route("/bookings/<int:booking_id>/edit", methods=["GET", "POST"])
+def edit(booking_id):
+    booking = own_booking(booking_id)
+    if request.method == "POST":
+        if save_booking("CALL sp_modify_booking(%s, %s, %s, %s, %s, %s, %s)",
+                        (g.user["user_id"], booking_id)):
+            flash("Your booking is changed.", "success")
+            return redirect(url_for("bookings.index"))
+        return show_booking_form("Edit booking", request.form)
+    # Not GROUP_CONCAT: it cuts a long list off after 1,024 characters
+    members = query("SELECT u.email FROM Booking_Member m JOIN `User` u ON u.user_id = m.user_id "
+                    "WHERE m.booking_id = %s ORDER BY u.email", (booking_id,))
+    return show_booking_form("Edit booking", MultiDict({
+        "room_id": booking["room_id"], "date": f"{booking['start_time']:%Y-%m-%d}",
+        "start": f"{booking['start_time']:%H:%M}", "end": f"{booking['end_time']:%H:%M}",
+        "purpose": booking["purpose"], "members": "\n".join(row["email"] for row in members)}))
+
+
+@bp.route("/bookings/<int:booking_id>/cancel", methods=["GET", "POST"])
+def cancel(booking_id):
+    booking = own_booking(booking_id)
+    if request.method == "GET":
+        return render_template("bookings/cancel.html", booking=booking, settings=get_settings())
+    try:
+        query("CALL sp_cancel_booking(%s, %s)", (g.user["user_id"], booking_id))
+        flash("Your booking is cancelled.", "success")
+    except mysql.connector.Error as error:
+        flash(user_message(error), "danger")
+    return redirect(url_for("bookings.index"))
+
+
+# ---------- My bookings ----------
+
+@bp.route("/bookings")
+def index():
+    user_id = g.user["user_id"]
+    # UNION: the bookings I created, and the ones I am a member of
+    rows = query("""
+        SELECT b.booking_id, r.room_name, r.floor, b.start_time, b.end_time, b.purpose, b.status,
+               c.full_name AS creator, b.user_id = %s AS is_creator,
+               (SELECT GROUP_CONCAT(u.full_name ORDER BY u.full_name SEPARATOR ', ')
+                FROM Booking_Member m JOIN `User` u ON u.user_id = m.user_id
+                WHERE m.booking_id = b.booking_id) AS members,
+               b.status = 'Confirmed' AND b.start_time > NOW() AS can_change,
+               b.status IN ('Confirmed', 'CheckedIn') AND b.end_time > NOW() AS is_current
+        FROM (SELECT booking_id FROM Booking WHERE user_id = %s
+              UNION
+              SELECT booking_id FROM Booking_Member WHERE user_id = %s) AS mine
+        JOIN Booking b ON b.booking_id = mine.booking_id
+        JOIN Room r ON r.room_id = b.room_id
+        JOIN `User` c ON c.user_id = b.user_id
+        ORDER BY b.start_time""", (user_id, user_id, user_id))
+    current = [row for row in rows if row["is_current"]]
+    past = [row for row in reversed(rows) if not row["is_current"]]
+    return render_template("bookings/index.html", current=current,
+                           past=past[:PAST_BOOKINGS_SHOWN], past_total=len(past),
+                           settings=get_settings(), ban_end=active_ban())
+
+
+# ---------- Check in and out ----------
+
+@bp.route("/checkin")
+@bp.route("/checkin/<code>")
+def checkin(code=""):
+    """The room's QR code opens this page. Opening it changes nothing: the
+    user still has to press a button, which sends a POST."""
+    return render_template("bookings/checkin.html", code=code, settings=get_settings())
+
+
+def send_code(sql, message):
+    """Send the room's code to a procedure, which finds the user's booking."""
+    code = request.form.get("code", "").strip()
+    try:
+        booking_id = query(sql, (g.user["user_id"], code))[0]["booking_id"]
+    except mysql.connector.Error as error:
+        flash(user_message(error), "danger")
+        return checkin(code)
+    booking = query("SELECT r.room_name, b.end_time FROM Booking b "
+                    "JOIN Room r ON r.room_id = b.room_id WHERE b.booking_id = %s",
+                    (booking_id,))[0]
+    flash(message.format(room=booking["room_name"], end=f"{booking['end_time']:%H:%M}"), "success")
+    return redirect(url_for("bookings.index"))
+
+
+@bp.route("/checkin", methods=["POST"])
+def check_in():
+    return send_code("CALL sp_check_in(%s, %s)", "You are checked in to {room} until {end}.")
+
+
+@bp.route("/checkout", methods=["POST"])
+def check_out():
+    return send_code("CALL sp_check_out(%s, %s)", "You are checked out of {room}. Thank you!")
