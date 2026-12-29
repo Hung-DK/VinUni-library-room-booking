@@ -10,7 +10,7 @@
       <label class="form-label" for="date">Date</label>
       <input class="form-control" type="date" id="date" name="date" value="{{ filters.date if day }}">
     </div>
-    <div class="col-sm-6 col-lg">
+    <div class="col-5 col-sm-6 col-lg">
       <label class="form-label" for="room">Room</label>
       <select class="form-select" id="room" name="room">
         <option value="">All</option>
@@ -19,7 +19,7 @@
         {% endfor %}
       </select>
     </div>
-    <div class="col-sm-6 col-lg">{{ ui.filter_select('status', 'Status', statuses, filters.status) }}</div>
+    <div class="col-7 col-sm-6 col-lg">{{ ui.filter_select('status', 'Status', statuses, filters.status) }}</div>
     <div class="col-sm-6 col-lg">
       <label class="form-label" for="person">Booked by</label>
       <input class="form-control" id="person" name="person" value="{{ filters.person }}" placeholder="Name or email">
