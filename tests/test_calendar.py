@@ -97,9 +97,10 @@ def test_first_and_last_possible_start(app, student, room, now, clock):
         g.user = {"user_id": student.id, "role": "Student"}
         days = week_plan(room.id, get_settings(), now)["days"]
     for day in days:
+        midnight = day["date"].replace(hour=0, minute=0, second=0)
         blocks = [(block["kind"], block["start"], block["end"], block["text"]) for block in day["blocks"]]
         for start in range(480, 1260, 15):
-            moment = day["date"] + timedelta(minutes=start)
+            moment = midnight + timedelta(minutes=start)
             # In the second in which it is 08:00:00, a start at 08:00 is just not over yet
             possible = now < moment <= now + timedelta(days=7)
             assert is_free(blocks, start, start + 15) == possible, moment

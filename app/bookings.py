@@ -15,7 +15,7 @@ from werkzeug.datastructures import CombinedMultiDict, MultiDict
 from app import ics
 from app.auth import role_required
 from app.db import query, user_message
-from app.rooms import day_plan, get_settings, mysql_now, to_minutes, week_plan
+from app.rooms import bookable_days, day_plan, get_settings, mysql_now, to_minutes, week_plan
 
 bp = Blueprint("bookings", __name__)
 
@@ -247,8 +247,7 @@ def show_booking_form(title, values, booking=None, back_url=None):
     values = CombinedMultiDict([values, MultiDict(suggestion or next_hour(choices))])
     made = []       # how much of the limits is used. Librarians have no limits.
     if g.user["role"] != "Librarian":
-        days = [now + timedelta(days=number) for number in range(int(settings["max_advance_days"]) + 1)]
-        made = bookings_made(days, booking["booking_id"] if booking else 0)
+        made = bookings_made(bookable_days(settings, now), booking["booking_id"] if booking else 0)
     return render_template("bookings/form.html", title=title, values=values, rooms=rooms, week=week,
                            settings=settings, choices=choices, booking=booking, back_url=back_url,
                            people=booked_with_before(), made=made)

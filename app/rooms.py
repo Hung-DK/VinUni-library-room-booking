@@ -25,6 +25,14 @@ def mysql_now():
     return query("SELECT NOW() AS now")[0]["now"]
 
 
+def bookable_days(settings, now):
+    """Every day that can be booked: today, as the time it is now, and then the
+    start of each next day."""
+    midnight = now.replace(hour=0, minute=0, second=0)
+    return [now] + [midnight + timedelta(days=number)
+                    for number in range(1, int(settings["max_advance_days"]) + 1)]
+
+
 def day_plan(day, settings, now, chosen=None):
     """Everything the day bars need to draw one day.
 
@@ -77,8 +85,7 @@ def week_plan(room_id, settings, now, leave_out=0):
                 "top": percent(start), "height": round(percent(end) - percent(start), 2)}
 
     first = now.replace(hour=0, minute=0, second=0, microsecond=0)
-    days = [{"date": first + timedelta(days=number), "blocks": []}
-            for number in range(int(settings["max_advance_days"]) + 1)]
+    days = [{"date": day, "blocks": []} for day in bookable_days(settings, now)]
 
     # A booking can start between now and the same time on the last day. "later"
     # is about the start only: a booking may begin before it and end inside it.
