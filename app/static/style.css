@@ -358,7 +358,7 @@ footer {
   font-weight: 600;
 }
 
-.calendar-note.problem { color: #98161c; }
+.problem { color: #98161c; }      /* calendar.js and people.js use it for a warning in words */
 
 .legend {
   display: flex;
