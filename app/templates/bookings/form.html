@@ -38,7 +38,8 @@
           <select class="form-select" id="room_id" name="room_id" required>
             <option value="">Choose a room</option>
             {% for room in rooms %}
-            <option value="{{ room.room_id }}" {{ 'selected' if room.room_id | string == values.room_id | string }}>
+            <option value="{{ room.room_id }}" {{ 'selected' if room.room_id | string == values.room_id | string }}
+                    data-capacity="{{ room.capacity }}">
               {{ room.room_name }} (floor {{ room.floor }}, up to {{ room.capacity }} people)</option>
             {% endfor %}
           </select>

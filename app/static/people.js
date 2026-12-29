@@ -1,5 +1,5 @@
 // The booking form: count the other people, and buttons that add the people
-// you booked with before.
+// you booked with before. roomField is in calendar.js.
 const membersBox = document.getElementById("members");
 const peopleCount = document.getElementById("people-count");
 const peopleButtons = document.querySelectorAll("#people-tools button");
@@ -20,7 +20,11 @@ function showPeople() {
   // A Set, because someone who is in the box twice is still one person.
   // Without an @ it is not an address yet: the user is still typing.
   const number = new Set(people.filter((text) => text.includes("@"))).size;
-  const text = number === 1 ? "1 person with you" : `${number} people with you`;
+  let text = number === 1 ? "1 person with you" : `${number} people with you`;
+  const capacity = Number(roomField.selectedOptions[0].dataset.capacity);
+  const tooMany = number + 1 > capacity;
+  if (tooMany) text += `. This room is only for ${capacity} people, including you.`;
+  peopleCount.classList.toggle("problem", tooMany);
   if (peopleCount.textContent !== text) {     // a screen reader reads every change aloud
     peopleCount.textContent = text;
   }
@@ -41,6 +45,7 @@ for (const button of peopleButtons) {
 }
 
 membersBox.addEventListener("input", showPeople);
+roomField.addEventListener("change", showPeople);
 window.addEventListener("pageshow", showPeople);    // Back can bring earlier text back into the box
 showPeople();
 document.getElementById("people-tools").hidden = false;
