@@ -65,6 +65,7 @@ h3 { font-size: 1rem; margin-bottom: 0.15rem; }
 
 /* A red stroke after the title of a page, as in VinUni's campus guide. Screen readers skip it. */
 .page > h1::after,
+.no-print > h1::after,
 .list-top > h1::after {
   margin-left: 0.15em;
   color: var(--red);
@@ -932,6 +933,7 @@ ol.plain li + li { margin-top: 0.6rem; }
 }
 
 .poster h2 { font-size: 2rem; }
+.poster .sheet { margin: 0; text-align: left; }
 .poster img { width: 100%; max-width: 20rem; }
 .code { font: 700 1.5rem ui-monospace, Consolas, monospace; letter-spacing: 0.15em; }
 

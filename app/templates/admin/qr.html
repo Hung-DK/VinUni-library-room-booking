@@ -20,7 +20,15 @@
   <h2>{{ room.room_name }}</h2>
   <img src="{{ room.image }}" alt="QR code to check in to {{ room.room_name }}">
   <p>Scan to check in or check out</p>
-  <p class="mb-0">or type this code: <strong class="code">{{ room.checkin_code }}</strong></p>
+  <p>or type this code: <strong class="code">{{ room.checkin_code }}</strong></p>
+  {# From the library's "Library Access & Services Policy" and its pages about group rooms and equipment #}
+  <dl class="sheet">
+    <div><dt>Group</dt><dd>Stay with at least 2 people</dd></div>
+    <div><dt>Noise</dt><dd>Keep your voice low and your phone on silent</dd></div>
+    <div><dt>Food</dt><dd>No food, and drinks only in closed cups</dd></div>
+    <div><dt>Your things</dt><dd>Take them with you when you leave</dd></div>
+    <div><dt>Need more?</dt><dd>Markers, chargers and adapters: Circulation desk, floor 1</dd></div>
+  </dl>
 </section>
 {% endfor %}
 {% endblock %}

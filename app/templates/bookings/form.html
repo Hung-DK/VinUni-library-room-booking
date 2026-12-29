@@ -121,6 +121,9 @@
           {{- ' This booking does not count either.' if booking }}</div></li>
         <li>{{ ui.icon('scan') }}<span>Check in at the room within {{ settings.noshow_grace_minutes }} minutes of the
           start. Otherwise the room is released and you get a penalty.</span></li>
+        {# A rule of the real library, which this app cannot check #}
+        <li>{{ ui.icon('users') }}<span>Stay with at least 2 people. If someone is alone for more than 10 minutes, the
+          library may give the room to another group.</span></li>
         <li>{{ ui.icon('cross') }}<span>Plans changed? Cancel at least {{ settings.late_cancel_minutes }} minutes
           before the start to avoid a penalty.</span></li>
         <li>{{ ui.icon('alert') }}<span>{{ settings.ban_threshold }} penalties in {{ settings.ban_window_days }} days
