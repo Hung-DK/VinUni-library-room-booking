@@ -69,7 +69,7 @@ Passwords are protected twice. The app turns a password into a scrypt hash, and 
 | Account | Password in `.env` | Used for | May do |
 |---|---|---|---|
 | `lib_admin` | `DB_ADMIN_PASSWORD` | Maintenance | Everything, on this database only |
-| `lib_member` | `DB_MEMBER_PASSWORD` | Login, registration, students and staff | Run the login, registration, booking and check-in procedures. Read bookings, bans, settings, amenities, rooms without `checkin_code`, and users without the password columns. Cannot change any table directly |
+| `lib_member` | `DB_MEMBER_PASSWORD` | Login, registration, students and staff | Run the login, registration, search, booking and check-in procedures. Read bookings, bans, settings, amenities, rooms without `checkin_code`, and users without the password columns. Cannot change any table directly |
 | `lib_librarian` | `DB_LIBRARIAN_PASSWORD` | Logged-in librarians | Modify and cancel bookings through the procedures. Read every table, except the password columns. Change rooms and amenities, setting values, and users' role and status |
 | `lib_report` | `DB_REPORT_PASSWORD` | Reports page | Read the four reporting views |
 
@@ -87,10 +87,11 @@ To check the accounts, run this after `reset_db.sh`. Every line should start wit
 
 ## Stored procedures
 
-The application changes bookings only through these, and uses them to register and log in users. Each booking procedure runs in its own transaction, so do not call it inside another.
+The application changes bookings only through these, and uses them to search for rooms and to register and log in users. Each booking procedure runs in its own transaction, so do not call it inside another.
 
 | Procedure | Parameters | Returns |
 |---|---|---|
+| `sp_search_rooms` | start, end, people, amenities | Free rooms: `room_id`, `room_name`, `floor`, `capacity`, `amenities` |
 | `sp_create_booking` | user, room, start, end, purpose, members | `booking_id` |
 | `sp_modify_booking` | acting user, booking, room, start, end, purpose, members | |
 | `sp_cancel_booking` | acting user, booking | |
@@ -100,7 +101,9 @@ The application changes bookings only through these, and uses them to register a
 | `sp_get_login` | email, `PASSWORD_KEY` | `user_id`, `full_name`, `role`, `status`, `password_hash` |
 
 - *Members* is a JSON array with the ids of the other people, for example `'[12, 57]'`. Do not include the creator.
+- *Amenities* is a JSON array of amenity ids, for example `'[1, 3]'`. The rooms found have all of them. Use `'[]'` for any room.
 - The *acting user* is the creator or a librarian.
+- `sp_search_rooms` and the booking procedures check the time with the same procedure, `sp_check_booking_time`.
 - A broken rule raises error 1644 (SQLSTATE 45000) with a message that can be shown to the user. Times that are not on a 15-minute mark, an end before the start, or a blank purpose raise error 3819 from the `CHECK` constraints.
 - `sp_register_user` always creates an active Student. An email that is already registered raises error 1644, and one outside `@vinuni.edu.vn` raises error 3819.
 - `sp_get_login` returns no row for an unknown email. With the wrong key, `password_hash` is NULL or unreadable: treat it as a failed login. It does not check the password or the status, so the app must check the password and refuse inactive users.

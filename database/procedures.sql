@@ -6,6 +6,7 @@
 -- The application changes bookings only through these procedures:
 --   sp_create_booking, sp_modify_booking, sp_cancel_booking,
 --   sp_check_in, sp_check_out
+-- and finds free rooms with sp_search_rooms.
 -- Each one runs in its own transaction, so do not call it inside another.
 -- A broken rule raises SQLSTATE 45000 with a message for the user.
 --
@@ -59,6 +60,26 @@ BEGIN
     CLOSE cur;
 END$$
 
+-- The rules about the time. Used for booking and for the room search, so that
+-- the search never offers a time that cannot be booked.
+CREATE PROCEDURE sp_check_booking_time(IN p_start DATETIME, IN p_end DATETIME)
+READS SQL DATA
+BEGIN
+    IF p_start < NOW() THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'A booking cannot start in the past';
+    END IF;
+    IF p_start > NOW() + INTERVAL fn_setting('max_advance_days') DAY THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'This date is too far ahead';
+    END IF;
+    IF TIMESTAMPDIFF(MINUTE, p_start, p_end) > fn_setting('max_duration_minutes') THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'The booking is longer than allowed';
+    END IF;
+    IF TIME(p_start) < CAST(fn_setting('open_time') AS TIME)
+       OR TIME(p_end) > CAST(fn_setting('close_time') AS TIME) THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'The booking is outside opening hours';
+    END IF;
+END$$
+
 -- Lock the room, then check every rule for a new or modified booking.
 -- p_booking_id is the booking being modified, or 0 for a new one.
 -- The 15-minute marks, same day and end after start are CHECK constraints.
@@ -103,20 +124,7 @@ BEGIN
         SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'The group is larger than the room capacity';
     END IF;
 
-    -- The time
-    IF p_start < NOW() THEN
-        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'A booking cannot start in the past';
-    END IF;
-    IF p_start > NOW() + INTERVAL fn_setting('max_advance_days') DAY THEN
-        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'This date is too far ahead';
-    END IF;
-    IF TIMESTAMPDIFF(MINUTE, p_start, p_end) > fn_setting('max_duration_minutes') THEN
-        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'The booking is longer than allowed';
-    END IF;
-    IF TIME(p_start) < CAST(fn_setting('open_time') AS TIME)
-       OR TIME(p_end) > CAST(fn_setting('close_time') AS TIME) THEN
-        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'The booking is outside opening hours';
-    END IF;
+    CALL sp_check_booking_time(p_start, p_end);
 
     -- The creator's daily and weekly limits
     SET v_day = DATE(p_start), v_monday = DATE(p_start) - INTERVAL WEEKDAY(p_start) DAY;
@@ -144,6 +152,44 @@ BEGIN
     IF v_count > 0 THEN
         SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'The room is already booked at this time';
     END IF;
+END$$
+
+-- ---------- Room search ----------------------------------------------
+
+-- Active rooms that are free for the whole time, hold enough people and have
+-- every amenity asked for. p_amenity_ids is a JSON array, e.g. '[1, 3]'.
+CREATE PROCEDURE sp_search_rooms(
+    IN p_start DATETIME, IN p_end DATETIME, IN p_min_capacity INT, IN p_amenity_ids JSON)
+READS SQL DATA
+BEGIN
+    -- For a booking, CHECK constraints do this. A search inserts nothing.
+    IF NOT (p_end > p_start) OR DATE(p_start) <> DATE(p_end) THEN
+        SIGNAL SQLSTATE '45000'
+            SET MESSAGE_TEXT = 'The end time must be after the start time, on the same day';
+    END IF;
+    CALL sp_check_booking_time(p_start, p_end);
+
+    SELECT r.room_id, r.room_name, r.floor, r.capacity,
+           (SELECT GROUP_CONCAT(a.amenity_name ORDER BY a.amenity_name SEPARATOR ', ')
+            FROM Room_Amenity ra JOIN Amenity a ON a.amenity_id = ra.amenity_id
+            WHERE ra.room_id = r.room_id) AS amenities
+    FROM Room r
+    WHERE r.status = 'Active' AND r.capacity >= p_min_capacity
+      -- The same overlap rule as in sp_check_booking_rules
+      AND NOT EXISTS (
+          SELECT 1 FROM Booking b
+          WHERE b.room_id = r.room_id
+            AND b.start_time >= DATE(p_start) AND b.start_time < p_end AND b.end_time > p_start
+            AND (b.status = 'CheckedIn'
+                 OR (b.status = 'Confirmed'
+                     AND b.start_time > NOW() - INTERVAL fn_setting('noshow_grace_minutes') MINUTE)))
+      -- The room has as many of the amenities as were asked for
+      AND (SELECT COUNT(*) FROM Room_Amenity ra
+           WHERE ra.room_id = r.room_id AND ra.amenity_id IN
+               (SELECT j.id FROM JSON_TABLE(p_amenity_ids, '$[*]' COLUMNS (id INT PATH '$')) AS j))
+          = (SELECT COUNT(DISTINCT j.id)
+             FROM JSON_TABLE(p_amenity_ids, '$[*]' COLUMNS (id INT PATH '$')) AS j)
+    ORDER BY r.room_name;
 END$$
 
 -- ---------- Triggers -------------------------------------------------

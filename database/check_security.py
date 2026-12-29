@@ -27,6 +27,8 @@ CHECKS = [
     ("lib_member", "SELECT password_iv FROM `User` LIMIT 1", False),
     ("lib_member", "SELECT room_id, room_name, floor, capacity, status FROM Room LIMIT 1", True),
     ("lib_member", "SELECT checkin_code FROM Room LIMIT 1", False),
+    ("lib_member", "CALL sp_search_rooms(CURDATE() + INTERVAL 33 HOUR, "
+                   "CURDATE() + INTERVAL 34 HOUR, 2, '[]')", True),
     ("lib_member", "UPDATE Room SET capacity = 10 WHERE 1 = 0", False),
     ("lib_member", "UPDATE `User` SET role = 'Librarian' WHERE 1 = 0", False),
     ("lib_member", "UPDATE System_Setting SET setting_value = '9' WHERE 1 = 0", False),
@@ -48,6 +50,7 @@ CHECKS = [
 
     ("lib_report", "SELECT * FROM vw_monthly_usage LIMIT 1", True),
     ("lib_report", "SELECT * FROM Booking LIMIT 1", False),
+    ("lib_report", "CALL sp_search_rooms(NULL, NULL, NULL, NULL)", False),
     ("lib_report", "SELECT email FROM `User` LIMIT 1", False),
 
     ("lib_admin", "UPDATE Booking SET status = 'Cancelled' WHERE 1 = 0", True),

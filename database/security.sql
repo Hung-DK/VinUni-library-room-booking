@@ -67,6 +67,7 @@ SET @sql = NULL;
 -- lib_member can book through them without write access to any table.
 GRANT EXECUTE ON PROCEDURE sp_register_user  TO role_lib_member;
 GRANT EXECUTE ON PROCEDURE sp_get_login      TO role_lib_member;
+GRANT EXECUTE ON PROCEDURE sp_search_rooms   TO role_lib_member;
 GRANT EXECUTE ON PROCEDURE sp_create_booking TO role_lib_member;
 GRANT EXECUTE ON PROCEDURE sp_modify_booking TO role_lib_member;
 GRANT EXECUTE ON PROCEDURE sp_cancel_booking TO role_lib_member;
