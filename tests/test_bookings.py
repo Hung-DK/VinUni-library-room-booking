@@ -161,7 +161,7 @@ def test_first_visit_suggests_a_time(make_user):
     ({"purpose": ""}, "enter the purpose"),
     ({"purpose": "   "}, "enter the purpose"),
     ({"purpose": "\t\r\n"}, "enter the purpose"),
-    ({"members": ""}, "group is too small"),
+    ({"members": ""}, "group is too small. Please add more people."),
     ({"members": "nobody@vinuni.edu.vn"}, "Not registered: nobody@vinuni.edu.vn"),
     ({"members": "' OR 1=1 -- "}, "Not registered"),
     ({"start": "10:05"}, "15-minute mark"),
@@ -181,8 +181,8 @@ def test_booking_refused_with_a_clear_message(make_user, book, bookings_of, chan
 
 def test_wrong_groups_are_refused(make_user, book):
     user, friend, *others = [make_user() for _ in range(5)]
-    assert "without the creator" in book(user, user).text
-    assert "without the creator" in book(user, friend, friend).text
+    assert "each person only once" in book(user, user).text
+    assert "each person only once" in book(user, friend, friend).text
     assert "larger than the room" in book(user, friend, *others).text
 
 
@@ -223,7 +223,7 @@ def test_other_free_rooms_are_suggested(make_user, book, room, tomorrow, admin_s
     user, other, friend, *more = [make_user() for _ in range(7)]
     book(user, friend)
     page = book(other, friend, friend, purpose="Thesis").text       # typed twice, but one person
-    assert "without the creator" in page and suggested(page) == []
+    assert "each person only once" in page and suggested(page) == []
     page = book(other, friend, purpose="Thesis").text
     assert "already booked at this time" in page and 'value="Thesis"' in page
     assert suggested(page) == free_rooms(2) != [] and room.id not in free_rooms(2)
