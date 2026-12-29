@@ -1,0 +1,316 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1725 2192" width="1725" height="2192">
+<title>Entity-relationship diagram, VinUni Library Study Room Booking System</title>
+<!-- Source of erd.png. Keep it the same as database/schema.sql. After an edit,
+     make the PNG again: open this file in a browser and export or screenshot it. -->
+<style>
+  text { font-family: Arial, "Liberation Sans", sans-serif; fill: #1e293b; }
+  .title { font-size: 28px; font-weight: bold; fill: #fff; text-anchor: middle; }
+  .key { font-size: 21px; font-weight: bold; fill: #9a3412; }
+  .pk { font-size: 26px; font-weight: bold; }
+  .col { font-size: 26px; }
+  .label { font-size: 23px; font-style: italic; fill: #475569; text-anchor: middle; }
+  .note { font-size: 23px; }
+  .line { stroke: #475569; stroke-width: 3; }
+  path.line, polyline { fill: none; }
+  .dashed { stroke-dasharray: 11 8; }
+</style>
+<rect width="1725" height="2192" fill="#fff"/>
+
+<!-- Amenity -->
+<g>
+  <rect x="19" y="38" width="479" height="134.3" rx="0" fill="#fff"/>
+  <path d="M19 87 V38 Q19 38 19 38 H498 Q498 38 498 38 V87 Z" fill="#1e3a5f"/>
+  <rect x="19" y="38" width="479" height="134.3" rx="0" fill="none" stroke="#1e3a5f" stroke-width="3"/>
+  <text x="258.5" y="73" class="title">Amenity</text>
+  <text x="34" y="117.5" class="key">PK</text>
+  <text x="138" y="117.5" class="pk">amenity_id</text>
+  <text x="34" y="153.9" class="key">UQ</text>
+  <text x="138" y="153.9" class="col">amenity_name</text>
+</g>
+
+<!-- Room_Amenity -->
+<g>
+  <rect x="604" y="38" width="479" height="134.3" rx="24" fill="#fff"/>
+  <path d="M604 87 V62 Q604 38 628 38 H1059 Q1083 38 1083 62 V87 Z" fill="#1e3a5f"/>
+  <rect x="604" y="38" width="479" height="134.3" rx="24" fill="none" stroke="#1e3a5f" stroke-width="3"/>
+  <text x="843.5" y="73" class="title">Room_Amenity</text>
+  <text x="619" y="117.5" class="key">PK, FK</text>
+  <text x="723" y="117.5" class="pk">room_id</text>
+  <text x="619" y="153.9" class="key">PK, FK</text>
+  <text x="723" y="153.9" class="pk">amenity_id</text>
+</g>
+
+<!-- System_Setting -->
+<g>
+  <rect x="1188" y="38" width="479" height="170.7" rx="0" fill="#fff"/>
+  <path d="M1188 87 V38 Q1188 38 1188 38 H1667 Q1667 38 1667 38 V87 Z" fill="#1e3a5f"/>
+  <rect x="1188" y="38" width="479" height="170.7" rx="0" fill="none" stroke="#1e3a5f" stroke-width="3"/>
+  <text x="1427.5" y="73" class="title">System_Setting</text>
+  <text x="1203" y="117.5" class="key">PK</text>
+  <text x="1307" y="117.5" class="pk">setting_key</text>
+  <text x="1307" y="153.9" class="col">setting_value</text>
+  <text x="1307" y="190.3" class="col">description</text>
+</g>
+
+<!-- Room -->
+<g>
+  <rect x="604" y="316" width="479" height="279.9" rx="0" fill="#fff"/>
+  <path d="M604 365 V316 Q604 316 604 316 H1083 Q1083 316 1083 316 V365 Z" fill="#1e3a5f"/>
+  <rect x="604" y="316" width="479" height="279.9" rx="0" fill="none" stroke="#1e3a5f" stroke-width="3"/>
+  <text x="843.5" y="351" class="title">Room</text>
+  <text x="619" y="395.5" class="key">PK</text>
+  <text x="723" y="395.5" class="pk">room_id</text>
+  <text x="619" y="431.9" class="key">UQ</text>
+  <text x="723" y="431.9" class="col">room_name</text>
+  <text x="723" y="468.3" class="col">floor</text>
+  <text x="723" y="504.7" class="col">capacity</text>
+  <text x="619" y="541.1" class="key">UQ</text>
+  <text x="723" y="541.1" class="col">checkin_code</text>
+  <text x="723" y="577.5" class="col">status</text>
+</g>
+
+<!-- Booking -->
+<g>
+  <rect x="604" y="747" width="479" height="352.7" rx="0" fill="#fff"/>
+  <path d="M604 796 V747 Q604 747 604 747 H1083 Q1083 747 1083 747 V796 Z" fill="#1e3a5f"/>
+  <rect x="604" y="747" width="479" height="352.7" rx="0" fill="none" stroke="#1e3a5f" stroke-width="3"/>
+  <text x="843.5" y="782" class="title">Booking</text>
+  <text x="619" y="826.5" class="key">PK</text>
+  <text x="723" y="826.5" class="pk">booking_id</text>
+  <text x="619" y="862.9" class="key">FK</text>
+  <text x="723" y="862.9" class="col">user_id</text>
+  <text x="619" y="899.3" class="key">FK</text>
+  <text x="723" y="899.3" class="col">room_id</text>
+  <text x="723" y="935.7" class="col">start_time</text>
+  <text x="723" y="972.1" class="col">end_time</text>
+  <text x="723" y="1008.5" class="col">purpose</text>
+  <text x="723" y="1044.9" class="col">status</text>
+  <text x="723" y="1081.3" class="col">created_at</text>
+</g>
+
+<!-- Penalty -->
+<g>
+  <rect x="19" y="824" width="479" height="207.1" rx="0" fill="#fff"/>
+  <path d="M19 873 V824 Q19 824 19 824 H498 Q498 824 498 824 V873 Z" fill="#1e3a5f"/>
+  <rect x="19" y="824" width="479" height="207.1" rx="0" fill="none" stroke="#1e3a5f" stroke-width="3"/>
+  <text x="258.5" y="859" class="title">Penalty</text>
+  <text x="34" y="903.5" class="key">PK</text>
+  <text x="138" y="903.5" class="pk">penalty_id</text>
+  <text x="34" y="939.9" class="key">FK, UQ</text>
+  <text x="138" y="939.9" class="col">booking_id</text>
+  <text x="138" y="976.3" class="col">reason</text>
+  <text x="138" y="1012.7" class="col">created_at</text>
+</g>
+
+<!-- Booking_Member -->
+<g>
+  <rect x="19" y="1265" width="479" height="134.3" rx="24" fill="#fff"/>
+  <path d="M19 1314 V1289 Q19 1265 43 1265 H474 Q498 1265 498 1289 V1314 Z" fill="#1e3a5f"/>
+  <rect x="19" y="1265" width="479" height="134.3" rx="24" fill="none" stroke="#1e3a5f" stroke-width="3"/>
+  <text x="258.5" y="1300" class="title">Booking_Member</text>
+  <text x="34" y="1344.5" class="key">PK, FK</text>
+  <text x="138" y="1344.5" class="pk">booking_id</text>
+  <text x="34" y="1380.9" class="key">PK, FK</text>
+  <text x="138" y="1380.9" class="pk">user_id</text>
+</g>
+
+<!-- CheckIn -->
+<g>
+  <rect x="604" y="1265" width="479" height="243.5" rx="0" fill="#fff"/>
+  <path d="M604 1314 V1265 Q604 1265 604 1265 H1083 Q1083 1265 1083 1265 V1314 Z" fill="#1e3a5f"/>
+  <rect x="604" y="1265" width="479" height="243.5" rx="0" fill="none" stroke="#1e3a5f" stroke-width="3"/>
+  <text x="843.5" y="1300" class="title">CheckIn</text>
+  <text x="619" y="1344.5" class="key">PK</text>
+  <text x="723" y="1344.5" class="pk">checkin_id</text>
+  <text x="619" y="1380.9" class="key">FK, UQ</text>
+  <text x="723" y="1380.9" class="col">booking_id</text>
+  <text x="619" y="1417.3" class="key">FK</text>
+  <text x="723" y="1417.3" class="col">checked_in_by</text>
+  <text x="723" y="1453.7" class="col">checkin_time</text>
+  <text x="723" y="1490.1" class="col">checkout_time</text>
+</g>
+
+<!-- Booking_Log -->
+<g>
+  <rect x="1188" y="1265" width="479" height="279.9" rx="0" fill="#fff"/>
+  <path d="M1188 1314 V1265 Q1188 1265 1188 1265 H1667 Q1667 1265 1667 1265 V1314 Z" fill="#1e3a5f"/>
+  <rect x="1188" y="1265" width="479" height="279.9" rx="0" fill="none" stroke="#1e3a5f" stroke-width="3"/>
+  <text x="1427.5" y="1300" class="title">Booking_Log</text>
+  <text x="1203" y="1344.5" class="key">PK</text>
+  <text x="1307" y="1344.5" class="pk">log_id</text>
+  <text x="1203" y="1380.9" class="key">FK</text>
+  <text x="1307" y="1380.9" class="col">booking_id</text>
+  <text x="1307" y="1417.3" class="col">old_status</text>
+  <text x="1307" y="1453.7" class="col">new_status</text>
+  <text x="1307" y="1490.1" class="col">changed_at</text>
+  <text x="1203" y="1526.5" class="key">FK</text>
+  <text x="1307" y="1526.5" class="col">changed_by (nullable)</text>
+</g>
+
+<!-- User -->
+<g>
+  <rect x="604" y="1705" width="479" height="316.3" rx="0" fill="#fff"/>
+  <path d="M604 1754 V1705 Q604 1705 604 1705 H1083 Q1083 1705 1083 1705 V1754 Z" fill="#1e3a5f"/>
+  <rect x="604" y="1705" width="479" height="316.3" rx="0" fill="none" stroke="#1e3a5f" stroke-width="3"/>
+  <text x="843.5" y="1740" class="title">User</text>
+  <text x="619" y="1784.5" class="key">PK</text>
+  <text x="723" y="1784.5" class="pk">user_id</text>
+  <text x="723" y="1820.9" class="col">full_name</text>
+  <text x="619" y="1857.3" class="key">UQ</text>
+  <text x="723" y="1857.3" class="col">email</text>
+  <text x="723" y="1893.7" class="col">password_hash</text>
+  <text x="723" y="1930.1" class="col">password_iv</text>
+  <text x="723" y="1966.5" class="col">role</text>
+  <text x="723" y="2002.9" class="col">status</text>
+</g>
+
+<!-- Ban -->
+<g>
+  <rect x="19" y="1742" width="479" height="243.5" rx="0" fill="#fff"/>
+  <path d="M19 1791 V1742 Q19 1742 19 1742 H498 Q498 1742 498 1742 V1791 Z" fill="#1e3a5f"/>
+  <rect x="19" y="1742" width="479" height="243.5" rx="0" fill="none" stroke="#1e3a5f" stroke-width="3"/>
+  <text x="258.5" y="1777" class="title">Ban</text>
+  <text x="34" y="1821.5" class="key">PK</text>
+  <text x="138" y="1821.5" class="pk">ban_id</text>
+  <text x="34" y="1857.9" class="key">FK</text>
+  <text x="138" y="1857.9" class="col">user_id</text>
+  <text x="138" y="1894.3" class="col">start_date</text>
+  <text x="138" y="1930.7" class="col">end_date</text>
+  <text x="138" y="1967.1" class="col">reason</text>
+</g>
+
+<!-- is in -->
+<g>
+  <polyline points="498,111 604,111" class="line"/>
+  <path d="M513 98 L513 124 M525 98 L525 124" class="line"/>
+  <path d="M604 124 L577 111 L604 98" class="line"/>
+  <circle cx="566" cy="111" r="10" class="line" fill="#fff"/>
+  <text x="551" y="88" class="label">is in</text>
+</g>
+
+<!-- has -->
+<g>
+  <polyline points="843.5,316 843.5,172.3" class="line"/>
+  <path d="M830.5 301 L856.5 301 M830.5 289 L856.5 289" class="line"/>
+  <path d="M856.5 172.3 L843.5 199.3 L830.5 172.3" class="line"/>
+  <circle cx="843.5" cy="210.3" r="10" class="line" fill="#fff"/>
+  <text x="889" y="255" class="label">has</text>
+</g>
+
+<!-- is booked in -->
+<g>
+  <polyline points="843.5,595.9 843.5,747" class="line dashed"/>
+  <path d="M856.5 610.9 L830.5 610.9 M856.5 622.9 L830.5 622.9" class="line"/>
+  <path d="M830.5 747 L843.5 720 L856.5 747" class="line"/>
+  <circle cx="843.5" cy="709" r="10" class="line" fill="#fff"/>
+  <text x="932" y="694" class="label">is booked in</text>
+</g>
+
+<!-- earns -->
+<g>
+  <polyline points="604,920 498,920" class="line dashed"/>
+  <path d="M589 933 L589 907 M577 933 L577 907" class="line"/>
+  <path d="M515 907 L515 933" class="line"/>
+  <circle cx="536" cy="920" r="10" class="line" fill="#fff"/>
+  <text x="550" y="893" class="label">earns</text>
+</g>
+
+<!-- creates -->
+<g>
+  <polyline points="1083,1864 1702,1864 1702,920 1083,920" class="line dashed"/>
+  <path d="M1098 1851 L1098 1877 M1110 1851 L1110 1877" class="line"/>
+  <path d="M1083 907 L1110 920 L1083 933" class="line"/>
+  <circle cx="1121" cy="920" r="10" class="line" fill="#fff"/>
+  <text x="1399" y="906" class="label">creates</text>
+</g>
+
+<!-- includes -->
+<g>
+  <polyline points="690,1099.7 690,1188 258.5,1188 258.5,1265" class="line"/>
+  <path d="M703 1114.7 L677 1114.7 M703 1126.7 L677 1126.7" class="line"/>
+  <path d="M245.5 1265 L258.5 1238 L271.5 1265 M245.5 1230 L271.5 1230" class="line"/>
+  <text x="431" y="1175" class="label">includes</text>
+</g>
+
+<!-- is used via -->
+<g>
+  <polyline points="843.5,1099.7 843.5,1265" class="line dashed"/>
+  <path d="M856.5 1114.7 L830.5 1114.7 M856.5 1126.7 L830.5 1126.7" class="line"/>
+  <path d="M830.5 1248 L856.5 1248" class="line"/>
+  <circle cx="843.5" cy="1227" r="10" class="line" fill="#fff"/>
+  <text x="921" y="1183" class="label">is used via</text>
+</g>
+
+<!-- is tracked by -->
+<g>
+  <polyline points="997,1099.7 997,1150 1427.5,1150 1427.5,1265" class="line dashed"/>
+  <path d="M1010 1114.7 L984 1114.7 M1010 1126.7 L984 1126.7" class="line"/>
+  <path d="M1414.5 1265 L1427.5 1238 L1440.5 1265" class="line"/>
+  <circle cx="1427.5" cy="1227" r="10" class="line" fill="#fff"/>
+  <text x="1265" y="1137" class="label">is tracked by</text>
+</g>
+
+<!-- joins -->
+<g>
+  <polyline points="690,1705 690,1610 258.5,1610 258.5,1399.3" class="line"/>
+  <path d="M677 1690 L703 1690 M677 1678 L703 1678" class="line"/>
+  <path d="M271.5 1399.3 L258.5 1426.3 L245.5 1399.3" class="line"/>
+  <circle cx="258.5" cy="1437.3" r="10" class="line" fill="#fff"/>
+  <text x="432" y="1597" class="label">joins</text>
+</g>
+
+<!-- checks in -->
+<g>
+  <polyline points="843.5,1705 843.5,1508.5" class="line dashed"/>
+  <path d="M830.5 1690 L856.5 1690 M830.5 1678 L856.5 1678" class="line"/>
+  <path d="M856.5 1508.5 L843.5 1535.5 L830.5 1508.5" class="line"/>
+  <circle cx="843.5" cy="1546.5" r="10" class="line" fill="#fff"/>
+  <text x="914" y="1620" class="label">checks in</text>
+</g>
+
+<!-- changes -->
+<g>
+  <polyline points="997,1705 997,1639 1427.5,1639 1427.5,1544.9" class="line dashed"/>
+  <path d="M984 1688 L1010 1688" class="line"/>
+  <circle cx="997" cy="1667" r="10" class="line" fill="#fff"/>
+  <path d="M1440.5 1544.9 L1427.5 1571.9 L1414.5 1544.9" class="line"/>
+  <circle cx="1427.5" cy="1582.9" r="10" class="line" fill="#fff"/>
+  <text x="1265" y="1626" class="label">changes</text>
+</g>
+
+<!-- gets -->
+<g>
+  <polyline points="604,1864 498,1864" class="line dashed"/>
+  <path d="M589 1877 L589 1851 M577 1877 L577 1851" class="line"/>
+  <path d="M498 1851 L525 1864 L498 1877" class="line"/>
+  <circle cx="536" cy="1864" r="10" class="line" fill="#fff"/>
+  <text x="550" y="1838" class="label">gets</text>
+</g>
+
+<!-- Legend -->
+<g>
+  <path d="M19 2079 H1706" stroke="#cbd5e1" stroke-width="2"/>
+  <text x="19" y="2121" class="note" font-weight="bold">Crow's Foot notation</text>
+  <path d="M317 2113 h68" class="line"/>
+  <path d="M370 2126 L370 2100 M358 2126 L358 2100" class="line"/>
+  <text x="401" y="2121" class="note">exactly one</text>
+  <path d="M595 2113 h68" class="line"/>
+  <path d="M646 2126 L646 2100" class="line"/>
+  <circle cx="625" cy="2113" r="10" class="line" fill="#fff"/>
+  <text x="679" y="2121" class="note">zero or one</text>
+  <path d="M873 2113 h68" class="line"/>
+  <path d="M941 2126 L914 2113 L941 2100" class="line"/>
+  <circle cx="903" cy="2113" r="10" class="line" fill="#fff"/>
+  <text x="957" y="2121" class="note">zero or many</text>
+  <path d="M1160 2113 h68" class="line"/>
+  <path d="M1228 2126 L1201 2113 L1228 2100 M1193 2126 L1193 2100" class="line"/>
+  <text x="1244" y="2121" class="note">one or many</text>
+  <path d="M19 2163 h77" class="line"/>
+  <text x="111" y="2171" class="note">identifying</text>
+  <path d="M317 2163 h68" class="line dashed"/>
+  <text x="408" y="2171" class="note">non-identifying</text>
+  <rect x="633" y="2146" width="57" height="34" rx="11" fill="#fff" stroke="#1e3a5f" stroke-width="3"/>
+  <text x="705" y="2171" class="note">associative (ID-dependent) entity</text>
+  <text x="1150" y="2171" class="note">PK primary key, FK foreign key, UQ unique</text>
+</g>
+</svg>
