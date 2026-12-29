@@ -56,6 +56,7 @@ def form_choices(settings, now):
     longest = int(settings["max_duration_minutes"])
     return {"times": times, "now": now, "first_date": f"{now:%Y-%m-%d}",
             "last_date": f"{last_day:%Y-%m-%d}", "longest": longest,
+            "smallest_group": settings["min_group_size"],
             # How long a time that we suggest is, in steps of 15 minutes:
             # one hour, or less if one hour is not allowed
             "steps": min(longest, 60) // 15}

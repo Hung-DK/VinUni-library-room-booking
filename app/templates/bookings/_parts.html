@@ -21,10 +21,10 @@
 <div class="{{ time_class }}">{{ time_select('end', 'To', values.end, choices) }}</div>
 {% endmacro %}
 
-{% macro people_field(values) %}
+{% macro people_field(values, choices) %}
 <label class="form-label" for="people">Number of people</label>
-<input class="form-control" type="number" id="people" name="people" min="1" max="100"
-       value="{{ values.people or 2 }}" required>
+<input class="form-control" type="number" id="people" name="people" min="{{ choices.smallest_group }}" max="100"
+       value="{{ values.people or choices.smallest_group }}" required>
 {% endmacro %}
 
 {# Why MySQL or this app refused a form #}

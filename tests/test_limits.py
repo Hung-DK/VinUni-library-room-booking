@@ -206,6 +206,13 @@ def dates(monday):
     return f"{monday:%d %b} to {monday + timedelta(days=6):%d %b}"
 
 
+@pytest.mark.parametrize("url", ["/", "/search"])
+def test_the_search_starts_with_the_smallest_group(make_user, setting, url):
+    setting("min_group_size", "3")
+    field = re.search(r'<input [^>]*id="people"[^>]*>', make_user().client.get(url).text).group()
+    assert 'min="3"' in field and 'value="3"' in field
+
+
 def test_page_shows_this_week_and_next_week(make_user, insert, monday):
     user, friend = make_user(), make_user()
     insert(user, monday)

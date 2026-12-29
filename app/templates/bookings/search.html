@@ -14,7 +14,7 @@
     <form class="panel" action="#results">
       <div class="row g-3">
         {{ parts.when_fields(values, choices, 'col-12', 'col-6') }}
-        <div class="col-6">{{ parts.people_field(values) }}</div>
+        <div class="col-6">{{ parts.people_field(values, choices) }}</div>
         <div class="col-6">
           <label class="form-label" for="sort">Sort by</label>
           <select class="form-select" id="sort" name="sort">

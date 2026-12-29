@@ -14,7 +14,7 @@
     <form class="panel" action="{{ url_for('bookings.search') }}#results">
       <div class="row g-3 align-items-end">
         {{ parts.when_fields(values, choices, 'col-lg-3', 'col-6 col-lg-2') }}
-        <div class="col-lg-2">{{ parts.people_field(values) }}</div>
+        <div class="col-lg-2">{{ parts.people_field(values, choices) }}</div>
         <div class="col-lg-3">
           <button class="btn btn-primary w-100">{{ ui.icon('search') }}Find a room</button></div>
       </div>
