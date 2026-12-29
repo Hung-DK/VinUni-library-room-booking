@@ -21,6 +21,11 @@
             {% endfor %}
           </select>
         </div>
+        <div class="col-12" id="calendar" data-url="{{ url_for('rooms.calendar') }}"
+             data-booking="{{ booking.booking_id if booking else 0 }}">
+          {% if week %}{% include "bookings/_week.html" %}{% endif %}
+        </div>
+        <p class="col-12 mb-0 calendar-note" id="calendar-note" aria-live="polite"></p>
         {{ parts.when_fields(values, choices) }}
         <div class="col-12">
           <label class="form-label" for="purpose">Purpose</label>
@@ -71,3 +76,5 @@
   </aside>
 </div>
 {% endblock %}
+
+{% block scripts %}<script src="{{ url_for('static', filename='calendar.js') }}"></script>{% endblock %}

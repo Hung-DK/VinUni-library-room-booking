@@ -280,7 +280,7 @@ footer {
   background: var(--free-soft);
 }
 
-.day-bar .past { fill: var(--busy-soft); }
+.day-bar .past, .day-bar .later { fill: var(--busy-soft); }
 .day-bar .busy { fill: var(--busy); }
 .day-bar .chosen { fill: var(--navy); }
 .day-bar .hour { stroke: #fff; stroke-opacity: 0.6; }
@@ -294,6 +294,51 @@ footer {
   fill: var(--muted);
   font-size: 0.8rem;
 }
+
+/* The week calendar: the same colours, but the time goes from top to bottom */
+.week {
+  display: flex;
+  gap: 2px;
+  padding-bottom: 0.6rem;       /* space for the last hour */
+  overflow-x: auto;
+}
+
+.week-hours,
+.week-bar {
+  height: 26rem;
+}
+
+.week-hours {
+  flex: none;
+  width: 2.3rem;
+  margin: 2.75rem 0.2rem 0 0;
+  overflow: visible;
+  fill: var(--muted);
+  font-size: 0.8rem;
+  text-anchor: end;
+  dominant-baseline: central;
+}
+
+.week-day { flex: 1 0 1.5rem; }
+
+.week-name {
+  height: 2.75rem;
+  color: var(--muted);
+  font-size: 0.75rem;
+  line-height: 1.4;
+  overflow-wrap: normal;
+  text-align: center;
+}
+
+.week-name strong { display: block; color: var(--navy); font-size: 1rem; }
+.week-bar { cursor: pointer; }
+.week-bar .past, .week-bar .later, .week-bar .busy { cursor: not-allowed; }
+.week-bar .mine { fill: var(--sky); stroke: var(--blue); }
+.week-bar .conflict { fill: var(--red); }
+.week-bar text { fill: var(--navy); font-size: 0.75rem; font-weight: 600; text-anchor: middle; dominant-baseline: central; }
+
+.calendar-note { min-height: 1.5em; font-weight: 600; }
+.calendar-note.problem { color: #98161c; }
 
 .legend {
   display: flex;
@@ -317,6 +362,7 @@ footer {
 .key-free { background: var(--free-soft); outline: 1px solid var(--free); }
 .key-busy { background: var(--busy); }
 .key-chosen { background: var(--navy); }
+.key-mine { background: var(--sky); outline: 1px solid var(--blue); }
 .key-now { width: 3px; background: var(--red); }
 
 /* ---------- Lists of rooms ---------- */
@@ -347,6 +393,18 @@ footer {
 /* Search results: the description needs more space than a status */
 .rooms-found li { grid-template-columns: 13rem minmax(0, 1fr) 5rem; }
 .rooms-found .hours > * { grid-column: 2; }
+
+/* Other times, if a search finds nothing */
+.times {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr));
+  gap: 0.75rem;
+  margin: 0.75rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.times .btn { --bs-btn-bg: #fff; width: 100%; }
 
 /* ---------- Home ---------- */
 
@@ -509,6 +567,8 @@ ol.plain li + li { margin-top: 0.6rem; }
 }
 
 summary {
+  margin: -0.65rem 0;
+  padding: 0.65rem 0;       /* easier to tap */
   color: var(--navy);
   font-weight: 600;
 }
@@ -538,10 +598,11 @@ summary {
 
 /* A table with a name in the first column, then numbers */
 .numbers { --bs-table-bg: transparent; margin: 0.75rem 0 0; }
-.numbers th, .numbers td { padding: 0.4rem 0.35rem; white-space: nowrap; }
+.numbers th, .numbers td { padding: 0.4rem 0.35rem; vertical-align: middle; white-space: nowrap; }
 .numbers thead th { color: var(--muted); font-size: 0.85rem; white-space: normal; overflow-wrap: normal; vertical-align: bottom; }
 .numbers th:not(:first-child), .numbers td { text-align: right; }
-.numbers .bar { width: 100%; min-width: 3rem; vertical-align: middle; }
+.numbers a { display: inline-block; margin: -0.4rem 0; padding: 0.7rem 0; }
+.numbers .bar { width: 100%; min-width: 3rem; }
 .numbers .bar svg { display: block; width: 100%; height: 0.8rem; background: var(--busy-soft); fill: var(--chart); }
 
 @media print {

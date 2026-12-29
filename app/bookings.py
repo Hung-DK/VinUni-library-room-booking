@@ -14,7 +14,7 @@ from werkzeug.datastructures import CombinedMultiDict, MultiDict
 
 from app.auth import role_required
 from app.db import query, user_message
-from app.rooms import day_plan, get_settings, mysql_now, to_minutes
+from app.rooms import day_plan, get_settings, mysql_now, to_minutes, week_plan
 
 bp = Blueprint("bookings", __name__)
 
@@ -22,6 +22,8 @@ bp = Blueprint("bookings", __name__)
 SORT_COLUMNS = {"room_name": "Name", "floor": "Floor", "capacity": "Size"}
 
 PAST_BOOKINGS_SHOWN = 20
+
+QUARTER, DAY = timedelta(minutes=15), timedelta(days=1)
 
 
 class FormError(Exception):
@@ -46,7 +48,7 @@ def form_choices(settings, now):
             "last_date": f"{last_day:%Y-%m-%d}"}
 
 
-def next_free_hour(choices):
+def next_hour(choices):
     """Suggest the next possible start today, or tomorrow morning, for one hour."""
     times, now = choices["times"], choices["now"]
     later_today = [time for time in times[:-1] if time > f"{now:%H:%M}"]
@@ -54,6 +56,20 @@ def next_free_hour(choices):
     start = later_today[0] if later_today else times[0]
     end = times[min(times.index(start) + 4, len(times) - 1)]
     return {"date": f"{date:%Y-%m-%d}", "start": start, "end": end}
+
+
+def first_free_hour(week, times, date=None):
+    """Suggest the first hour in which this room is free, on this date if there
+    is one. None if there is no such hour."""
+    for day in week["days"]:
+        if date and date != f"{day['date']:%Y-%m-%d}":
+            continue
+        taken = [block for block in day["blocks"] if block["kind"] != "mine"]
+        for start, end in zip(times, times[4:]):      # 4 steps of 15 minutes later
+            if all(block["end"] <= to_minutes(start) or block["start"] >= to_minutes(end)
+                   for block in taken):
+                return {"date": f"{day['date']:%Y-%m-%d}", "start": start, "end": end}
+    return None
 
 
 def read_times(values):
@@ -86,25 +102,59 @@ def active_ban():
 
 # ---------- Search ----------
 
+def find_rooms(start, end, people, amenity_ids):
+    return query("CALL sp_search_rooms(%s, %s, %s, %s)",
+                 (start, end, people, json.dumps(amenity_ids)))
+
+
+def other_times(start, end, people, amenity_ids, step, tries, enough):
+    """Move the time by step, again and again, until there are enough times
+    with a free room. The procedure decides: a time it refuses is left out."""
+    found = []
+    for number in range(1, tries + 1):
+        moved = {"start": start + number * step, "end": end + number * step}
+        try:
+            rooms = find_rooms(moved["start"], moved["end"], people, amenity_ids)
+        except mysql.connector.Error as error:
+            if error.errno != 1644:
+                raise
+            continue    # for example closed, in the past or too far ahead
+        if rooms:
+            found.append({**moved, "free": len(rooms)})
+            if len(found) == enough:
+                break
+    return found
+
+
+def nearest_times(*wanted):
+    """For a search that finds nothing: the nearest earlier and later time, up to
+    3 hours away, and the same time on the next days."""
+    return (other_times(*wanted, step=-QUARTER, tries=12, enough=1)
+            + other_times(*wanted, step=QUARTER, tries=12, enough=1)
+            + other_times(*wanted, step=DAY, tries=7, enough=3))
+
+
 @bp.route("/search")
 def search():
     settings, now = get_settings(), mysql_now()
     choices = form_choices(settings, now)
-    values = request.args if "date" in request.args else next_free_hour(choices)
+    values = request.args if "date" in request.args else next_hour(choices)
     amenity_ids = request.args.getlist("amenity", type=int)
     sort = request.args.get("sort")
     if sort not in SORT_COLUMNS:
         sort = "room_name"
 
     rooms = plan = None    # None: no search yet. An empty list: nothing found.
+    nearest = []
     if "date" in request.args:
         try:
             start, end = read_times(values)
-            rooms = query("CALL sp_search_rooms(%s, %s, %s, %s)",
-                          (start, end, request.args.get("people", 1, type=int),
-                           json.dumps(amenity_ids)))
+            wanted = start, end, request.args.get("people", 1, type=int), amenity_ids
+            rooms = find_rooms(*wanted)
             rooms.sort(key=lambda room: room[sort])
             plan = day_plan(start, settings, now, chosen=(start, end))
+            if not rooms:
+                nearest = nearest_times(*wanted)
         except FormError as problem:
             flash(str(problem), "danger")
         except mysql.connector.Error as error:
@@ -112,7 +162,7 @@ def search():
 
     amenities = query("SELECT amenity_id, amenity_name FROM Amenity ORDER BY amenity_name")
     return render_template("bookings/search.html", choices=choices, values=values, rooms=rooms, plan=plan,
-                           amenities=amenities, amenity_ids=amenity_ids, sort=sort,
+                           nearest=nearest, amenities=amenities, amenity_ids=amenity_ids, sort=sort,
                            sort_columns=SORT_COLUMNS, settings=settings, ban_end=active_ban())
 
 
@@ -139,15 +189,19 @@ def save_booking(sql, first_values):
 def show_booking_form(title, values, booking=None, back_url=None):
     """booking and back_url are only for editing: the booking as it is now,
     and the page to return to."""
-    settings = get_settings()
-    choices = form_choices(settings, mysql_now())
-    # Suggest a time for what the link or form did not fill in
-    values = CombinedMultiDict([values, MultiDict(next_free_hour(choices))])
-    # A room that was closed after it was booked is still shown when editing
+    settings, now = get_settings(), mysql_now()
+    choices = form_choices(settings, now)
+    # When editing, the room is shown even if it was closed after the booking
     rooms = query("SELECT room_id, room_name, floor, capacity FROM Room "
                   "WHERE status = 'Active' OR room_id = %s ORDER BY room_name",
-                  (values.get("room_id", type=int),))
-    return render_template("bookings/form.html", title=title, values=values, rooms=rooms,
+                  (booking["room_id"] if booking else 0,))
+    room_id, week, suggestion = values.get("room_id", type=int), None, None
+    if room_id in [room["room_id"] for room in rooms]:
+        week = week_plan(room_id, settings, now, booking["booking_id"] if booking else 0)
+        suggestion = first_free_hour(week, choices["times"], values.get("date"))
+    # Suggest a time for what the link or form did not fill in
+    values = CombinedMultiDict([values, MultiDict(suggestion or next_hour(choices))])
+    return render_template("bookings/form.html", title=title, values=values, rooms=rooms, week=week,
                            settings=settings, choices=choices, booking=booking, back_url=back_url)
 
 

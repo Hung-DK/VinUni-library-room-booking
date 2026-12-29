@@ -93,7 +93,6 @@ Measured on 29 Dec 2026, on MySQL 26.7.0 on Hieu's Mac.
 Every field has a label, status is shown in words and not only by colour, and keyboard users can skip the menu. On "My bookings", all text has a contrast of at least 4.5:1.
 
 ### Limitations to mention
-- The search shows free rooms for the chosen time only. It does not suggest other times.
 - "My bookings" shows the latest 20 past bookings.
 - The search does not check the user's own limits or other bookings. The booking procedure does that.
 
@@ -169,3 +168,60 @@ A whole number with 30 digits in an address, for example `/bookings/999...9/edit
 - `Booking_Log` records status changes only. A new time or room is not in the history.
 - The QR codes contain the address the app was opened at. Open the app at its final address before printing.
 - The printed layout was checked on screen, not on paper.
+
+## Phase 5: reports
+
+### What the page shows
+| Part | What it answers | Database part |
+|---|---|---|
+| Four main numbers, compared with the same number of days before | Are the rooms used more or less than before? | `vw_daily_room_usage`, `vw_room_open_minutes` |
+| Two charts and a table per day | How many bookings were used, cancelled or missed each day? | `vw_daily_room_usage` |
+| Busiest hours, as a table like a week calendar | When do we need more rooms? | `vw_hourly_usage` |
+| Rooms, the most used first | Which rooms are popular, which are not? | `vw_room_open_minutes` with `RANK()`, a window function |
+| Months and years | How does the use change? | `vw_monthly_usage` (`LAG()` and a running `SUM()`), `vw_yearly_usage` |
+| People with the most penalties | Who causes the no-shows? | `vw_user_penalties` (`RANK()`) |
+
+### How it works
+- The page reads the views with its own MySQL account, `lib_report`. This account can read the six views and nothing else: not the tables, not the password hashes.
+- **Room time used** is the booked time of used bookings divided by the opening hours of all active rooms. It uses the rooms and opening hours of today.
+- **No-show rate** is the number of no-shows divided by all bookings, including cancelled ones.
+- The default period is the last 30 full days. Today is not included, because its low numbers would look like a drop.
+- A day without bookings is not in the view. The page adds it with zeros, otherwise the chart would hide it.
+- The charts read their numbers from the table on the same page, so a chart and its table can never disagree.
+- The first and the current month are marked, because they are not full months and cannot be compared with the others.
+
+### Decisions
+- There are two charts instead of one with two scales. Two scales in one chart can make unrelated lines look connected.
+- We did not make a view for the room ranking. A view cannot take the dates that the librarian chooses, so the page ranks the rooms in its own query on top of two views.
+- Blue means used, grey means cancelled and red means no-show. A program checked that color-blind people can tell the blue and the red apart, and every number is also written as text.
+
+### Limitations to mention
+- If the opening hours or the number of active rooms change, the room time of older days is calculated with the new values. Exact history would need a table with the old values.
+- The sample data covers only two months, so there is one year and two full comparisons at most.
+
+## Calendar and time savers
+
+### The week calendar on the booking page
+- It shows one room: a column for every day that can be booked, with the booked times, the user's own bookings in all rooms, the current time and the chosen time.
+- A tap on a free place fills in the date, From and To. If the chosen time is not free, the calendar turns it red and a sentence says why.
+- `app/rooms.py` reads all of this in one query. The page draws it as SVG with percentages, like the day bars. `app/static/calendar.js` only draws the chosen time and reads the taps.
+- If the user chooses another room, the script loads only the calendar of that room, not the whole page.
+- Names and purposes of other people's bookings are never sent to the browser.
+- The calendar only shows information. The stored procedure still decides, because somebody else can book in the meantime.
+- Keyboard and screen reader users use the normal date and time fields. Each day has its booked times as text.
+
+### Other time savers
+| Feature | How it works |
+|---|---|
+| Other times if a search finds nothing | Asks `sp_search_rooms` again for times up to 3 hours earlier and later and for the next 7 days, and shows up to five that have a free room. No booking rule is repeated in Python: a time that the procedure refuses is left out |
+| Suggested hour | The booking page starts with the first hour in which the chosen room is free |
+| "To" follows "From" | Changing the start keeps the length of the booking |
+
+### Test results
+| Check | Result |
+|---|---|
+| Calendar compared with the search procedure, for every quarter of an hour of a whole week | 392 of 392 times agree |
+| First and last possible start, at 8 different clock times, for example one second after opening | Correct |
+| Search with nothing to suggest (the slowest case, 32 calls) | 0.17 to 0.34 seconds, on a busy computer |
+
+Found and fixed while testing: during the first minute after a quarter of an hour, the page still offered the time that had just passed.
