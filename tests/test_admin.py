@@ -124,6 +124,16 @@ def test_booking_filters(make_user, librarian, room, insert_booking):
         assert (link in page) == found, filters
 
 
+def test_empty_booking_list_offers_all_days(make_user, librarian, room, insert_booking):
+    insert_booking(make_user(), purpose="From tomorrow")
+    page = librarian.client.get(f"/admin/?room={room.id}").text
+    assert "No bookings match these filters on this day." in page
+    link = re.search(r'href="([^"]*)"[^>]*>Look at all days', page)[1]
+    assert "From tomorrow" in librarian.client.get(html.unescape(link)).text
+    page = librarian.client.get(f"/admin/?room={room.id}&date=&person=nobody").text
+    assert "No bookings match these filters." in page and "Look at all days" not in page
+
+
 def test_booking_list_has_pages_that_keep_the_filters(make_user, librarian, room, now, insert_booking):
     user = make_user()
     for number in range(30):
