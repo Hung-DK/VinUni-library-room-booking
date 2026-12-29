@@ -10,9 +10,11 @@ from flask import Blueprint, render_template, request
 
 from app.auth import role_required
 from app.db import query
-from app.rooms import mysql_now
+from app.rooms import get_settings, mysql_now, to_minutes
 
 bp = Blueprint("reports", __name__, url_prefix="/admin/reports")
+
+WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
 
 
 @bp.before_request
@@ -47,7 +49,7 @@ def read_period(today, earliest):
 # ---------- The numbers ----------
 
 def percent(part, whole):
-    return 100 * part / whole if whole else 0
+    return float(100 * part / whole) if whole else 0
 
 
 def read_days(first, last, open_minutes):
@@ -75,6 +77,39 @@ def add_up(days, open_minutes):
             "cancel_rate": percent(sum(day["cancelled"] for day in days), bookings)}
 
 
+def read_hours(days, rooms):
+    """How busy is each hour of the week? {hour: [Monday, ..., Sunday]} in percent.
+
+    A weekday that is not in the period gets None instead of a number.
+    """
+    used = {(row["weekday"], row["hour_of_day"]): row["used_minutes"] for row in report("""
+        SELECT WEEKDAY(usage_date) AS weekday, hour_of_day, SUM(used_minutes) AS used_minutes
+        FROM vw_hourly_usage WHERE usage_date BETWEEN %s AND %s
+        GROUP BY weekday, hour_of_day""", (days[0]["usage_date"], days[-1]["usage_date"]))}
+    settings = get_settings()
+    opens, closes = to_minutes(settings["open_time"]), to_minutes(settings["close_time"])
+    weekdays = [day["usage_date"].weekday() for day in days]
+    hours = {}
+    for hour in range(24):
+        # Less than 60 minutes if we open or close during this hour
+        open_minutes = min(60 * hour + 60, closes) - max(60 * hour, opens)
+        if open_minutes > 0:
+            hours[hour] = [percent(used.get((weekday, hour), 0),
+                                   rooms * weekdays.count(weekday) * open_minutes)
+                           if weekday in weekdays else None for weekday in range(7)]
+    return hours
+
+
+def find_busiest(hours):
+    """The busiest hour of the week, or None if no room was used."""
+    values = [(value, weekday, hour) for hour, row in hours.items()
+              for weekday, value in enumerate(row) if value]
+    if not values:
+        return None
+    value, weekday, hour = max(values)
+    return {"value": value, "weekday": WEEKDAYS[weekday], "hour": hour}
+
+
 @bp.route("/")
 def index():
     today = mysql_now().date()
@@ -82,9 +117,12 @@ def index():
     earliest = min(earliest or today, today)
     first, last = read_period(today, earliest)
 
-    # The minutes in one day in which all rooms together can be booked
-    open_minutes = report("SELECT SUM(open_minutes) AS total FROM vw_room_open_minutes")[0]["total"] or 0
+    # The active rooms, and the minutes in one day in which they can be booked together
+    active = report("SELECT COUNT(*) AS rooms, COALESCE(SUM(open_minutes), 0) AS open_minutes "
+                    "FROM vw_room_open_minutes WHERE status = 'Active'")[0]
+    open_minutes = active["open_minutes"]
     days = read_days(first, last, open_minutes)
+    hours = read_hours(days, active["rooms"])
 
     # The same number of days just before, to compare with
     length = timedelta(days=len(days))
@@ -96,4 +134,5 @@ def index():
     presets = {f"Last {number} days": yesterday - timedelta(days=number - 1) for number in (7, 30, 90)}
     return render_template("reports.html", today=today, yesterday=yesterday, earliest=earliest,
                            first=first, last=last, presets=presets, days=days,
-                           totals=add_up(days, open_minutes), before=before)
+                           totals=add_up(days, open_minutes), before=before,
+                           hours=hours, weekdays=WEEKDAYS, busiest=find_busiest(hours))

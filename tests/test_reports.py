@@ -145,3 +145,44 @@ def test_charts_use_the_table_on_the_page(read_report):
     for chart in ("bookings-chart", "time-chart"):
         assert f'id="{chart}"' in page
     assert "vendor/chart.umd.js" in page and "reports.js" in page
+
+
+def minutes_in_hour(booking, hour):
+    """How many minutes of this booking are between hour:00 and the next full hour."""
+    start = booking["start_time"].hour * 60 + booking["start_time"].minute
+    end = booking["end_time"].hour * 60 + booking["end_time"].minute
+    return max(min(end, 60 * hour + 60) - max(start, 60 * hour), 0)
+
+
+def test_busiest_hours(read_report, today, bookings, open_minutes):
+    rooms = open_minutes // 780
+    used = [b for b in between(bookings, today - timedelta(days=30), today - timedelta(days=1))
+            if b["status"] in ("CheckedIn", "Completed")]
+    dates = [today - timedelta(days=number) for number in range(1, 31)]
+    page = read_report()
+    rows = table(page, "hours")
+    assert [row[0] for row in rows] == [f"{hour}:00" for hour in range(8, 21)]
+
+    busiest = 0
+    for hour, row in zip(range(8, 21), rows):
+        for weekday in range(7):
+            minutes = sum(minutes_in_hour(b, hour) for b in used if b["start_time"].weekday() == weekday)
+            days = sum(date.weekday() == weekday for date in dates)
+            value = 100 * minutes / (rooms * days * 60)
+            busiest = max(busiest, value)
+            assert row[weekday + 1] == f"{value:.0f}", (hour, weekday)
+    assert f"{busiest:.0f}% of the room time is used" in text_of(page)
+
+
+def test_weekdays_outside_the_period_have_no_number(read_report, today):
+    """One single day fills one column. The others say nothing instead of 0%."""
+    day = today - timedelta(days=3)
+    for row in table(read_report(day, day), "hours"):
+        assert [text == "–" for text in row[1:]] == [number != day.weekday() for number in range(7)]
+
+
+def test_busiest_hours_follow_the_opening_hours(read_report, setting):
+    setting("open_time", "08:30")
+    setting("close_time", "20:15")
+    rows = table(read_report(), "hours")
+    assert (rows[0][0], rows[-1][0]) == ("8:00", "20:00")

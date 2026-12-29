@@ -513,6 +513,28 @@ summary {
   font-weight: 600;
 }
 
+/* The busiest hours: a table like a week calendar. Darker is busier. */
+.heat {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 2px;
+  table-layout: fixed;
+  font-size: 0.9rem;
+  text-align: center;
+}
+
+.heat th { color: var(--muted); font-weight: 600; }
+.heat abbr { text-decoration: none; }
+.heat td { padding: 0.35rem 0; border-radius: 2px; }
+.heat-0 { background: #eff5fb; }
+.heat-1 { background: #dae8f6; }
+.heat-2 { background: #bfd7ee; }
+.heat-3 { background: #9dc1e4; }
+.heat-4 { background: #76a7d6; }
+.heat-5 { background: #3a77b5; color: #fff; }
+.heat-6 { background: #1d5a98; color: #fff; }
+.heat-7 { background: #0a3a6e; color: #fff; }
+
 /* A table with a name in the first column, then numbers */
 .numbers { margin: 1rem 0 0; }
 .numbers thead th { color: var(--muted); font-size: 0.9rem; }

@@ -63,7 +63,7 @@
   </div>
 </div>
 
-<details class="panel mb-5">
+<details class="panel mb-3">
   <summary>Show the numbers per day</summary>
   <div class="table-responsive">
     <table class="table numbers" id="days">
@@ -78,6 +78,31 @@
     </table>
   </div>
 </details>
+
+<div class="row g-3 mb-5">
+  <div class="col-lg-6">
+    <div class="panel">
+      <h3>Busiest hours</h3>
+      <p class="muted">
+        {%- if busiest %}The busiest time is {{ busiest.weekday }} from {{ busiest.hour }}:00 to
+        {{ busiest.hour + 1 }}:00: {{ '%.0f' | format(busiest.value) }}% of the room time is used. {% endif -%}
+        All numbers are percentages.</p>
+      <table class="heat" id="hours">
+        <thead><tr><th scope="col">From</th>
+          {% for name in weekdays %}<th scope="col"><abbr title="{{ name }}">{{ name[:3] }}</abbr></th>{% endfor %}</tr></thead>
+        <tbody>
+          {% for hour, values in hours.items() %}
+          <tr><th scope="row">{{ hour }}:00</th>
+            {% for value in values %}
+            {% if value is none %}<td>–</td>
+            {% else %}{% set number = value | round | int %}<td class="heat-{{ [number // 10, 7] | min }}">{{ number }}</td>{% endif %}
+            {% endfor %}</tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
 
 <h2>How the numbers are counted</h2>
 <ul>
