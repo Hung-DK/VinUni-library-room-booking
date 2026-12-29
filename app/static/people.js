@@ -1,5 +1,7 @@
-// The booking form: buttons that add the people you booked with before.
+// The booking form: count the other people, and buttons that add the people
+// you booked with before.
 const box = document.getElementById("members");
+const count = document.getElementById("people-count");
 const buttons = document.querySelectorAll("#people-tools button");
 
 // The addresses in the box. As on the server, there can be spaces, commas or
@@ -13,6 +15,14 @@ function update() {
   const people = readBox();
   for (const button of buttons) {
     button.setAttribute("aria-pressed", people.includes(button.dataset.email.toLowerCase()));
+  }
+
+  // A Set, because someone who is in the box twice is still one person.
+  // Without an @ it is not an address yet: the user is still typing.
+  const number = new Set(people.filter((text) => text.includes("@"))).size;
+  const text = number === 1 ? "1 person with you" : `${number} people with you`;
+  if (count.textContent !== text) {           // a screen reader reads every change aloud
+    count.textContent = text;
   }
 }
 

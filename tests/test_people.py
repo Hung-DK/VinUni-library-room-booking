@@ -1,6 +1,7 @@
 """The booking form suggests the people this user booked with before.
 
-The buttons work with JavaScript (people.js). These tests check who is in the list.
+The buttons and the count of the group work with JavaScript (people.js). These
+tests check who is in the list.
 """
 
 import html
@@ -68,9 +69,10 @@ def test_closed_accounts_are_left_out(make_user, booked, admin_sql):
     assert suggested(form(user)) == [active.email]
 
 
-def test_no_list_without_earlier_bookings(make_user):
+def test_only_the_count_without_earlier_bookings(make_user):
     page = form(make_user())
-    assert "People you booked with before" not in page and "people.js" not in page
+    assert "People you booked with before" not in page
+    assert 'id="people-count"' in page and "people.js" in page
 
 
 def test_list_stays_when_the_form_is_refused(make_user, booked):
@@ -87,7 +89,7 @@ def test_librarian_does_not_see_who_someone_books_with(make_user, booked, admin_
     booked(librarian, friend)
     admin_sql("UPDATE `User` SET role = 'Librarian' WHERE user_id = %s", (librarian.id,))
     page = form(librarian, f"/admin/bookings/{booking_id}/edit")
-    assert suggested(page) == [] and "people.js" not in page
+    assert suggested(page) == [] and "people.js" not in page and "people-count" not in page
 
 
 def test_names_are_escaped(make_user, booked, admin_sql):

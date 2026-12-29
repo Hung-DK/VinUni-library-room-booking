@@ -40,17 +40,22 @@
           <div class="form-text" id="members-help">One VinUni email per line, without
             {{ 'the person who booked' if for_librarian else 'your own' }}. A booking needs at least
             {{ settings.min_group_size }} people, including {{ 'that person' if for_librarian else 'you' }}.</div>
-          {% if people %}
-          {# Without JavaScript these buttons do nothing, so people.js shows them #}
-          <fieldset class="my-3" id="people-tools" hidden>
-            <legend class="form-label fs-6">People you booked with before</legend>
-            <div class="d-flex flex-wrap gap-2">
-              {% for person in people %}
-              <button class="btn chip" type="button" data-email="{{ person.email }}" title="{{ person.email }}"
-                      aria-pressed="false">{{ person.full_name }}</button>
-              {% endfor %}
-            </div>
-          </fieldset>
+          {% if not for_librarian %}
+          {# people.js shows this part, because it does not work without JavaScript #}
+          <div id="people-tools" hidden>
+            <p class="fw-semibold mt-2 mb-0" id="people-count" aria-live="polite"></p>
+            {% if people %}
+            <fieldset class="my-3">
+              <legend class="form-label fs-6">People you booked with before</legend>
+              <div class="d-flex flex-wrap gap-2">
+                {% for person in people %}
+                <button class="btn chip" type="button" data-email="{{ person.email }}" title="{{ person.email }}"
+                        aria-pressed="false">{{ person.full_name }}</button>
+                {% endfor %}
+              </div>
+            </fieldset>
+            {% endif %}
+          </div>
           {% endif %}
         </div>
         <div class="col-12 actions">
@@ -91,5 +96,5 @@
 
 {% block scripts %}
 <script src="{{ url_for('static', filename='calendar.js') }}"></script>
-{% if people %}<script src="{{ url_for('static', filename='people.js') }}"></script>{% endif %}
+{% if g.user.role != 'Librarian' %}<script src="{{ url_for('static', filename='people.js') }}"></script>{% endif %}
 {% endblock %}
