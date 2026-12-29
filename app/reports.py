@@ -4,7 +4,7 @@ The numbers come from the reporting views in views.sql. This page reads them
 as lib_report, a MySQL account that can read those views and nothing else.
 """
 
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 
 from flask import Blueprint, render_template, request
 
@@ -62,7 +62,7 @@ def read_days(first, last, open_minutes):
         GROUP BY usage_date""", (first, last))}
     nothing = {"bookings": 0, "used": 0, "cancelled": 0, "no_shows": 0, "used_minutes": 0}
     dates = [first + timedelta(days=number) for number in range((last - first).days + 1)]
-    days = [{"usage_date": date, **rows.get(date, nothing)} for date in dates]
+    days = [{"usage_date": day, **rows.get(day, nothing)} for day in dates]
     for day in days:
         day["occupancy"] = percent(day["used_minutes"], open_minutes)
     return days
@@ -129,6 +129,15 @@ def read_rooms(days):
     return rooms
 
 
+def read_months(today, earliest):
+    months = report("SELECT * FROM vw_monthly_usage ORDER BY usage_year DESC, usage_month DESC LIMIT 12")
+    for month in months:
+        month["first_day"] = date(month["usage_year"], month["usage_month"], 1)
+        # The current month, and the month in which the first booking was
+        month["not_full"] = month["first_day"] in (today.replace(day=1), earliest.replace(day=1))
+    return months
+
+
 @bp.route("/")
 def index():
     today = mysql_now().date()
@@ -155,4 +164,9 @@ def index():
                            first=first, last=last, presets=presets, days=days,
                            totals=add_up(days, open_minutes), before=before,
                            hours=hours, weekdays=WEEKDAYS, busiest=find_busiest(hours),
-                           rooms=read_rooms(days))
+                           rooms=read_rooms(days),
+                           # The rest of the page is about all time, not about the chosen period
+                           months=read_months(today, earliest),
+                           years=report("SELECT * FROM vw_yearly_usage ORDER BY usage_year DESC"),
+                           penalties=report("SELECT * FROM vw_user_penalties "
+                                            "ORDER BY penalty_rank, full_name LIMIT 10"))

@@ -218,3 +218,66 @@ def test_room_that_is_not_active_any_more(read_report, today, admin_sql):
         assert rows[room["room_name"]] == "Not active"
     finally:
         admin_sql("UPDATE Room SET status = 'Active' WHERE room_id = %s", (room["room_id"],))
+
+
+# ---------- All bookings so far ----------
+
+@pytest.fixture
+def past(admin_sql, bookings):
+    """Only the bookings that have started: the others can still change."""
+    now = admin_sql("SELECT NOW() AS now")[0]["now"]
+    return [b for b in bookings if b["start_time"] < now]
+
+
+def test_months(read_report, today, past):
+    months = {}
+    for booking in past:
+        months.setdefault(booking["start_time"].date().replace(day=1), []).append(booking)
+
+    expected, before, this_year = [], None, {}
+    first = min(months)
+    for month in sorted(months):
+        mine = months[month]
+        this_year[month.year] = this_year.get(month.year, 0) + len(mine)
+        star = "*" if month in (first, today.replace(day=1)) else ""
+        expected.append([f"{month:%b %Y}{star}", "", f"{len(mine):,}",
+                         "–" if before is None else f"{len(mine) - before:+,}",
+                         percent(count(mine, "NoShow"), len(mine)), f"{this_year[month.year]:,}"])
+        before = len(mine)
+    assert table(read_report(), "months") == expected[::-1][:12]
+
+
+def test_years(read_report, past):
+    expected = []
+    for year in sorted({b["start_time"].year for b in past}, reverse=True):
+        mine = [b for b in past if b["start_time"].year == year]
+        expected.append([str(year), f"{len(mine):,}", f"{used_minutes(mine) / 60:,.0f}",
+                         str(count(mine, "NoShow")), str(count(mine, "Cancelled"))])
+    assert table(read_report(), "years") == expected
+
+
+def test_people_with_the_most_penalties(read_report, admin_sql):
+    now = admin_sql("SELECT NOW() AS now")[0]["now"]
+    window = int(admin_sql("SELECT setting_value FROM System_Setting "
+                           "WHERE setting_key = 'ban_window_days'")[0]["setting_value"])
+    names = {u["user_id"]: u["full_name"] for u in admin_sql("SELECT user_id, full_name FROM `User`")}
+    last_ban = {}
+    for ban in admin_sql("SELECT user_id, end_date FROM Ban"):
+        last_ban[ban["user_id"]] = max(ban["end_date"], last_ban.get(ban["user_id"], ban["end_date"]))
+    dates = {}
+    for penalty in admin_sql("SELECT b.user_id, p.created_at FROM Penalty p JOIN Booking b USING (booking_id)"):
+        dates.setdefault(penalty["user_id"], []).append(penalty["created_at"])
+
+    expected = []
+    for user, given in dates.items():
+        ban_end = last_ban.get(user)
+        counted = sum(day >= now - timedelta(days=window) and (ban_end is None or day >= ban_end) for day in given)
+        place = 1 + sum(len(other) > len(given) for other in dates.values())
+        expected.append((place, names[user], str(len(given)),
+                         "Banned" if ban_end and ban_end > now else str(counted)))
+    expected = sorted(expected, key=lambda row: row[0])
+    rows = table(read_report(), "penalties")
+    assert len(rows) == min(10, len(expected))
+    shown = [(int(name.split(". ")[0]), name.split(". ")[1], total, counted) for name, total, counted in rows]
+    assert [row[0] for row in shown] == [row[0] for row in expected[:len(rows)]]
+    assert set(shown) <= set(expected)

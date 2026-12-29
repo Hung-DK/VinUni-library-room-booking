@@ -128,6 +128,67 @@
   </div>
 </div>
 
+<h2 class="mb-1">All bookings so far</h2>
+<p>These lists do not change with the dates you choose above.</p>
+<div class="row g-3 mb-5">
+  <div class="col-lg-6">
+    <div class="panel mb-3">
+      <h3>Months</h3>
+      <div class="table-responsive">
+      <table class="table numbers" id="months">
+        <thead><tr><th scope="col">Month</th><td class="bar"></td><th scope="col">Bookings</th>
+          <th scope="col">Change</th><th scope="col">No-shows</th><th scope="col">Since January</th></tr></thead>
+        <tbody>
+          {% set most = months | map(attribute='total_bookings') | max %}
+          {% for month in months %}
+          <tr><th scope="row">{{ month.first_day.strftime('%b %Y') }}{{ '*' if month.not_full }}</th>
+            {{ bar(100 * month.total_bookings / most) }}
+            <td>{{ '{:,}'.format(month.total_bookings) }}</td>
+            <td>{{ '–' if month.change_from_previous_month is none else '{:+,}'.format(month.change_from_previous_month) }}</td>
+            <td>{{ '%.1f' | format(month.no_show_pct) }}%</td><td>{{ '{:,}'.format(month.year_to_date_bookings) }}</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      </div>
+      <p class="muted mb-0">* Not a full month, so do not compare it with the others: the first booking was on
+        {{ earliest.strftime('%d %B %Y') }}, and this month is not over yet.</p>
+    </div>
+    <div class="panel">
+      <h3>Years</h3>
+      <div class="table-responsive">
+      <table class="table numbers" id="years">
+        <thead><tr><th scope="col">Year</th><th scope="col">Bookings</th><th scope="col">Hours used</th>
+          <th scope="col">No-shows</th><th scope="col">Cancelled</th></tr></thead>
+        <tbody>
+          {% for year in years %}
+          <tr><th scope="row">{{ year.usage_year }}</th><td>{{ '{:,}'.format(year.total_bookings) }}</td>
+            <td>{{ '{:,.0f}'.format(year.used_hours) }}</td><td>{{ year.no_shows }}</td><td>{{ year.cancellations }}</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      </div>
+    </div>
+  </div>
+  <div class="col-lg-6">
+    <div class="panel">
+      <h3>People with the most penalties</h3>
+      <div class="table-responsive">
+      <table class="table numbers" id="penalties">
+        <thead><tr><th scope="col">Name</th><th scope="col">All penalties</th><th scope="col">Count for a ban</th></tr></thead>
+        <tbody>
+          {% for person in penalties %}
+          <tr><th scope="row"><span class="muted">{{ person.penalty_rank }}.</span>
+              <a href="{{ url_for('admin.user', user_id=person.user_id) }}">{{ person.full_name }}</a></th>
+            <td>{{ person.total_penalties }}</td>
+            <td>{% if person.is_banned %}{{ ui.status('bad', 'alert', 'Banned') }}{% else %}{{ person.active_penalties }}{% endif %}</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      </div>
+    </div>
+  </div>
+</div>
+
 <h2>How the numbers are counted</h2>
 <ul>
   <li><strong>Used</strong> bookings are the ones with a check-in.</li>
@@ -135,6 +196,7 @@
     active rooms. It always uses the rooms and opening hours of today.</li>
   <li>The rates for <strong>no-shows</strong> and <strong>cancelled</strong> bookings are divided by all bookings,
     including the cancelled ones.</li>
+  <li>A penalty <strong>counts for a ban</strong> if it is new enough and was given after the last ban.</li>
 </ul>
 {% endblock %}
 
