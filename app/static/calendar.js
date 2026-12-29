@@ -1,12 +1,10 @@
 // The week calendar on the booking page. The server draws the days of one room.
 // This script shows the chosen time in them, and fills in the form after a click.
-// startField, endField and rememberLength() are in app.js.
+// startField, endField, wantedLength, toMinutes() and lastEnd() are in app.js.
 const calendar = document.querySelector("#calendar");
 const roomField = document.querySelector("#room_id");
 const dateField = document.querySelector("#date");
 const note = document.querySelector("#calendar-note");
-
-const toMinutes = (time) => 60 * Number(time.slice(0, 2)) + Number(time.slice(3));    // "08:30" becomes 510
 
 // The coloured parts of a day, for example all booked times
 function blocksOf(day, kinds) {
@@ -60,7 +58,6 @@ calendar.addEventListener("click", (event) => {
   const box = day.getBoundingClientRect();
   const clicked = opens + (closes - opens) * (event.clientY - box.top) / box.height;
 
-  // The free time around the click, from the end of one booking to the start of the next
   const taken = blocksOf(day, ".limit, .past, .busy");
   const blocked = [...taken, ...blocksOf(day, ".later")]
     .find((block) => block.start <= clicked && block.end > clicked);
@@ -68,16 +65,20 @@ calendar.addEventListener("click", (event) => {
     say(`${blocked.text}. Please tap a free time.`, true);
     return;
   }
-  const freeFrom = Math.max(opens, ...taken.map((block) => block.end).filter((end) => end <= clicked));
-  const freeTo = Math.min(closes, ...taken.map((block) => block.start).filter((start) => start > clicked));
+  // The free time around the click, from the end of one booking to the start of the next
+  let freeFrom = opens;
+  let freeTo = closes;
+  for (const block of taken) {
+    if (block.end <= clicked) freeFrom = Math.max(freeFrom, block.end);
+    if (block.start > clicked) freeTo = Math.min(freeTo, block.start);
+  }
 
   // Start at the last half hour before the click, and keep the length if it fits
   const times = [...startField.options].map((option) => option.value);
-  const length = toMinutes(endField.value) - toMinutes(startField.value);
   const start = times.find((time) => toMinutes(time) >= Math.max(freeFrom, clicked - clicked % 30));
-  const latest = Math.min(freeTo, toMinutes(start) + (length > 0 ? length : 60));
-  const end = times.findLast((time) => toMinutes(time) <= latest);
-  if (toMinutes(start) >= toMinutes(end)) {
+  const end = lastEnd(Math.min(freeTo, toMinutes(start) + wantedLength));
+  const length = toMinutes(end) - toMinutes(start);
+  if (length <= 0) {
     say("There is not enough free time here.", true);
     return;
   }
@@ -85,8 +86,10 @@ calendar.addEventListener("click", (event) => {
   dateField.value = day.dataset.date;
   startField.value = start;
   endField.value = end;
-  rememberLength();
   showChoice();
+  if (length < wantedLength) {      // the next click tries the wanted length again
+    say(`${day.dataset.name}, ${start} to ${end}. Only ${length} minutes are free from here.`, true);
+  }
 });
 
 for (const field of [dateField, startField, endField]) {
