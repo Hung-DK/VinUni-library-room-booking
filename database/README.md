@@ -61,7 +61,7 @@ The application changes bookings only through these. Each one runs in its own tr
 
 - *Members* is a JSON array with the ids of the other people, for example `'[12, 57]'`. Do not include the creator.
 - The *acting user* is the creator or a librarian.
-- A broken rule raises error 1644 (SQLSTATE 45000) with a message that can be shown to the user. Times that are not on a 15-minute mark, or an end before the start, raise error 3819 from the `CHECK` constraints.
+- A broken rule raises error 1644 (SQLSTATE 45000) with a message that can be shown to the user. Times that are not on a 15-minute mark, an end before the start, or a blank purpose raise error 3819 from the `CHECK` constraints.
 - `ev_close_expired_bookings` runs every minute. It marks no-shows and completes bookings that have ended. To run it by hand: `CALL sp_close_expired_bookings();`
 
 ## Regenerate the sample data

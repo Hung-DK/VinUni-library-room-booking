@@ -81,7 +81,8 @@ CREATE TABLE Booking (
     CONSTRAINT chk_booking_start_quarter
         CHECK (MINUTE(start_time) % 15 = 0 AND SECOND(start_time) = 0),
     CONSTRAINT chk_booking_end_quarter
-        CHECK (MINUTE(end_time) % 15 = 0 AND SECOND(end_time) = 0)
+        CHECK (MINUTE(end_time) % 15 = 0 AND SECOND(end_time) = 0),
+    CONSTRAINT chk_booking_purpose  CHECK (TRIM(purpose) <> '')
 );
 
 -- The other people in a group booking. The creator is not repeated here,
