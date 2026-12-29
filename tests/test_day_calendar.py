@@ -293,7 +293,7 @@ def test_stripes_are_on_every_page_that_needs_them(make_user, room, now, day, op
     """style.css draws them with the pattern in the legend. So each page with times that cannot be
     booked must have this pattern, and only once."""
     user, last = make_user(), f"{now + timedelta(days=7):%Y-%m-%d}"
-    for url in ("/", "/calendar", f"/calendar?day={last}", f"/search?date={last}&start=00:00&end=00:01",
+    for url in ("/calendar", f"/calendar?day={last}", f"/search?date={last}&start=00:00&end=00:01",
                 f"/bookings/new?room_id={room.id}", f"/rooms/calendar?room={room.id}"):
         page = user.client.get(url).text
         assert re.search(r'<rect class="(past|later)"', page) and page.count('id="stripes"') == 1, url
@@ -344,11 +344,12 @@ def test_only_with_a_login(client):
 
 # ---------- The list that refreshes itself ----------
 
-@pytest.mark.parametrize("address", ["/", "/calendar", "/calendar?time=23:00"])
-def test_the_refreshed_part_has_everything_that_changes(make_user, room, open_all_day, address):
+@pytest.mark.parametrize("address, what_changes", [
+    ("/", "Free until"), ("/calendar", 'class="now"'), ("/calendar?time=23:00", 'class="now"')])
+def test_the_refreshed_part_has_everything_that_changes(make_user, room, open_all_day, address, what_changes):
     page = make_user().client.get(address).text
     before, after = page.split('<div id="room-list">')
-    assert room.name in after and 'class="now"' in after and 'class="now"' not in before
+    assert room.name in after and what_changes in after and what_changes not in before
     # home.js compares this text with the new page, to notice that a new day has begun
     assert page.count('id="day"') == 1 and "home.js" in page
     # It is there even without a booking, or home.js could not show a new one

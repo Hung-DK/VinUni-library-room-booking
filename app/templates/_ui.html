@@ -12,6 +12,40 @@
 <span class="status status-{{ kind }}">{{ icon(icon_name) }}{{ text }}</span>
 {%- endmacro %}
 
+{# A drawing instead of a photo: one seat for every person, a TV screen on the right and whiteboards on
+   the other walls. It shows the size and the equipment, not how the real room looks. #}
+{% macro room_plan(room) %}
+{% set equipment = (room.amenities or '') | lower %}
+{% set on_one_side = (room.capacity + 1) // 2 %}
+{% set width = [28, 184 / on_one_side] | min %}      {# of one seat, narrower in a very large room #}
+{% set left = 120 - width * on_one_side / 2 %}
+<svg class="room-plan" viewBox="0 0 240 156" aria-hidden="true">
+  <rect class="walls" x="16" y="42" width="208" height="100" rx="5"/>
+  {% if 'whiteboard' in equipment %}<rect class="board" x="72" y="38.5" width="96" height="7" rx="1.5"/>{% endif %}
+  {% if 'second whiteboard' in equipment %}<rect class="board" x="12.5" y="68" width="7" height="48" rx="1.5"/>{% endif %}
+  {% if 'tv' in equipment %}<rect class="screen" x="219.5" y="66" width="8" height="52" rx="2.5"/>{% endif %}
+  {% for number in range(room.capacity) %}
+  <rect class="seat" x="{{ (left + width * (number // 2 + 0.18)) | round(1) }}" y="{{ 105 if number % 2 else 62 }}"
+        width="{{ (width * 0.64) | round(1) }}" height="17" rx="6"/>
+  {% endfor %}
+  <rect class="desk" x="{{ (left - 2) | round(1) }}" y="75" width="{{ (width * on_one_side + 4) | round(1) }}" height="34" rx="7"/>
+</svg>
+{% endmacro %}
+
+{# A room as a card. label is its status, and the caller adds the buttons. #}
+{% macro room_card(room, link, label='') %}
+<li class="room-card">
+  <div class="about">
+    <a class="name" href="{{ link }}">{{ room.room_name }}</a>
+    <p class="muted mb-0">Floor {{ room.floor }}, up to {{ room.capacity }} people<br>
+      {{ room.amenities or 'No extra equipment' }}</p>
+  </div>
+  {{ room_plan(room) }}
+  {{ label }}
+  <div class="foot">{{ caller() }}</div>
+</li>
+{% endmacro %}
+
 {# One room's day, from opening to closing time. Screen readers get the times as text.
    The caller can put links into the bar. #}
 {% macro day_bar(plan, room_id) %}

@@ -1,6 +1,8 @@
 """The rooms in the sample data, the home page, and the day bars that show when a room is free."""
 
 import csv
+import html
+import re
 from datetime import timedelta
 
 import pytest
@@ -29,7 +31,7 @@ def insert_booking(admin_sql, room):
 
 def row_of(room, page):
     """The part of the page about this room."""
-    return page.split(f"<strong>{room.name}</strong>")[1].split("</li>")[0]
+    return re.split(f">{room.name}</(?:a|strong)>", page)[1].split("</li>")[0]
 
 
 def quarter(now, more=0):
@@ -51,8 +53,7 @@ def test_sample_rooms_match_the_list_of_the_library(admin_sql):
 
 def test_home_says_how_long_a_room_is_free(make_user, room, now, open_all_day, insert_booking):
     user = make_user()
-    row = row_of(room, user.client.get("/").text)
-    assert "Free until closing" in row and 'aria-label="No bookings"' in row
+    assert "Free until closing" in row_of(room, user.client.get("/").text)
     start = quarter(now, more=1)
     if start.day != now.day:
         pytest.skip("too close to midnight for this test")
@@ -64,8 +65,52 @@ def test_home_says_how_long_a_room_is_free(make_user, room, now, open_all_day, i
 def test_home_shows_a_room_in_use(make_user, room, now, open_all_day, insert_booking, status, text):
     user = make_user()
     insert_booking(user, quarter(now), status)
+    page = user.client.get("/").text
+    assert f"{text} until" in row_of(room, page)
+    # The free rooms come first
+    labels = re.findall(r"(Free|In use|Reserved) until", page)
+    assert labels == sorted(labels, key=lambda label: label != "Free")
+
+
+def test_home_offers_the_next_free_times(make_user, room, now, open_all_day, insert_booking):
+    """In every hour the first quarter that is free, if the room stays free for one hour."""
+    if now.hour == 23:
+        pytest.skip("too close to midnight for this test")
+    user = make_user()
+    taken = [quarter(now, more=1), quarter(now, more=3)]       # the 15 minutes between them are free
+    for start in taken:
+        insert_booking(user, start)
+    first_of_hour = {}
+    for start in (quarter(now, more=number) for number in range(2, 96)):
+        if start.date() == now.date() and start not in taken:
+            first_of_hour.setdefault(start.hour, start)
+    expected = [f"{start:%H:%M}" for start in first_of_hour.values()
+                if start.hour < 23 and not any(start < other < start + timedelta(hours=1) for other in taken)]
     row = row_of(room, user.client.get("/").text)
-    assert f"{text} until" in row and ('class="busy"' in row) == (status == "CheckedIn")
+    links = re.findall(r'aria-label="Book ([^"]+)"\s+href="([^"]+)">(\d\d:\d\d)</a>', row)
+    assert [time for *_, time in links] == expected[:3]
+    for name, address, time in links:
+        assert name.startswith(f"{room.name}, {time} to ")
+        form = user.client.get(html.unescape(address)).text
+        assert f'value="{room.id}" selected' in form and f"<option selected>{time}</option>" in form
+
+
+def test_home_says_when_no_time_is_left_today(make_user, room, now, setting):
+    setting("open_time", "00:00")
+    setting("close_time", f"{now + timedelta(minutes=1):%H:%M}" if now.hour < 23 else "23:59")
+    row = row_of(room, make_user().client.get("/").text)
+    if now.hour < 23:
+        assert "No free hour left today" in row and f'/bookings/new?room_id={room.id}">Another day</a>' in row
+
+
+def test_the_drawing_shows_the_size_and_the_equipment(make_user, room, admin_sql):
+    client = make_user().client
+    row = row_of(room, client.get("/").text)
+    assert row.count('class="seat"') == 4 and 'class="screen"' not in row and 'class="board"' not in row
+    admin_sql("INSERT INTO Room_Amenity SELECT %s, amenity_id FROM Amenity WHERE amenity_name IN "
+              "('TV screen', 'Whiteboard', 'Second whiteboard')", (room.id,))
+    row = row_of(room, client.get("/").text)
+    assert row.count('class="screen"') == 1 and row.count('class="board"') == 2
 
 
 def test_home_says_when_the_library_is_closed(make_user, room, now, setting):
@@ -74,7 +119,7 @@ def test_home_says_when_the_library_is_closed(make_user, room, now, setting):
     setting("close_time", closes)
     page = make_user().client.get("/").text
     assert f"They open from {opens} to {closes}" in page
-    assert "Closed" in row_of(room, page) and "Free until" not in page and 'class="now"' not in page
+    assert room.name in page and " until " not in page
 
 
 def test_home_shows_the_next_booking(make_user, now, open_all_day, insert_booking):
@@ -89,7 +134,8 @@ def test_home_shows_the_next_booking(make_user, now, open_all_day, insert_bookin
 
 def test_librarians_see_rooms_but_cannot_book(make_user, room):
     page = make_user("Librarian").client.get("/").text
-    assert room.name in page and "/bookings/new" not in page and "/search" not in page
+    assert f'href="/admin/?room={room.id}">Bookings today</a>' in row_of(room, page)
+    assert "/bookings/new" not in page and "/search" not in page
 
 
 def test_search_draws_the_day(make_user, room, now, insert_booking):

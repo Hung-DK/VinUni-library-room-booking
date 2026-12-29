@@ -10,6 +10,11 @@ from app.db import query
 
 bp = Blueprint("rooms", __name__)
 
+# The equipment of a room, for example "TV screen, Whiteboard". For a query in which r is the room.
+AMENITIES = """(SELECT GROUP_CONCAT(a.amenity_name ORDER BY a.amenity_name SEPARATOR ', ')
+                FROM Room_Amenity ra JOIN Amenity a ON a.amenity_id = ra.amenity_id
+                WHERE ra.room_id = r.room_id) AS amenities"""
+
 
 def get_settings():
     rows = query("SELECT setting_key, setting_value FROM System_Setting")
@@ -35,6 +40,12 @@ def percent(minute, settings):
 
 def mysql_now():
     return query("SELECT NOW() AS now")[0]["now"]
+
+
+def opening_hours(day, settings):
+    """When the library opens and closes on this day, as two datetimes."""
+    midnight = day.replace(hour=0, minute=0, second=0)
+    return [midnight + timedelta(minutes=to_minutes(settings[key])) for key in ("open_time", "close_time")]
 
 
 def bookable_days(settings, now):

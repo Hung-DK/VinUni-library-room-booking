@@ -215,6 +215,16 @@ footer {
   --bs-btn-active-border-color: var(--navy);
 }
 
+/* For buttons that are there many times on a page */
+.btn-soft {
+  --bs-btn-bg: var(--sky);
+  --bs-btn-color: var(--navy);
+  --bs-btn-hover-bg: var(--navy);
+  --bs-btn-hover-color: #fff;
+  --bs-btn-active-bg: var(--navy);
+  --bs-btn-active-color: #fff;
+}
+
 .btn-danger {
   --bs-btn-bg: var(--red);
   --bs-btn-border-color: var(--red);
@@ -450,6 +460,43 @@ footer {
 .key-chosen { background: var(--navy); }
 .key-mine { background: var(--sky); outline: 1px solid var(--blue); }
 .key-now { width: 3px; background: var(--red); }
+
+/* ---------- Rooms as cards ---------- */
+
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(15.5rem, 1fr));
+  gap: 1.25rem;
+  margin: 0 0 2rem;
+  padding: 0;
+  list-style: none;
+}
+
+.room-card {
+  display: grid;
+  grid-template: "picture" auto "about" 1fr "foot" auto / minmax(0, 1fr);
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--round);
+  background: #fff;
+}
+
+.room-card .about { grid-area: about; padding: 0.9rem 1rem 0; }
+.room-card .foot { grid-area: foot; padding: 0.75rem 1rem 1rem; }
+.room-card .name { color: var(--navy); font: 700 1.2rem/1.4 var(--heading-font); text-decoration: none; }
+.room-card .name:hover { text-decoration: underline; }
+.room-card > .status { grid-area: picture; place-self: start; margin: 0.6rem; }
+
+.room-plan { grid-area: picture; display: block; width: 100%; background: var(--sky); }
+.room-plan .walls { fill: #fff; stroke: #aec3da; stroke-width: 2; }
+.room-plan .board { fill: #fff; stroke: var(--blue); stroke-width: 1.5; }
+.room-plan .screen { fill: var(--navy); }
+.room-plan .desk { fill: #f6e7d2; stroke: #dcc39c; stroke-width: 1.5; }
+.room-plan .seat { fill: var(--chart); }
+
+/* The next free times of a room, as on websites that book restaurants */
+.slots { display: flex; gap: 0.5rem; margin-top: 0.35rem; }
+.slots .btn { flex: 1; padding-inline: 0; }
 
 /* ---------- Lists of rooms ---------- */
 
@@ -916,6 +963,14 @@ summary {
   .search-bar > .wide, .search-bar > .btn { flex-basis: 100%; }
   .user-bar .container { justify-content: space-between; }
   .brand img { height: 2.6rem; }
+
+  /* A room card: the drawing is beside the text */
+  .cards { grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr)); gap: 0.75rem; }
+  .room-card { grid-template: "picture status" auto "picture about" 1fr "picture foot" auto / 7rem minmax(0, 1fr); }
+  .room-card .room-plan { height: 100%; }
+  .room-card > .status { grid-area: status; margin: 0.75rem 0.75rem 0; }
+  .room-card .about { padding: 0.5rem 0.75rem 0; }
+  .room-card .foot { padding: 0.5rem 0.75rem 0.75rem; }
 
   /* A room: name and button on one line, then the status, then the bar */
   .rooms li,

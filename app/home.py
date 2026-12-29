@@ -8,12 +8,13 @@ from flask import Blueprint, g, render_template, request
 from app.auth import login_required
 from app.bookings import active_ban, form_choices, next_booking, next_hour
 from app.db import query
-from app.rooms import (bar_block, bookable_days, bookings_made, day_plan, get_settings,
-                       mysql_now, to_minutes)
+from app.rooms import (AMENITIES, bar_block, bookable_days, bookings_made, day_plan, get_settings,
+                       mysql_now, opening_hours)
 
 bp = Blueprint("home", __name__)
 
 QUARTER = timedelta(minutes=15)
+TIMES_SHOWN = 3         # on the card of a room
 
 
 @bp.route("/")
@@ -22,11 +23,16 @@ def index():
     settings, now = get_settings(), mysql_now()
     choices = form_choices(settings, now)
     plan = day_plan(now, settings, now)
-    rooms = query("SELECT room_id, room_name, floor, capacity, room_status, busy_until "
-                  "FROM vw_room_status_now ORDER BY floor, room_name")
+    opens, closes = opening_hours(now, settings)
+    length = choices["steps"] * QUARTER
+    rooms = query("SELECT r.room_id, r.room_name, r.floor, r.capacity, r.room_status, r.busy_until, "
+                  f"{AMENITIES} FROM vw_room_status_now r ORDER BY r.floor, r.room_name")
     for room in rooms:
         bookings = plan["busy"].get(room["room_id"], [])
+        room["is_free"] = room["room_status"] == "Available"
         room["free_until"] = next((b["start"] for b in bookings if b["start"] > now), None)
+        places = free_places(bookings, opens, closes, now, closes, length)
+        room["times"] = [(start, end) for start, end in places if end - start == length][:TIMES_SHOWN]
     return render_template("home.html", rooms=rooms, plan=plan, settings=settings, choices=choices,
                            values=next_hour(choices),
                            next_booking=None if g.user["role"] == "Librarian" else next_booking(),
@@ -67,9 +73,8 @@ def calendar():
     days = bookable_days(settings, now)
     # Anything in the address that is not one of these days means today
     day = next((day for day in days if f"{day:%Y-%m-%d}" == request.args.get("day")), now)
+    opens, closes = opening_hours(day, settings)
     midnight = day.replace(hour=0, minute=0, second=0)
-    opens, closes = [midnight + timedelta(minutes=to_minutes(settings[key]))
-                     for key in ("open_time", "close_time")]
     hours = [midnight + timedelta(hours=number) for number in range(24)
              if opens <= midnight + timedelta(hours=number) < closes]
     # Anything that is not one of these hours means all day

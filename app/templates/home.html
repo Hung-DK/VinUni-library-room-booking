@@ -2,9 +2,9 @@
 {% import "_ui.html" as ui %}
 {% import "bookings/_parts.html" as parts %}
 {% block title %}Today{% endblock %}
+{% set can_book = g.user.role != 'Librarian' %}
 
 {% block hero %}
-{% set can_book = g.user.role != 'Librarian' %}
 <div class="hero {{ 'hero-search' if can_book }}">
   <div class="container">
     <h1>Hello, {{ g.user.full_name }}</h1>
@@ -43,46 +43,43 @@
 {{ parts.cannot_book(ban_end, made, choices.first_date, settings) }}
 
 <div id="room-list">
-<div class="d-flex flex-wrap justify-content-between align-items-end gap-2 mb-3">
+{% if not rooms %}
+<p class="panel">There are no rooms yet.</p>
+{% elif plan.now is none %}
+<p>The rooms are closed now. They open from {{ settings.open_time }} to {{ settings.close_time }}.</p>
+{% else %}
+<p>{{ rooms | selectattr('is_free') | list | length }} of {{ rooms | length }} rooms are free right now.</p>
+{% endif %}
+<ul class="cards">
+  {# The free rooms come first #}
+  {% for room in rooms | sort(attribute='is_free', reverse=true) %}
   {% if plan.now is none %}
-  <p class="mb-0">The rooms are closed now. They open from {{ settings.open_time }} to {{ settings.close_time }}.</p>
+  {% set label = '' %}
+  {% elif room.is_free %}
+  {% set label = ui.status('free', 'check', 'Free until ' ~ (room.free_until.strftime('%H:%M') if room.free_until else 'closing')) %}
   {% else %}
-  <p class="mb-0">{{ rooms | selectattr('room_status', 'equalto', 'Available') | list | length }}
-    of {{ rooms | length }} rooms are free right now.</p>
+  {% set label = ui.status('busy', 'clock', room.room_status ~ ' until ' ~ room.busy_until.strftime('%H:%M')) %}
   {% endif %}
-  {{ ui.legend(plan) }}
-</div>
-
-{% for floor, floor_rooms in rooms | groupby('floor') %}
-<h3 class="mb-2">Floor {{ floor }}</h3>
-<ul class="rooms">
-  <li class="hours">{{ ui.day_hours(plan) }}</li>
-  {% for room in floor_rooms %}
-  <li>
-    <div class="about"><strong>{{ room.room_name }}</strong><br><span class="muted">up to {{ room.capacity }} people</span></div>
-    <div class="state">
-      {% if plan.now is none %}
-      {{ ui.status('busy', 'clock', 'Closed') }}
-      {% elif room.room_status == 'Available' %}
-      {{ ui.status('free', 'check', 'Free until ' ~ (room.free_until.strftime('%H:%M') if room.free_until else 'closing')) }}
-      {% else %}
-      {{ ui.status('busy', 'clock', room.room_status ~ ' until ' ~ room.busy_until.strftime('%H:%M')) }}
-      {% endif %}
-    </div>
-    <div class="bar">{{ ui.day_bar(plan, room.room_id) }}</div>
-    {% if g.user.role != 'Librarian' %}
-    <a class="book btn btn-outline-primary" aria-label="Book {{ room.room_name }}"
-       href="{{ url_for('bookings.new', room_id=room.room_id) }}">Book</a>
-    {% else %}
-    <a class="book btn btn-outline-primary"
-       aria-label="Bookings of {{ room.room_name }} today" href="{{ url_for('admin.index', room=room.room_id) }}">View</a>
-    {% endif %}
-  </li>
+  {% set link = url_for('bookings.new', room_id=room.room_id) if can_book else url_for('admin.index', room=room.room_id) %}
+  {% call ui.room_card(room, link, label) %}
+  {% if not can_book %}
+  <a class="btn btn-soft w-100" aria-label="Bookings of {{ room.room_name }} today" href="{{ link }}">Bookings today</a>
+  {% elif room.times %}
+  <span class="muted">Book today from</span>
+  <div class="slots">
+    {% for time in room.times %}
+    <a class="btn btn-soft" aria-label="Book {{ room.room_name }}, {{ time[0].strftime('%H:%M') }} to {{ time[1].strftime('%H:%M') }}"
+       href="{{ url_for('bookings.new', room_id=room.room_id, date=time[0].strftime('%Y-%m-%d'),
+                        start=time[0].strftime('%H:%M'), end=time[1].strftime('%H:%M')) }}">{{ time[0].strftime('%H:%M') }}</a>
+    {% endfor %}
+  </div>
+  {% else %}
+  <span class="muted">No free hour left today</span>
+  <a class="btn btn-soft w-100" aria-label="Book {{ room.room_name }} on another day" href="{{ link }}">Another day</a>
+  {% endif %}
+  {% endcall %}
   {% endfor %}
 </ul>
-{% else %}
-<p class="panel">There are no rooms yet.</p>
-{% endfor %}
 </div>
 {% endblock %}
 

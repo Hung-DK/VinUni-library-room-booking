@@ -15,7 +15,7 @@ from app.auth import role_required
 from app.bookings import (cancel_booking, edit_booking, find_booking,
                           find_members)
 from app.db import query, transaction, user_message
-from app.rooms import mysql_now
+from app.rooms import AMENITIES, mysql_now
 
 bp = Blueprint("admin", __name__, url_prefix="/admin")
 
@@ -164,11 +164,8 @@ def rooms():
     if filters["status"] in STATUSES:
         conditions.append(("r.status = %s", (filters["status"],)))
 
-    rows, page = read_page("""
-        SELECT r.room_id, r.room_name, r.floor, r.capacity, r.status,
-               (SELECT GROUP_CONCAT(a.amenity_name ORDER BY a.amenity_name SEPARATOR ', ')
-                FROM Room_Amenity ra JOIN Amenity a ON a.amenity_id = ra.amenity_id
-                WHERE ra.room_id = r.room_id) AS amenities,
+    rows, page = read_page(f"""
+        SELECT r.room_id, r.room_name, r.floor, r.capacity, r.status, {AMENITIES},
                (SELECT COUNT(*) FROM Booking b WHERE b.room_id = r.room_id
                 AND b.status = 'Confirmed' AND b.start_time > NOW()) AS upcoming,
                COUNT(*) OVER () AS total
