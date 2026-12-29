@@ -6,6 +6,27 @@
 {% set for_librarian = g.user.role == 'Librarian' %}
 <h1>{{ title }}</h1>
 {% if for_librarian %}<p>Booked by {{ booking.creator }} ({{ booking.creator_email }}).</p>{% endif %}
+{{ parts.problem_notice(problem) }}
+{% if instead %}
+<div class="panel panel-sky mb-4">
+  {% if instead.rooms %}
+  <h2>These rooms are free at this time</h2>
+  <p>{{ instead.start.strftime('%A %d %B, %H:%M') }} to {{ instead.end.strftime('%H:%M') }},
+    for {{ instead.people }} people. Tap a room to choose it.</p>
+  {# calendar.js chooses the room in the form #}
+  <div class="d-flex flex-wrap gap-2" id="free-rooms">
+    {% for room in instead.rooms %}
+    <button class="btn chip" type="button" data-room="{{ room.room_id }}">{{ room.room_name }}, up to {{ room.capacity }}</button>
+    {% endfor %}
+  </div>
+  {% else %}
+  <h2>No other room is free at this time</h2>
+  <p class="mb-0">Please choose another time in the calendar
+    {%- if not booking %}, or <a href="{{ url_for('bookings.search', _anchor='results', date=values.date,
+      start=values.start, end=values.end, people=instead.people) }}">see when a room is free</a>{% endif %}.</p>
+  {% endif %}
+</div>
+{% endif %}
 {# Say it before the form is filled in, if the chosen day will be refused #}
 {% for day in made if day.day | string == values.date and (day.day_full or day.week_full) %}
 <div class="alert alert-warning">{{ ui.icon('alert') }}<span>

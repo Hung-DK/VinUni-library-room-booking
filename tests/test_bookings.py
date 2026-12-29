@@ -175,7 +175,8 @@ def test_refused_form_keeps_what_was_typed(make_user, book, room, tomorrow):
 def test_members_can_be_separated_in_any_way(make_user, book, bookings_of):
     user, one, two = make_user(), make_user(), make_user()
     assert book(user, members=f"  {one.email.upper()},\r\n\r\n {two.email} ").location == "/bookings"
-    assert len(bookings_of(user)) == 1
+    assert book(user, start="14:00", end="15:00", members=f"{one.email};{two.email}; ").location == "/bookings"
+    assert len(bookings_of(user)) == 2
 
 
 def test_double_booking_is_refused(make_user, book, bookings_of):
@@ -183,6 +184,49 @@ def test_double_booking_is_refused(make_user, book, bookings_of):
     book(user, friend)
     assert "already booked at this time" in book(other, friend, start="10:30", end="11:30").text
     assert bookings_of(other) == []
+
+
+def suggested(page):
+    """The rooms that the form offers after a refusal, as in the page."""
+    return [int(number) for number in re.findall(r'data-room="(\d+)"', page)]
+
+
+def test_other_free_rooms_are_suggested(make_user, book, room, tomorrow, admin_sql, bookings_of):
+    """Compare with our own query: free at this time, large enough, the smallest first."""
+    def free_rooms(people):
+        rows = admin_sql("SELECT room_id FROM Room WHERE status = 'Active' AND capacity >= %s "
+                         "AND room_id NOT IN (SELECT room_id FROM Booking WHERE status = 'Confirmed' "
+                         "AND start_time < %s AND end_time > %s) ORDER BY capacity, room_name LIMIT 6",
+                         (people, f"{tomorrow} 11:00", f"{tomorrow} 10:00"))
+        return [row["room_id"] for row in rows]
+
+    user, other, friend, *more = [make_user() for _ in range(7)]
+    book(user, friend)
+    page = book(other, friend, friend, purpose="Thesis").text       # typed twice, but one person
+    assert "without the creator" in page and suggested(page) == []
+    page = book(other, friend, purpose="Thesis").text
+    assert "already booked at this time" in page and 'value="Thesis"' in page
+    assert suggested(page) == free_rooms(2) != [] and room.id not in free_rooms(2)
+    page = book(other, friend, *more).text
+    assert "larger than the room" in page and suggested(page) == free_rooms(6) != free_rooms(2)
+
+    # Also when a booking is changed, and if the room is closed now
+    assert book(other, friend, start="14:00", end="15:00").status_code == 302
+    url = f"/bookings/{bookings_of(other)[0]['booking_id']}/edit"
+    page = book(other, friend, url=url).text
+    assert "already booked at this time" in page and suggested(page) == free_rooms(2)
+    admin_sql("UPDATE Room SET status = 'Inactive' WHERE room_id = %s", (room.id,))
+    page = book(other, friend, url=url).text
+    assert "not available for booking" in page and suggested(page) == free_rooms(2)
+
+
+def test_no_rooms_are_suggested_if_another_room_does_not_help(make_user, book, setting):
+    user, friend = make_user(), make_user()
+    setting("max_bookings_per_day", "1")
+    assert book(user, friend).status_code == 302
+    for changes in ({}, {"start": "10:05"}, {"members": ""}, {"end": "20:00"}, {"date": ""}):
+        page = book(user, friend, **changes).text
+        assert "alert-danger" in page and suggested(page) == [] and "at this time</h2>" not in page
 
 
 def test_ten_people_book_one_room_at_once(make_user, book, admin_sql, room):

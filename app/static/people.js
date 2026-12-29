@@ -4,10 +4,10 @@ const membersBox = document.getElementById("members");
 const peopleCount = document.getElementById("people-count");
 const peopleButtons = document.querySelectorAll("#people-tools button");
 
-// The addresses in the box. As on the server, there can be spaces, commas or
-// line breaks between them, and capital letters make no difference.
+// The addresses in the box. As on the server, there can be spaces, commas, semicolons
+// or line breaks between them, and capital letters make no difference.
 function readMembers() {
-  return membersBox.value.toLowerCase().split(/[\s,]+/).filter((text) => text);
+  return membersBox.value.toLowerCase().split(/[\s,;]+/).filter((text) => text);
 }
 
 function showPeople() {

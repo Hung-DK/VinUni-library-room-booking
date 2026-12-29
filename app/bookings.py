@@ -23,8 +23,14 @@ bp = Blueprint("bookings", __name__)
 # What the search results may be sorted by. Anything else means room_name.
 SORT_COLUMNS = {"room_name": "Name", "floor": "Floor", "capacity": "Size"}
 
+# With these refusals of sp_check_booking_rules, another room can help
+ROOM_PROBLEMS = ["The room is already booked at this time",
+                 "The group is larger than the room capacity",
+                 "This room is not available for booking"]
+
 PAST_BOOKINGS_SHOWN = 20
 PEOPLE_SHOWN = 8
+ROOMS_SHOWN = 6
 
 QUARTER, DAY = timedelta(minutes=15), timedelta(days=1)
 
@@ -95,9 +101,14 @@ def read_times(values):
         raise FormError("Please choose a date, a start time and an end time.")
 
 
-def member_ids(text):
-    """Turn email addresses, separated by spaces or line breaks, into user ids."""
-    emails = text.replace(",", " ").split()
+def read_emails(text):
+    """The addresses in the box for the other people. There can be spaces,
+    commas, semicolons or line breaks between them."""
+    return text.replace(",", " ").replace(";", " ").split()
+
+
+def member_ids(emails):
+    """Turn email addresses into user ids."""
     rows = query("SELECT j.email, u.user_id "
                  "FROM JSON_TABLE(%s, '$[*]' COLUMNS (email TEXT PATH '$')) AS j "
                  "LEFT JOIN `User` u ON u.email = j.email", (json.dumps(emails),))
@@ -135,18 +146,23 @@ def find_rooms(start, end, people, amenity_ids):
                  (start, end, people, json.dumps(amenity_ids)))
 
 
+def free_rooms(start, end, people, amenity_ids):
+    """The same, but a time that the procedure refuses has no free rooms."""
+    try:
+        return find_rooms(start, end, people, amenity_ids)
+    except mysql.connector.Error as error:
+        if error.errno != 1644:
+            raise
+        return []       # for example closed, in the past or too far ahead
+
+
 def other_times(start, end, people, amenity_ids, step, tries, enough):
     """Move the time by step, again and again, until there are enough times
-    with a free room. The procedure decides: a time it refuses is left out."""
+    with a free room."""
     found = []
     for number in range(1, tries + 1):
         moved = {"start": start + number * step, "end": end + number * step}
-        try:
-            rooms = find_rooms(moved["start"], moved["end"], people, amenity_ids)
-        except mysql.connector.Error as error:
-            if error.errno != 1644:
-                raise
-            continue    # for example closed, in the past or too far ahead
+        rooms = free_rooms(moved["start"], moved["end"], people, amenity_ids)
         if rooms:
             found.append({**moved, "free": len(rooms)})
             if len(found) == enough:
@@ -197,26 +213,33 @@ def search():
 # ---------- Book, edit, cancel ----------
 
 def save_booking(sql, first_values):
-    """Send the booking form to a procedure. If it is refused, show why."""
+    """Send the booking form to a procedure. FormError tells why it was refused."""
     form = request.form
+    start, end = read_times(form)
+    # MySQL refuses a purpose of only spaces, but not of tabs or line breaks
+    purpose = form.get("purpose", "").strip()
     try:
-        start, end = read_times(form)
-        members = member_ids(form.get("members", ""))
-        # MySQL refuses a purpose of only spaces, but not of tabs or line breaks
-        purpose = form.get("purpose", "").strip()
+        members = member_ids(read_emails(form.get("members", "")))
         query(sql, first_values + (form.get("room_id", type=int), start, end,
                                    purpose, json.dumps(members)))
-        return True
-    except FormError as problem:
-        flash(str(problem), "danger")
     except mysql.connector.Error as error:
-        flash(user_message(error), "danger")
-    return False
+        raise FormError(user_message(error))
 
 
-def show_booking_form(title, values, booking=None, back_url=None):
-    """booking and back_url are only for editing: the booking as it is now,
-    and the page to return to."""
+def other_rooms(problem):
+    """If the form was refused because of the room: the rooms that are free at
+    this time, the smallest first. None if another room does not help."""
+    if problem not in ROOM_PROBLEMS or g.user["role"] == "Librarian":   # only members may search
+        return None
+    start, end = read_times(request.form)
+    people = 1 + len(set(read_emails(request.form.get("members", ""))))
+    rooms = sorted(free_rooms(start, end, people, []), key=lambda room: room["capacity"])
+    return {"start": start, "end": end, "people": people, "rooms": rooms[:ROOMS_SHOWN]}
+
+
+def show_booking_form(title, values, booking=None, back_url=None, problem=None):
+    """booking and back_url are only for editing: the booking as it is now, and
+    the page to return to. problem is why the form was refused."""
     settings, now = get_settings(), mysql_now()
     choices = form_choices(settings, now)
     # When editing, the room is shown even if it was closed after the booking
@@ -235,7 +258,8 @@ def show_booking_form(title, values, booking=None, back_url=None):
     values = CombinedMultiDict([values, MultiDict(suggestion or next_hour(choices))])
     return render_template("bookings/form.html", title=title, values=values, rooms=rooms, week=week,
                            settings=settings, choices=choices, booking=booking, back_url=back_url,
-                           people=booked_with_before(), made=made)
+                           people=booked_with_before(), made=made, problem=problem,
+                           instead=other_rooms(problem))
 
 
 def booking_values(booking):
@@ -277,10 +301,12 @@ def new():
         if "again" in request.args:
             return book_again(own_booking(request.args.get("again", type=int)))
         return show_booking_form("Book a room", request.args)
-    if save_booking("CALL sp_create_booking(%s, %s, %s, %s, %s, %s)", (g.user["user_id"],)):
-        flash("Your room is booked.", "success")
-        return redirect(url_for("bookings.index"))
-    return show_booking_form("Book a room", request.form)
+    try:
+        save_booking("CALL sp_create_booking(%s, %s, %s, %s, %s, %s)", (g.user["user_id"],))
+    except FormError as error:
+        return show_booking_form("Book a room", request.form, problem=str(error))
+    flash("Your room is booked.", "success")
+    return redirect(url_for("bookings.index"))
 
 
 def find_booking(booking_id):
@@ -310,13 +336,15 @@ def find_members(booking_id):
 
 def edit_booking(booking, back_url):
     """The edit page. Librarians use it too, in admin.py."""
-    if request.method == "POST":
-        if save_booking("CALL sp_modify_booking(%s, %s, %s, %s, %s, %s, %s)",
-                        (g.user["user_id"], booking["booking_id"])):
-            flash("The booking is changed.", "success")
-            return redirect(back_url)
-        return show_booking_form("Edit booking", request.form, booking, back_url)
-    return show_booking_form("Edit booking", booking_values(booking), booking, back_url)
+    if request.method == "GET":
+        return show_booking_form("Edit booking", booking_values(booking), booking, back_url)
+    try:
+        save_booking("CALL sp_modify_booking(%s, %s, %s, %s, %s, %s, %s)",
+                     (g.user["user_id"], booking["booking_id"]))
+    except FormError as error:
+        return show_booking_form("Edit booking", request.form, booking, back_url, problem=str(error))
+    flash("The booking is changed.", "success")
+    return redirect(back_url)
 
 
 def cancel_booking(booking, back_url):

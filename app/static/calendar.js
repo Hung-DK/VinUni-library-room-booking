@@ -121,5 +121,12 @@ async function loadCalendar() {
 }
 
 roomField.addEventListener("change", loadCalendar);
+// After a refused booking: the rooms that are free at this time
+for (const button of document.querySelectorAll("#free-rooms button")) {
+  button.addEventListener("click", () => {
+    roomField.value = button.dataset.room;
+    loadCalendar();
+  });
+}
 // After Back, the browser puts the last chosen room back into the list
 window.addEventListener("pageshow", () => (roomField.value === shownRoom ? showChoice() : loadCalendar()));
