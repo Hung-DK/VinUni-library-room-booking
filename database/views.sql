@@ -44,6 +44,7 @@ CREATE VIEW vw_daily_room_usage AS
 SELECT DATE(b.start_time) AS usage_date,
        r.room_id, r.room_name,
        COUNT(*)                    AS total_bookings,
+       SUM(b.status IN ('CheckedIn', 'Completed')) AS used_bookings,
        SUM(b.status = 'NoShow')    AS no_shows,
        SUM(b.status = 'Cancelled') AS cancellations,
        SUM(IF(b.status IN ('CheckedIn', 'Completed'),
