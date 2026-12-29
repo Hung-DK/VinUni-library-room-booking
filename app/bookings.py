@@ -304,7 +304,10 @@ def cancel(booking_id):
 # ---------- My bookings ----------
 
 def my_bookings():
-    """The bookings the user created or is a member of, oldest first."""
+    """The bookings the user created or is a member of, oldest first.
+
+    checkin_opens and checkin_closes are the times that sp_check_in uses.
+    """
     user_id = g.user["user_id"]
     return query("""
         SELECT b.booking_id, r.room_name, r.floor, b.start_time, b.end_time, b.purpose, b.status,
@@ -314,6 +317,12 @@ def my_bookings():
                 WHERE m.booking_id = b.booking_id) AS members,
                b.status = 'Confirmed' AND b.start_time > NOW() AS can_change,
                DATE(b.start_time) = CURDATE() AS is_today,
+               b.start_time - INTERVAL
+                   (SELECT setting_value FROM System_Setting
+                    WHERE setting_key = 'checkin_open_minutes') MINUTE AS checkin_opens,
+               b.start_time + INTERVAL
+                   (SELECT setting_value FROM System_Setting
+                    WHERE setting_key = 'noshow_grace_minutes') MINUTE AS checkin_closes,
                b.status IN ('Confirmed', 'CheckedIn') AND b.end_time > NOW() AS is_current
         FROM (SELECT booking_id FROM Booking WHERE user_id = %s
               UNION
