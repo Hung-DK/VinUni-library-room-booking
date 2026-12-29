@@ -91,6 +91,14 @@ def test_last_day_opens_little_by_little(make_user, now, setting):
     assert "This date is too far ahead" in search(last + timedelta(minutes=2))
 
 
+def test_last_day_before_the_library_opens(make_user, now, setting):
+    """At 7:30 nothing can be booked yet on the last day: it starts with the first time, at 8:00."""
+    setting("open_time", "23:58")
+    setting("close_time", "23:59")
+    page = home(make_user(), f"{now + timedelta(days=7):%Y-%m-%d}")
+    assert "You can book this day from 23:58 today." in page and "start times up to" not in page
+
+
 # ---------- How much of the day is free ----------
 
 @pytest.mark.parametrize("times, text", [
