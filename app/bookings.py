@@ -23,6 +23,8 @@ SORT_COLUMNS = {"room_name": "Name", "floor": "Floor", "capacity": "Size"}
 
 PAST_BOOKINGS_SHOWN = 20
 
+QUARTER, DAY = timedelta(minutes=15), timedelta(days=1)
+
 
 class FormError(Exception):
     """A form value that cannot be sent to MySQL. The text is for the user."""
@@ -100,6 +102,38 @@ def active_ban():
 
 # ---------- Search ----------
 
+def find_rooms(start, end, people, amenity_ids):
+    return query("CALL sp_search_rooms(%s, %s, %s, %s)",
+                 (start, end, people, json.dumps(amenity_ids)))
+
+
+def other_times(start, end, people, amenity_ids, step, tries, enough):
+    """Move the time by step, again and again, until there are enough times
+    with a free room. The procedure decides: a time it refuses is left out."""
+    found = []
+    for number in range(1, tries + 1):
+        moved = {"start": start + number * step, "end": end + number * step}
+        try:
+            rooms = find_rooms(moved["start"], moved["end"], people, amenity_ids)
+        except mysql.connector.Error as error:
+            if error.errno != 1644:
+                raise
+            continue    # for example closed, in the past or too far ahead
+        if rooms:
+            found.append({**moved, "free": len(rooms)})
+            if len(found) == enough:
+                break
+    return found
+
+
+def nearest_times(*wanted):
+    """For a search that finds nothing: the nearest earlier and later time, up to
+    3 hours away, and the same time on the next days."""
+    return (other_times(*wanted, step=-QUARTER, tries=12, enough=1)
+            + other_times(*wanted, step=QUARTER, tries=12, enough=1)
+            + other_times(*wanted, step=DAY, tries=7, enough=3))
+
+
 @bp.route("/search")
 def search():
     settings, now = get_settings(), mysql_now()
@@ -111,14 +145,16 @@ def search():
         sort = "room_name"
 
     rooms = plan = None    # None: no search yet. An empty list: nothing found.
+    nearest = []
     if "date" in request.args:
         try:
             start, end = read_times(values)
-            rooms = query("CALL sp_search_rooms(%s, %s, %s, %s)",
-                          (start, end, request.args.get("people", 1, type=int),
-                           json.dumps(amenity_ids)))
+            wanted = start, end, request.args.get("people", 1, type=int), amenity_ids
+            rooms = find_rooms(*wanted)
             rooms.sort(key=lambda room: room[sort])
             plan = day_plan(start, settings, now, chosen=(start, end))
+            if not rooms:
+                nearest = nearest_times(*wanted)
         except FormError as problem:
             flash(str(problem), "danger")
         except mysql.connector.Error as error:
@@ -126,7 +162,7 @@ def search():
 
     amenities = query("SELECT amenity_id, amenity_name FROM Amenity ORDER BY amenity_name")
     return render_template("bookings/search.html", choices=choices, values=values, rooms=rooms, plan=plan,
-                           amenities=amenities, amenity_ids=amenity_ids, sort=sort,
+                           nearest=nearest, amenities=amenities, amenity_ids=amenity_ids, sort=sort,
                            sort_columns=SORT_COLUMNS, settings=settings, ban_end=active_ban())
 
 

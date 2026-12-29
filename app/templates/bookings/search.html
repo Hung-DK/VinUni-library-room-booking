@@ -44,8 +44,24 @@
     </div>
     {% elif not rooms %}
     <div class="panel panel-sky">
-      <h2>0 free rooms</h2>
-      <p class="mb-0">Try another time, fewer people or fewer amenities.</p>
+      <h2 class="mb-1">0 free rooms</h2>
+      <p>{{ plan.chosen.start.strftime('%A %d %B, %H:%M') }} to {{ plan.chosen.end.strftime('%H:%M') }}</p>
+      {% if nearest %}
+      <h3>There is a free room at these times</h3>
+      <ul class="times">
+        {% for time in nearest %}
+        <li><a class="btn btn-outline-primary" href="{{ url_for('bookings.search', _anchor='results',
+              date=time.start.strftime('%Y-%m-%d'), start=time.start.strftime('%H:%M'), end=time.end.strftime('%H:%M'),
+              people=values.people or none, amenity=amenity_ids, sort=sort) }}">
+          {%- if time.start.date() != plan.chosen.start.date() %}{{ time.start.strftime('%a %d %b') }}, {% endif -%}
+          {{ time.start.strftime('%H:%M') }} to {{ time.end.strftime('%H:%M') }},
+          {{ time.free }}&nbsp;room{{ '' if time.free == 1 else 's' }}</a></li>
+        {% endfor %}
+      </ul>
+      {% else %}
+      <p class="mb-0">There is also no free room close to this time, or at this time on the next days.
+        Try fewer people, fewer amenities or a very different time.</p>
+      {% endif %}
     </div>
     {% else %}
     <div class="d-flex flex-wrap justify-content-between align-items-end gap-2 mb-3">
