@@ -248,11 +248,11 @@ Measured on 29 Dec 2026, on MySQL 26.7.0 on Hieu's Mac.
 | Bookings left | The booking page says how many bookings the user has made in each week, for example "1 of 4" |
 | Warning before the form | The home page, the calendar, the search and the booking page say if the user is banned or has used all bookings for the chosen day. They also name the next day that is possible |
 | Size of the group | While the user types, the page counts the people and says if they are too many for the room |
-| Back to search | Shows the same search again: time, number of people, equipment and order |
+| Other free rooms | A button on the booking page. It shows the same search again: time, number of people, equipment and order |
 | Check-in page | Shows the next booking and, on its day, from when to when to check in |
 | People you booked with before | Buttons add or remove the email addresses of up to 8 people, the most frequent first. They are only people whom the user added before, so the page never shows an address that the user did not know |
-| Home page and calendar stay up to date | Every minute, `home.js` loads the page again in the background and replaces only the list of rooms. It does nothing while the tab is hidden |
-| My bookings | Shows from when to when to check in. "Add to calendar" makes a file (.ics) for a calendar app, with a reminder when check-in opens. "Book again" fills in the form with the same room, people and time on the next same weekday |
+| Home page and calendar stay up to date | Every minute, `home.js` loads the page again in the background and replaces only the next booking and the list of rooms. It does nothing while the tab is hidden |
+| My bookings | Shows from when to when to check in, and the button only during this time. "Add to calendar" makes a file (.ics) for a calendar app, with a reminder when check-in opens. "Book again" fills in the form with the same room, people and time on the next same weekday |
 
 These features need no new table. The scripts are plain JavaScript without a library, and every page also works without them.
 
@@ -270,9 +270,11 @@ These features need no new table. The scripts are plain JavaScript without a lib
 | Time for a page | Home 31 ms, My bookings 23 ms, calendar file 16 ms. The calendar of all rooms takes about as long as the home page |
 | Bugs added on purpose in the home page, search, cards and people buttons | The tests caught all 62 |
 | Bugs added on purpose in the calendar of all rooms | The tests caught 42 of 46. We added tests for the other 4, and now they catch all |
-| All app tests, 30 Dec 2026 | 353 of 353 passed, in both driver modes, in the afternoon and after midnight. In the last minutes before midnight, 7 of them skip themselves |
+| Bugs added on purpose in the changes after the check with published guides | The tests caught 34 of 35. We added a test for the other one |
+| All app tests, 30 Dec 2026 | 368 of 368 passed, in both driver modes, in the evening and after midnight. In the last minutes before midnight, a few of them skip themselves |
 | Account limits (`check_security.py`) | 37 of 37 passed |
 | Automatic check of the changed pages, 320 to 1,024 pixels wide | Nothing wider than the screen, no weak contrast, no button smaller than 44 pixels, no field without a label |
+| The same check for 30 pages of members and librarians, at 320, 375, 768, 1,024 and 1,280 pixels | Nothing wider than the screen, no weak contrast, no button smaller than 44 pixels |
 
 ### Found and fixed while testing
 - During the first minute after a quarter of an hour, the page still offered the time that had just passed.
@@ -293,9 +295,30 @@ Common tasks of a member and a librarian were tried in a browser at phone and de
 | "Members must be different registered users, without the creator" was hard to understand | "Add each person only once, without the person who books" |
 | A wrong room code and a wrong time gave the same answer at check-in | The message names both, and the page shows the next booking |
 
+### Usability check with published guides, 30 Dec 2026
+Every page was checked as a member and as a librarian, at phone and desktop size. The guides were Nielsen's 10 usability heuristics, the accessibility standard WCAG 2.1 (level AA), and checklists for mental effort and visual design. They come from the public collection [awesome-ux-skills](https://github.com/tommyjepsen/awesome-ux-skills). This was also done with an AI tool, not with real users.
+
+| Guideline | Problem | What we changed |
+|---|---|---|
+| WCAG 2.4.7, visible focus | A pale glow was the only sign of which field or button the keyboard is on | A blue line of 3 pixels around it |
+| WCAG 1.4.1, not only colour | "Free" and "Cannot be booked" were two light colours that look the same in grey | "Cannot be booked" has stripes |
+| WCAG 1.4.11, contrast in pictures | "Booked" on "Free" had a contrast of 2.99 to 1. The standard asks for 3 to 1 | 3.29 to 1 |
+| WCAG 1.4.12, wider letters | With wider letters, the phone menu cut off "Check in", and the week calendar showed "0:00" for "10:00" | Both have enough space |
+| WCAG 2.4.4, clear links | Four links were called "Edit", and every room had a link "10:00" | A screen reader also hears the room, the day and the time |
+| Heuristic 1, show where the user is | On the booking pages, no item in the menu was marked | The item that the page belongs to is marked |
+| Heuristic 5, prevent errors | "Check in" was there all day, but it only works around the start | The button is there only while check-in is open. On the home page it appears by itself |
+| Heuristic 5, prevent errors | The search accepted one person, but a booking needs at least two | The search starts with the smallest group from the settings |
+| Heuristic 6, do not make the user remember | On a phone, the chosen room and time are far above "Confirm booking" | They are repeated next to the button |
+| Heuristic 8, only what matters | Two notes stood above the bookings, and the pages used 15 text sizes | One note is below the bookings, and there are 8 text sizes |
+| Heuristic 9, explain errors | The title of an error page was "Error 404" | It says what went wrong and what to do |
+| Heuristic 9, explain errors | After a wrong password, nobody could see the typing mistake | "Show password". The cursor is already in the password field |
+| Pictures fit the numbers | When only about 8% of the room time is used, the line on the reports page was flat, and the table of the busiest hours had only two colours | The scale follows the largest number |
+
+Left out on purpose: "Forgot password" needs emails or a new procedure. Wrong fields are not marked in red, because the message already names the problem.
+
 ### Click through this before the demo
 The tests check what the server sends, but they do not run the scripts in the browser. These steps take about five minutes:
-1. Open "Book" for a room and tap a free place in the calendar. Date, From and To change, and the sentence says "This time is free."
+1. Open "Book" for a room and tap a free place in the calendar. Date, From and To change, and the sentence says "This time is free." The same sentence with the name of the room is next to "Confirm booking".
 2. Tap a short gap between two bookings. The sentence says how many minutes are free.
 3. Choose another room, open "My bookings" and press Back. The list and the calendar show the same room.
 4. Change From. To moves along.
@@ -304,6 +327,7 @@ The tests check what the server sends, but they do not run the scripts in the br
 7. Leave the home page open and book a room for now with another account. Within a minute, the list changes by itself.
 8. Open the reports and point at a bar. The number appears.
 9. Open "Calendar", choose tomorrow and 14:00. The free rooms come first. Choose "All day" and tap a free hour: the booking form has the room, the day and the time.
+10. Log out, type a password and choose "Show password". The password can be read, and the login works.
 
 ### Limitations to mention
 - The calendar file is a copy. If the booking changes, the event in the calendar app does not.
