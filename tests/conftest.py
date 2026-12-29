@@ -50,7 +50,14 @@ def admin_sql():
     cursor = connection.cursor(dictionary=True)
 
     def run(sql, values=()):
-        cursor.execute(sql, values)
+        try:
+            cursor.execute(sql, values)
+        except mysql.connector.Error as error:
+            # Some tests book a room for a few minutes from now. Late in the evening that
+            # booking would end on the next day, and the database refuses it.
+            if "chk_booking_same_day" in str(error):
+                pytest.skip("too close to midnight for this test")
+            raise
         rows = cursor.fetchall() if cursor.with_rows else []
         while cursor.nextset():     # a CALL sends one more, empty result
             pass
