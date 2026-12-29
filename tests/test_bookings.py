@@ -151,9 +151,24 @@ def test_odd_search_values_do_no_harm(make_user, tomorrow, more):
     assert make_user().client.get(search_url(tomorrow, more=more)).status_code == 200
 
 
-def test_first_visit_suggests_a_time(make_user):
+def test_first_visit_shows_the_next_free_hour(make_user, room, now):
+    """Without a search, the page already shows the rooms that are free in the next hour."""
     page = make_user().client.get("/search").text
-    assert "free room" not in page and "alert-danger" not in page and page.count("option selected") == 2
+    assert "alert-danger" not in page and page.count("option selected") == 2
+    date = re.search(r'id="date" name="date" value="([^"]+)"', page)[1]
+    start, end = re.findall(r"<option selected>(\d\d:\d\d)</option>", page)
+    assert datetime.fromisoformat(f"{date} {start}") > now
+    results = page.split('id="results"')[1]
+    assert f"{start} to {end}</p>" in results and f'aria-label="Book {room.name}"' in results
+
+
+def test_search_js_finds_its_parts(make_user, tomorrow):
+    """It sends the form in the background and takes only the results out of the answer."""
+    page = make_user().client.get(search_url(tomorrow)).text
+    assert "/static/search.js" in page and page.count('<div id="results">') == 1
+    assert page.count('<form id="search"') == 1 and page.count('id="number-found" role="status"></p>') == 1
+    form = page.split('<form id="search"')[1].split("</form>")[0]
+    assert all(f'name="{name}"' in form for name in ("date", "start", "end", "people", "amenity", "sort"))
 
 
 # ---------- Booking ----------

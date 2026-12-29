@@ -189,21 +189,20 @@ def search():
     if sort not in SORT_COLUMNS:
         sort = "room_name"
 
-    rooms = plan = problem = None    # rooms is None: no search yet. An empty list: nothing found.
+    rooms = plan = problem = None    # rooms is None: the time was refused. An empty list: nothing found.
     nearest = []
-    if "date" in request.args:
-        try:
-            start, end = read_times(values)
-            wanted = start, end, request.args.get("people", 1, type=int), amenity_ids
-            rooms = find_rooms(*wanted)
-            rooms.sort(key=lambda room: room[sort])
-            plan = day_plan(start, settings, now, chosen=(start, end))
-            if not rooms:
-                nearest = nearest_times(*wanted)
-        except FormError as error:
-            problem = str(error)
-        except mysql.connector.Error as error:
-            problem = user_message(error)
+    try:
+        start, end = read_times(values)
+        wanted = start, end, request.args.get("people", 1, type=int), amenity_ids
+        rooms = find_rooms(*wanted)
+        rooms.sort(key=lambda room: room[sort])
+        plan = day_plan(start, settings, now, chosen=(start, end))
+        if not rooms:
+            nearest = nearest_times(*wanted)
+    except FormError as error:
+        problem = str(error)
+    except mysql.connector.Error as error:
+        problem = user_message(error)
 
     amenities = query("SELECT amenity_id, amenity_name FROM Amenity ORDER BY amenity_name")
     return render_template("bookings/search.html", choices=choices, values=values, rooms=rooms, plan=plan,

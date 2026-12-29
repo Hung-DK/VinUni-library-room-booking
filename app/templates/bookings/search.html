@@ -3,96 +3,88 @@
 {% import "bookings/_parts.html" as parts %}
 {% block title %}Find a room{% endblock %}
 {% block content %}
-<h1>Find a room</h1>
-{# After a search the page opens at the results, so the notice is there #}
-{% set searched = rooms is not none or problem %}
-{% set notice = parts.cannot_book(ban_end, made, values.date, settings) %}
-{{ notice if not searched }}
+<h1 class="mb-1">Find a room</h1>
+<p class="muted">Up to {{ settings.max_advance_days }} days ahead, {{ settings.open_time }} to
+  {{ settings.close_time }}, at most {{ settings.max_duration_minutes }} minutes</p>
 
-<div class="row g-4">
-  <div class="col-lg-4">
-    <form class="panel" action="#results">
-      <div class="row g-3">
-        {{ parts.when_fields(values, choices, 'col-12', 'col-6') }}
-        <div class="col-6">{{ parts.people_field(values, choices) }}</div>
-        <div class="col-6">
-          <label class="form-label" for="sort">Sort by</label>
-          <select class="form-select" id="sort" name="sort">
-            {% for column, name in sort_columns.items() %}
-            <option value="{{ column }}" {{ 'selected' if column == sort }}>{{ name }}</option>
-            {% endfor %}
-          </select>
-        </div>
-        <fieldset class="col-12">
-          <legend class="form-label fs-6">Must have</legend>
-          <div class="d-flex flex-wrap gap-2">
-            {% for amenity in amenities %}
-            <input class="btn-check" type="checkbox" name="amenity" value="{{ amenity.amenity_id }}"
-                   id="amenity-{{ amenity.amenity_id }}" {{ 'checked' if amenity.amenity_id in amenity_ids }}>
-            <label class="btn chip" for="amenity-{{ amenity.amenity_id }}">{{ amenity.amenity_name }}</label>
-            {% endfor %}
-          </div>
-        </fieldset>
-        <div class="col-12"><button class="btn btn-primary w-100">{{ ui.icon('search') }}Search</button></div>
-      </div>
-    </form>
+<form id="search" action="#results">
+  <div class="search-bar">
+    {{ parts.when_fields(values, choices, 'wide', '') }}
+    <div>{{ parts.people_field(values, choices) }}</div>
+    <button class="btn btn-primary">{{ ui.icon('search') }}Search</button>
   </div>
+  {# search.js uses these at once. Without JavaScript they work with the Search button. #}
+  <div class="filters">
+    <fieldset>
+      <legend>Must have</legend>
+      {% for amenity in amenities %}
+      <input class="btn-check" type="checkbox" name="amenity" value="{{ amenity.amenity_id }}"
+             id="amenity-{{ amenity.amenity_id }}" {{ 'checked' if amenity.amenity_id in amenity_ids }}>
+      <label class="btn chip" for="amenity-{{ amenity.amenity_id }}">{{ amenity.amenity_name }}</label>
+      {% endfor %}
+    </fieldset>
+    <label for="sort">Sort by</label>
+    <select class="form-select" id="sort" name="sort">
+      {% for column, name in sort_columns.items() %}
+      <option value="{{ column }}" {{ 'selected' if column == sort }}>{{ name }}</option>
+      {% endfor %}
+    </select>
+  </div>
+</form>
+<p class="visually-hidden" id="number-found" role="status"></p>
 
-  <div class="col-lg-8" id="results">
-    {{ notice if searched }}
-    {{ parts.problem_notice(problem) }}
-    {% if rooms is none %}
-    <div class="panel panel-sky">
-      <h2>Pick a time to see the rooms</h2>
-      <p class="mb-0">You can book up to {{ settings.max_advance_days }} days ahead, for at most
-        {{ settings.max_duration_minutes }} minutes, between {{ settings.open_time }} and {{ settings.close_time }}.</p>
+{# After a search the page opens here, so every message is in this part #}
+<div id="results">
+  {{ parts.cannot_book(ban_end, made, values.date, settings) }}
+  {{ parts.problem_notice(problem) }}
+  {% if rooms %}
+  <div class="d-flex flex-wrap justify-content-between align-items-end gap-2 mb-3">
+    <div>
+      <h2 class="mb-1">{{ rooms | length }} free room{{ '' if rooms | length == 1 else 's' }}</h2>
+      <p class="mb-0">{{ plan.chosen.start.strftime('%A %d %B, %H:%M') }} to {{ plan.chosen.end.strftime('%H:%M') }}</p>
     </div>
-    {% elif not rooms %}
-    <div class="panel panel-sky">
-      <h2 class="mb-1">0 free rooms</h2>
-      <p>{{ plan.chosen.start.strftime('%A %d %B, %H:%M') }} to {{ plan.chosen.end.strftime('%H:%M') }}</p>
-      {% if nearest %}
-      <h3>There is a free room at these times</h3>
-      <ul class="times">
-        {% for time in nearest %}
-        <li><a class="btn btn-outline-primary" href="{{ url_for('bookings.search', _anchor='results',
-              date=time.start.strftime('%Y-%m-%d'), start=time.start.strftime('%H:%M'), end=time.end.strftime('%H:%M'),
-              people=values.people or none, amenity=amenity_ids, sort=sort) }}">
-          {%- if time.start.date() != plan.chosen.start.date() %}{{ time.start.strftime('%a %d %b') }}, {% endif -%}
-          {{ time.start.strftime('%H:%M') }} to {{ time.end.strftime('%H:%M') }},
-          {{ time.free }}&nbsp;room{{ '' if time.free == 1 else 's' }}</a></li>
-        {% endfor %}
-      </ul>
-      {% else %}
-      <p class="mb-0">There is also no free room close to this time, or at this time on the next days.
-        Try fewer people, fewer amenities or a very different time.</p>
-      {% endif %}
-    </div>
-    {% else %}
-    <div class="d-flex flex-wrap justify-content-between align-items-end gap-2 mb-3">
-      <div>
-        <h2 class="mb-1">{{ rooms | length }} free room{{ '' if rooms | length == 1 else 's' }}</h2>
-        <p class="mb-0">{{ plan.chosen.start.strftime('%A %d %B, %H:%M') }} to {{ plan.chosen.end.strftime('%H:%M') }}</p>
+    {{ ui.legend(plan) }}
+  </div>
+  <ul class="rooms">
+    <li class="hours">{{ ui.day_hours(plan) }}</li>
+    {% for room in rooms %}
+    <li>
+      {{ ui.room_plan(room) }}
+      <div class="about">
+        <strong>{{ room.room_name }}</strong><br>
+        <span class="muted">Floor {{ room.floor }}, up to {{ room.capacity }} people<br>
+          {{ room.amenities or 'No extra equipment' }}</span>
       </div>
-      {{ ui.legend(plan) }}
-    </div>
-    <ul class="rooms rooms-found">
-      <li class="hours">{{ ui.day_hours(plan) }}</li>
-      {% for room in rooms %}
-      <li>
-        <div class="about">
-          <strong>{{ room.room_name }}</strong><br>
-          <span class="muted">Floor {{ room.floor }}, up to {{ room.capacity }} people<br>
-            {{ room.amenities or 'No extra equipment' }}</span>
-        </div>
-        <div class="bar">{{ ui.day_bar(plan, room.room_id) }}</div>
-        <a class="book btn btn-outline-primary" aria-label="Book {{ room.room_name }}"
-           href="{{ url_for('bookings.new', room_id=room.room_id, date=values.date, start=values.start,
-                            end=values.end, people=values.people or none, amenity=amenity_ids, sort=sort) }}">Book</a>
-      </li>
+      <div class="bar">{{ ui.day_bar(plan, room.room_id) }}</div>
+      <a class="btn btn-primary" aria-label="Book {{ room.room_name }}"
+         href="{{ url_for('bookings.new', room_id=room.room_id, date=values.date, start=values.start,
+                          end=values.end, people=values.people or none, amenity=amenity_ids, sort=sort) }}">Book</a>
+    </li>
+    {% endfor %}
+  </ul>
+  {% elif not problem %}
+  <div class="panel panel-sky">
+    <h2 class="mb-1">0 free rooms</h2>
+    <p>{{ plan.chosen.start.strftime('%A %d %B, %H:%M') }} to {{ plan.chosen.end.strftime('%H:%M') }}</p>
+    {% if nearest %}
+    <h3>There is a free room at these times</h3>
+    <ul class="times">
+      {% for time in nearest %}
+      <li><a class="btn btn-outline-primary" href="{{ url_for('bookings.search', _anchor='results',
+            date=time.start.strftime('%Y-%m-%d'), start=time.start.strftime('%H:%M'), end=time.end.strftime('%H:%M'),
+            people=values.people or none, amenity=amenity_ids, sort=sort) }}">
+        {%- if time.start.date() != plan.chosen.start.date() %}{{ time.start.strftime('%a %d %b') }}, {% endif -%}
+        {{ time.start.strftime('%H:%M') }} to {{ time.end.strftime('%H:%M') }},
+        {{ time.free }}&nbsp;room{{ '' if time.free == 1 else 's' }}</a></li>
       {% endfor %}
     </ul>
+    {% else %}
+    <p class="mb-0">There is also no free room close to this time, or at this time on the next days.
+      Try fewer people, fewer amenities or a very different time.</p>
     {% endif %}
   </div>
+  {% endif %}
 </div>
 {% endblock %}
+
+{% block scripts %}<script src="{{ url_for('static', filename='search.js') }}"></script>{% endblock %}
