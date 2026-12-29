@@ -35,6 +35,12 @@
 </svg>
 {% endmacro %}
 
+{# Shows what is in the password fields of this form. app.js makes it work, so without scripts it is hidden. #}
+{% macro show_password() %}
+<label class="tick mb-2" id="show-password" hidden>
+  <input type="checkbox" autocomplete="off">Show password</label>
+{% endmacro %}
+
 {# "Cannot be booked" has stripes, because grey and green alone look the same to a colour-blind
    person. style.css fills the bars with the same stripes, so a page with bars needs this once. #}
 {% macro closed_key() %}

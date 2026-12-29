@@ -1,6 +1,7 @@
 """Registration, login, logout and access control."""
 
 import mimetypes
+import re
 
 import pytest
 from conftest import PASSWORD, TEST_ENV, log_in, new_email, post
@@ -50,6 +51,19 @@ def test_failed_logins_look_the_same(client, email, password):
     response = log_in(client, email, password)
     assert response.status_code == 200 and FAILED in response.text
     assert client.get("/").status_code == 302
+
+
+def test_after_a_wrong_password_only_the_password_is_missing(client):
+    def field_with_the_keyboard(page):
+        return re.findall(r'<input [^>]*id="(\w+)"[^>]*autofocus', page)
+    assert field_with_the_keyboard(client.get("/login").text) == ["email"]
+    page = log_in(client, STUDENT, "wrong password").text
+    assert f'value="{STUDENT}"' in page and field_with_the_keyboard(page) == ["password"]
+
+
+@pytest.mark.parametrize("url", ["/login", "/register"])
+def test_show_password_is_hidden_until_the_script_runs(client, url):
+    assert '<label class="tick mb-2" id="show-password" hidden>' in client.get(url).text
 
 
 def test_very_long_email_is_refused_politely(client):

@@ -612,6 +612,10 @@ footer {
 .facts .status { vertical-align: middle; }
 .facts .status .icon { margin: 0; color: inherit; }
 
+/* A plain checkbox. The whole line can be tapped. */
+.tick { display: flex; align-items: center; gap: 0.6rem; min-height: 44px; }
+.tick input { width: 1.25rem; height: 1.25rem; accent-color: var(--navy); }
+
 /* A choice to switch on and off. An amenity is a hidden checkbox, and this is its
    label. A person to add to a booking is a real button with aria-pressed. */
 .chip {

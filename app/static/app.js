@@ -21,6 +21,20 @@ window.addEventListener("pageshow", () => {
 // The Print button on the QR code page.
 document.querySelector("[data-print]")?.addEventListener("click", () => window.print());
 
+// "Show password" on the pages to log in and to register
+const showPassword = document.querySelector("#show-password input");
+if (showPassword) {
+  const fields = document.querySelectorAll("[type=password]");
+  const show = (yes) => {
+    showPassword.checked = yes;
+    for (const field of fields) field.type = yes ? "text" : "password";
+  };
+  showPassword.parentElement.hidden = false;
+  showPassword.addEventListener("change", () => show(showPassword.checked));
+  // Hide it before sending, or the browser could remember it like any other text
+  showPassword.form.addEventListener("submit", () => show(false));
+}
+
 // "From" and "To" on the search form and the booking form
 const startField = document.querySelector("#start");
 const endField = document.querySelector("#end");
