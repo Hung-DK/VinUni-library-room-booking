@@ -10,10 +10,11 @@
 -- ---------- Users ----------------------------------------------------
 
 CREATE TABLE `User` (
-    user_id       INT          NOT NULL AUTO_INCREMENT,
-    full_name     VARCHAR(100) NOT NULL,
-    email         VARCHAR(255) NOT NULL,
-    password_hash VARCHAR(255) NOT NULL,
+    user_id       INT            NOT NULL AUTO_INCREMENT,
+    full_name     VARCHAR(100)   NOT NULL,
+    email         VARCHAR(255)   NOT NULL,
+    password_hash VARBINARY(255) NOT NULL,   -- scrypt hash, encrypted with AES-256
+    password_iv   BINARY(16)     NOT NULL,   -- random, different for every user
     role          ENUM('Student', 'Staff', 'Librarian') NOT NULL,
     status        ENUM('Active', 'Inactive') NOT NULL DEFAULT 'Active',
     PRIMARY KEY (user_id),

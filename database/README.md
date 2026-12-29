@@ -19,7 +19,10 @@ How to build the local database and load sample data.
    export PATH="$PATH:/c/Program Files/MySQL/MySQL Server 26.7/bin"
    ```
    This lasts until you close the terminal. Put the line in `~/.bashrc` to keep it.
-2. Copy `.env.example` to `.env` in the repository root and fill in `DB_HOST`, `DB_USER`, `DB_PASSWORD` and `DB_NAME`.
+2. Copy `.env.example` to `.env` in the repository root and fill in `DB_HOST`, `DB_USER`, `DB_PASSWORD`, `DB_NAME` and `PASSWORD_KEY`. To make a key, run this after step 3 and paste the result into `.env`:
+   ```bash
+   .venv/Scripts/python -c "import secrets; print(secrets.token_hex(32))"   # macOS / Linux: .venv/bin/python
+   ```
 3. Create a virtual environment and install the Python packages:
    ```bash
    # Windows
@@ -41,11 +44,21 @@ How to build the local database and load sample data.
 
 The script:
 - stops at the first SQL error and shows it;
-- stops before dropping anything if `schema.sql` is missing;
+- stops before dropping anything if `schema.sql` or `PASSWORD_KEY` is missing;
 - skips any other file that does not exist yet, with a warning;
 - warns if MySQL's event scheduler is off, because the no-show event will not run without it.
 
 To use a different settings file, set `ENV_FILE`, for example `ENV_FILE=test.env ./database/reset_db.sh`.
+
+## Password encryption
+
+Passwords are protected twice. The app turns a password into a scrypt hash, and MySQL encrypts that hash with AES-256 before storing it. Someone who copies only the database cannot even start guessing passwords.
+
+- The key is `PASSWORD_KEY` in `.env`. It is never stored in the database or in Git.
+- Each user has a random `password_iv`, so two users with the same password have different values in `password_hash`.
+- `seed.sql` holds the plain scrypt hash of the demo password and encrypts it while loading. Load it with `reset_db.sh`, which sets the key: on its own, it stops with an error.
+- If you change `PASSWORD_KEY`, rebuild the database. The stored hashes cannot be read with a different key.
+- Each team member can use their own key, because everyone has their own local database.
 
 ## Stored procedures
 
