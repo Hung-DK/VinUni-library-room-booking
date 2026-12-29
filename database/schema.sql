@@ -4,16 +4,17 @@
 --
 -- Creates the 11 tables and the default system settings.
 -- Secondary indexes and views are in views.sql.
--- Load order: schema.sql, seed.sql, procedures.sql, views.sql
+-- Load order: schema.sql, seed.sql, procedures.sql, views.sql, security.sql
 -- =====================================================================
 
 -- ---------- Users ----------------------------------------------------
 
 CREATE TABLE `User` (
-    user_id       INT          NOT NULL AUTO_INCREMENT,
-    full_name     VARCHAR(100) NOT NULL,
-    email         VARCHAR(255) NOT NULL,
-    password_hash VARCHAR(255) NOT NULL,
+    user_id       INT            NOT NULL AUTO_INCREMENT,
+    full_name     VARCHAR(100)   NOT NULL,
+    email         VARCHAR(255)   NOT NULL,
+    password_hash VARBINARY(255) NOT NULL,   -- scrypt hash, encrypted with AES-256
+    password_iv   BINARY(16)     NOT NULL,   -- random, different for every user
     role          ENUM('Student', 'Staff', 'Librarian') NOT NULL,
     status        ENUM('Active', 'Inactive') NOT NULL DEFAULT 'Active',
     PRIMARY KEY (user_id),
@@ -81,7 +82,8 @@ CREATE TABLE Booking (
     CONSTRAINT chk_booking_start_quarter
         CHECK (MINUTE(start_time) % 15 = 0 AND SECOND(start_time) = 0),
     CONSTRAINT chk_booking_end_quarter
-        CHECK (MINUTE(end_time) % 15 = 0 AND SECOND(end_time) = 0)
+        CHECK (MINUTE(end_time) % 15 = 0 AND SECOND(end_time) = 0),
+    CONSTRAINT chk_booking_purpose  CHECK (TRIM(purpose) <> '')
 );
 
 -- The other people in a group booking. The creator is not repeated here,

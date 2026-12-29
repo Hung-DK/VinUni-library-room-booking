@@ -61,7 +61,8 @@ OUTPUT = Path(__file__).with_name("seed.sql")
 # Table and column names, as in schema.sql. If the schema renames
 # them, change them here; rows are written in this column order.
 COLUMNS = {
-    "`User`": ["user_id", "full_name", "email", "password_hash", "role", "status"],
+    "`User`": ["user_id", "full_name", "email", "password_hash", "password_iv",
+                "role", "status"],
     "Room": ["room_id", "room_name", "floor", "capacity", "checkin_code", "status"],
     "Amenity": ["amenity_id", "amenity_name"],
     "Room_Amenity": ["room_id", "amenity_id"],
@@ -73,6 +74,15 @@ COLUMNS = {
     "Ban": ["user_id", "start_date", "end_date", "reason"],
     "Booking_Log": ["booking_id", "old_status", "new_status", "changed_at", "changed_by"],
 }
+
+# Runs right after the users are inserted. The key is not in this file:
+# reset_db.sh sets @password_key from PASSWORD_KEY in .env.
+ENCRYPT_PASSWORDS = """\
+-- Encrypt the password hashes, with a new random IV for every user
+SET SESSION block_encryption_mode = 'aes-256-cbc';
+UPDATE `User` SET password_iv = RANDOM_BYTES(16),
+    password_hash = AES_ENCRYPT(password_hash, UNHEX(SHA2(@password_key, 256)), password_iv);
+"""
 
 # --- Reference data -----------------------------------------------------------
 
@@ -349,7 +359,8 @@ def insert_statements(table, rows, batch_size=500):
 
 def write_sql(path, now, users, rooms, room_amenities, bookings):
     tables = {
-        "`User`": [(u["id"], u["name"], u["email"], u["password_hash"], u["role"], u["status"])
+        # The empty password_iv is a placeholder: ENCRYPT_PASSWORDS sets the real one.
+        "`User`": [(u["id"], u["name"], u["email"], u["password_hash"], "", u["role"], u["status"])
                    for u in users],
         "Room": [(r["id"], r["name"], r["floor"], r["capacity"], r["code"], r["status"])
                  for r in rooms],
@@ -375,6 +386,8 @@ def write_sql(path, now, users, rooms, room_amenities, bookings):
             f.write(f"-- {table}: {len(rows)} rows\n")
             for statement in insert_statements(table, rows):
                 f.write(statement + "\n")
+            if table == "`User`":
+                f.write(ENCRYPT_PASSWORDS + "\n")
 
 
 def main():

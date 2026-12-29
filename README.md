@@ -91,7 +91,7 @@ Rules are based on the official [VinUni Library Policies for Users](https://poli
 | **Data integrity** | Business rules are enforced at the database level (PK/FK, `CHECK`, `UNIQUE`, triggers, stored procedures), not only in the application. |
 | **Consistency & concurrency** | Simultaneous booking requests for the same room and time must never both succeed; booking creation runs inside a transaction with row locking. |
 | **Performance** | Availability searches return in under 1 second for a realistic dataset (thousands of bookings), supported by appropriate indexes. |
-| **Security** | Passwords are stored hashed; access is role-based; all queries are parameterised to prevent SQL injection. |
+| **Security** | Passwords are stored hashed, and the hashes are encrypted; access is role-based; all queries are parameterised to prevent SQL injection. |
 | **Auditability** | Every booking status change is logged with a timestamp. |
 | **Usability** | A user can complete a booking in 3 steps or fewer through a simple web interface. |
 | **Maintainability** | The schema is normalised (at least 3NF), and booking rules live in the `System_Setting` table rather than being hard-coded. |
@@ -102,7 +102,7 @@ Rules are based on the official [VinUni Library Policies for Users](https://poli
 
 | Entity | Key Attributes | Description |
 |---|---|---|
-| **User** | `user_id` (PK), `full_name`, `email` (UNIQUE), `password_hash`, `role`, `status` | Students, staff and librarians |
+| **User** | `user_id` (PK), `full_name`, `email` (UNIQUE), `password_hash` (encrypted), `password_iv`, `role`, `status` | Students, staff and librarians |
 | **Room** | `room_id` (PK), `room_name`, `floor`, `capacity`, `checkin_code` (UNIQUE), `status` | Bookable study rooms, for groups of 2 or more |
 | **Amenity** | `amenity_id` (PK), `amenity_name` | e.g. whiteboard, TV screen, power outlets |
 | **Room_Amenity** | `room_id` (PK, FK), `amenity_id` (PK, FK) | Junction table: rooms ↔ amenities (M:N) |
@@ -136,7 +136,7 @@ Rules are based on the official [VinUni Library Policies for Users](https://poli
 | Database | **MySQL 26.7.0** |
 | Backend | **Python 3 + Flask** (`mysql-connector-python`) |
 | Frontend | **HTML, CSS, Jinja2 templates** (optionally Bootstrap) |
-| Tools | MySQL Workbench 26.7.0, Git & GitHub, draw.io / dbdiagram.io (ERD) |
+| Tools | MySQL Workbench 26.7.0, Git & GitHub |
 
 ---
 

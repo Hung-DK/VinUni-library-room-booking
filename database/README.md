@@ -8,7 +8,9 @@ How to build the local database and load sample data.
 | `seed.sql` | Sample data. **Generated**: do not edit by hand, run `generate_seed.py` instead. |
 | `procedures.sql` | Stored procedures, triggers and the scheduled event. |
 | `views.sql` | Indexes and reporting views. |
+| `security.sql` | The MySQL accounts and what each one may do. |
 | `check_seed.sql` | Checks the loaded sample data against the booking rules. |
+| `check_security.py` | Checks what each MySQL account may and may not do. |
 | `reset_db.sh` | Drops the database, recreates it and loads the files above in order. |
 | `generate_seed.py` | Writes `seed.sql`. |
 
@@ -19,7 +21,10 @@ How to build the local database and load sample data.
    export PATH="$PATH:/c/Program Files/MySQL/MySQL Server 26.7/bin"
    ```
    This lasts until you close the terminal. Put the line in `~/.bashrc` to keep it.
-2. Copy `.env.example` to `.env` in the repository root and fill in `DB_HOST`, `DB_USER`, `DB_PASSWORD` and `DB_NAME`.
+2. Copy `.env.example` to `.env` in the repository root and fill in `DB_HOST`, `DB_USER`, `DB_PASSWORD`, `DB_NAME`, `PASSWORD_KEY` and the four account passwords. `DB_USER` must be allowed to create databases and accounts, for example `root`. To make a key or a password, run this after step 3 and paste the result into `.env`. Use a different value for each:
+   ```bash
+   .venv/Scripts/python -c "import secrets; print(secrets.token_hex(32))"   # macOS / Linux: .venv/bin/python
+   ```
 3. Create a virtual environment and install the Python packages:
    ```bash
    # Windows
@@ -41,15 +46,48 @@ How to build the local database and load sample data.
 
 The script:
 - stops at the first SQL error and shows it;
-- stops before dropping anything if `schema.sql` is missing;
+- stops before dropping anything if `schema.sql`, `PASSWORD_KEY` or an account password is missing;
 - skips any other file that does not exist yet, with a warning;
 - warns if MySQL's event scheduler is off, because the no-show event will not run without it.
 
 To use a different settings file, set `ENV_FILE`, for example `ENV_FILE=test.env ./database/reset_db.sh`.
 
+## Password encryption
+
+Passwords are protected twice. The app turns a password into a scrypt hash, and MySQL encrypts that hash with AES-256 before storing it. Someone who copies only the database cannot even start guessing passwords.
+
+- The key is `PASSWORD_KEY` in `.env`. It is never stored in the database or in Git.
+- Each user has a random `password_iv`, so two users with the same password have different values in `password_hash`.
+- `seed.sql` holds the plain scrypt hash of the demo password and encrypts it while loading. Load it with `reset_db.sh`, which sets the key: on its own, it stops with an error.
+- If you change `PASSWORD_KEY`, rebuild the database. The stored hashes cannot be read with a different key.
+- Each team member can use their own key, because everyone has their own local database.
+
+## MySQL accounts
+
+`security.sql` creates four accounts. The app connects with the one that fits the logged-in user, and never as `DB_USER`, which is for setup only.
+
+| Account | Password in `.env` | Used for | May do |
+|---|---|---|---|
+| `lib_admin` | `DB_ADMIN_PASSWORD` | Maintenance | Everything, on this database only |
+| `lib_member` | `DB_MEMBER_PASSWORD` | Login, registration, students and staff | Run the login, registration, booking and check-in procedures. Read bookings, bans, settings, amenities, rooms without `checkin_code`, and users without the password columns. Cannot change any table directly |
+| `lib_librarian` | `DB_LIBRARIAN_PASSWORD` | Logged-in librarians | Modify and cancel bookings through the procedures. Read every table, except the password columns. Change rooms and amenities, setting values, and users' role and status |
+| `lib_report` | `DB_REPORT_PASSWORD` | Reports page | Read the four reporting views |
+
+- Each account gets its rights from a MySQL role, for example `role_lib_member`.
+- The accounts can only connect from `localhost`, the computer MySQL runs on.
+- If you add a procedure or view that the app uses, also grant it in `security.sql`. Otherwise the app gets error 1370 (procedure) or 1142 (view).
+- Accounts belong to the whole MySQL server, so rebuilding or dropping a database does not remove them. To change a password, edit `.env` and run `reset_db.sh`.
+- Running `security.sql` again adds rights but never takes any away. If you delete a `GRANT` from it, drop the role first (for example `DROP ROLE role_lib_member;`), then rebuild every database that uses it.
+
+To check the accounts, run this after `reset_db.sh`. Every line should start with `PASS`. It changes nothing in the database.
+
+```bash
+.venv/Scripts/python database/check_security.py   # macOS / Linux: .venv/bin/python
+```
+
 ## Stored procedures
 
-The application changes bookings only through these. Each one runs in its own transaction, so do not call it inside another.
+The application changes bookings only through these, and uses them to register and log in users. Each booking procedure runs in its own transaction, so do not call it inside another.
 
 | Procedure | Parameters | Returns |
 |---|---|---|
@@ -58,10 +96,14 @@ The application changes bookings only through these. Each one runs in its own tr
 | `sp_cancel_booking` | acting user, booking | |
 | `sp_check_in` | user, room's `checkin_code` | `booking_id` |
 | `sp_check_out` | user, room's `checkin_code` | `booking_id` |
+| `sp_register_user` | name, email, scrypt hash, `PASSWORD_KEY` | `user_id` |
+| `sp_get_login` | email, `PASSWORD_KEY` | `user_id`, `full_name`, `role`, `status`, `password_hash` |
 
 - *Members* is a JSON array with the ids of the other people, for example `'[12, 57]'`. Do not include the creator.
 - The *acting user* is the creator or a librarian.
-- A broken rule raises error 1644 (SQLSTATE 45000) with a message that can be shown to the user. Times that are not on a 15-minute mark, or an end before the start, raise error 3819 from the `CHECK` constraints.
+- A broken rule raises error 1644 (SQLSTATE 45000) with a message that can be shown to the user. Times that are not on a 15-minute mark, an end before the start, or a blank purpose raise error 3819 from the `CHECK` constraints.
+- `sp_register_user` always creates an active Student. An email that is already registered raises error 1644, and one outside `@vinuni.edu.vn` raises error 3819.
+- `sp_get_login` returns no row for an unknown email. With the wrong key, `password_hash` is NULL or unreadable: treat it as a failed login. It does not check the password or the status, so the app must check the password and refuse inactive users.
 - `ev_close_expired_bookings` runs every minute. It marks no-shows and completes bookings that have ended. To run it by hand: `CALL sp_close_expired_bookings();`
 
 ## Regenerate the sample data
@@ -100,6 +142,7 @@ Files load in this order:
 2. `seed.sql`
 3. `procedures.sql`
 4. `views.sql`
+5. `security.sql`, last because it can only grant rights on tables, procedures and views that already exist
 
 Sample data goes in **before** the triggers, procedures and events exist, because:
 - the triggers will reject bookings that start in the past, which is exactly what historical sample data is;
