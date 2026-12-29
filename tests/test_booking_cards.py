@@ -6,7 +6,7 @@ from datetime import datetime, timedelta
 
 import mysql.connector
 import pytest
-from conftest import log_in, post
+from conftest import log_in, post, text_of
 
 from app.bookings import next_same_weekday
 from app.db import connect, run
@@ -47,11 +47,6 @@ def add_booking_now(add_booking, now, setting):
                                               **changes})
     insert.start = start
     return insert
-
-
-def text_of(page):
-    """The visible text of a page, with single spaces."""
-    return " ".join(html.unescape(re.sub(r"<[^>]+>", " ", page)).split())
 
 
 # ---------- Check-in times ----------
@@ -301,7 +296,7 @@ def test_book_again(make_user, room, old_booking, admin_sql, now):
 
     count = "SELECT COUNT(*) AS n FROM Booking WHERE user_id = %s"
     assert admin_sql(count, (user.id,))[0]["n"] == 1        # opening the form books nothing
-    assert post(user.client, link, form).location == "/bookings"
+    assert post(user.client, link, form).status_code == 302
     new = admin_sql("SELECT * FROM Booking WHERE user_id = %s ORDER BY booking_id DESC LIMIT 1", (user.id,))[0]
     assert (new["room_id"], new["start_time"], new["status"]) == \
         (room.id, day.replace(hour=14, minute=30), "Confirmed")
@@ -352,7 +347,7 @@ def test_book_again_with_someone_whose_account_is_inactive(make_user, old_bookin
     admin_sql("UPDATE `User` SET status = 'Inactive' WHERE user_id = %s", (friend.id,))
     form = form_values(user.client.get(link).text)
     assert form["members"] == friend.email
-    assert post(user.client, link, form).location == "/bookings"
+    assert post(user.client, link, form).status_code == 302
 
 
 def test_only_the_creator_can_book_again(client, make_user, old_booking):

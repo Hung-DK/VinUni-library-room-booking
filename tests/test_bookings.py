@@ -6,7 +6,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
 
 import pytest
-from conftest import log_in, new_email, post
+from conftest import log_in, new_email, post, text_of
 
 LIBRARIAN = "librarian.demo@vinuni.edu.vn"
 
@@ -67,12 +67,46 @@ def test_search_to_booking_in_three_steps(make_user, room, tomorrow, book, booki
     assert room.name in results and link.replace("&", "&amp;") in results
     form = user.client.get(link).text                                                     # 2
     assert f'value="{room.id}" selected' in form and "<option selected>10:00" in form
-    assert book(user, friend).location == "/bookings"                                     # 3
+    reply = book(user, friend)                                                            # 3
+    booking, = bookings_of(user)
+    assert reply.location == f"/bookings/{booking['booking_id']}"
 
-    page = user.client.get("/bookings").text
+    page = user.client.get(reply.location).text
     day = datetime.strptime(tomorrow, "%Y-%m-%d")
-    assert f"Your room is booked: {room.name}, {day:%A %d %B}, 10:00 to 11:00." in page and "Group project" in page
-    assert len(bookings_of(user)) == 1
+    assert "Your room is booked" in page and f"{room.name}, {day:%A %d %B}, 10:00 to 11:00" in page
+    assert "Group project" in user.client.get("/bookings").text
+
+
+def test_page_after_booking_says_what_happens_next(make_user, room, tomorrow, book, soon, setting):
+    setting("checkin_open_minutes", "20")
+    setting("noshow_grace_minutes", "5")
+    setting("late_cancel_minutes", "45")
+    user, friend, stranger = make_user(), make_user(), make_user()
+    address = book(user, friend).location
+    day = datetime.strptime(tomorrow, "%Y-%m-%d")
+    page = text_of(user.client.get(address).text)
+    assert f"With {friend.name}" in page and "between 09:40 and 10:05" in page and "you get a penalty" in page
+    assert f"Cancel until {day:%A %d %B}, 09:15 to avoid a penalty" in page
+
+    links = [f"{address}/calendar.ics", f"{address}/edit", f"{address}/cancel"]
+    assert [link in user.client.get(address).text for link in links] == [True, True, True]
+    assert [link in friend.client.get(address).text for link in links] == [True, False, False]
+    assert f"Only {user.name} can change or cancel this booking" in text_of(friend.client.get(address).text)
+    assert stranger.client.get(address).status_code == 404
+
+    late = text_of(user.client.get(f"/bookings/{soon(user, friend)}").text)      # starts in 15 minutes or less
+    assert "you get a penalty if you cancel now" in late and "Cancel until" not in late
+
+
+def test_page_after_booking_is_only_for_a_booking_that_has_not_started(make_user, soon, book, setting, admin_sql):
+    setting("noshow_grace_minutes", "60")      # so the event does not close it during the test
+    user, friend = make_user(), make_user()
+    started = soon(user, friend)
+    admin_sql("UPDATE Booking SET start_time = start_time - INTERVAL 15 MINUTE WHERE booking_id = %s", (started,))
+    assert user.client.get(f"/bookings/{started}").location == "/bookings"
+    cancelled = book(user, friend).location
+    post(user.client, f"{cancelled}/cancel")
+    assert user.client.get(cancelled).status_code == 404
 
 
 def test_back_to_search_shows_the_same_search_again(make_user, room, tomorrow, admin_sql):
@@ -210,8 +244,8 @@ def test_refused_form_keeps_what_was_typed(make_user, book, room, tomorrow):
 
 def test_members_can_be_separated_in_any_way(make_user, book, bookings_of):
     user, one, two = make_user(), make_user(), make_user()
-    assert book(user, members=f"  {one.email.upper()},\r\n\r\n {two.email} ").location == "/bookings"
-    assert book(user, start="14:00", end="15:00", members=f"{one.email};{two.email}; ").location == "/bookings"
+    book(user, members=f"  {one.email.upper()},\r\n\r\n {two.email} ")
+    book(user, start="14:00", end="15:00", members=f"{one.email};{two.email}; ")
     assert len(bookings_of(user)) == 2
 
 
@@ -457,7 +491,7 @@ def test_qr_link_works_after_login(client):
 
 # ---------- Access ----------
 
-PAGES = ["/search", "/bookings", "/bookings/new", "/bookings/1/edit", "/bookings/1/cancel",
+PAGES = ["/search", "/bookings", "/bookings/new", "/bookings/1", "/bookings/1/edit", "/bookings/1/cancel",
          "/checkin", "/checkin/ABC123"]
 FORMS = ["/bookings/new", "/bookings/1/edit", "/bookings/1/cancel", "/checkin", "/checkout"]
 
@@ -492,7 +526,7 @@ def test_new_user_books_a_room(client, make_user, room, tomorrow):
     log_in(client, email)
     reply = post(client, "/bookings/new", {"room_id": room.id, "date": tomorrow, "start": "10:00",
                                            "end": "11:00", "purpose": "Study", "members": friend.email})
-    assert reply.location == "/bookings"
+    assert "Booked by You" in text_of(client.get(reply.location).text)
     assert "Booked by New Student" in friend.client.get("/bookings").text.replace("\n", " ").replace("  ", " ")
 
 

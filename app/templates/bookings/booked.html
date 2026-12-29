@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui %}
+{% set section = 'bookings.index' %}
+{% set times = booking.start_time.strftime('%H:%M') ~ ' to ' ~ booking.end_time.strftime('%H:%M') %}
+{% set day = booking.start_time.strftime('%A %d %B') %}
+{% block title %}Your room is booked{% endblock %}
+
+{% block hero %}
+<div class="hero">
+  <div class="container">
+    <h1 class="d-flex align-items-center"><span class="done">{{ ui.icon('check') }}</span>Your room is booked</h1>
+    <p class="mb-0">{{ booking.room_name }}, {{ day }}, {{ times }}</p>
+  </div>
+</div>
+{% endblock %}
+
+{% block content %}
+<div class="row g-4">
+  <div class="col-lg-6">
+    <div class="panel">
+      <dl class="sheet">
+        <div><dt>Room</dt><dd>{{ booking.room_name }}, floor {{ booking.floor }}</dd></div>
+        <div><dt>Day</dt><dd>{{ day }}</dd></div>
+        <div><dt>Time</dt><dd>{{ times }}</dd></div>
+        <div><dt>Booked by</dt><dd>{{ 'You' if booking.is_creator else booking.creator }}</dd></div>
+        {% if booking.members %}<div><dt>With</dt><dd>{{ booking.members }}</dd></div>{% endif %}
+        <div><dt>Purpose</dt><dd>{{ booking.purpose }}</dd></div>
+        <div><dt>In the room</dt><dd>{{ booking.amenities or 'No extra equipment' }}</dd></div>
+        <div><dt>Booking ID</dt><dd>{{ booking.booking_id }}</dd></div>
+      </dl>
+      {{ ui.room_plan(booking) }}
+    </div>
+  </div>
+
+  <div class="col-lg-6">
+    <h2>What happens next</h2>
+    <ol class="next-steps">
+      <li>
+        <h3><span class="step" aria-hidden="true">01/</span>Tell your group</h3>
+        <p>This website sends no messages. Everyone in the booking also finds it under My bookings.</p>
+        <div class="actions">
+          <a class="btn btn-primary" href="{{ url_for('bookings.calendar_file', booking_id=booking.booking_id) }}">
+            {{- ui.icon('calendar') }}Add to calendar</a>
+          <a class="btn btn-outline-primary" href="{{ url_for('bookings.index') }}">All my bookings</a>
+        </div>
+      </li>
+      <li>
+        <h3><span class="step" aria-hidden="true">02/</span>Check in at the room</h3>
+        <p>Scan the QR code in the room or type its code between
+          <strong>{{ booking.checkin_opens.strftime('%H:%M') }} and {{ booking.checkin_closes.strftime('%H:%M') }}</strong>.
+          Otherwise the room is released and {{ 'you get' if booking.is_creator else booking.creator ~ ' gets' }} a penalty.</p>
+      </li>
+      <li>
+        <h3><span class="step" aria-hidden="true">03/</span>If your plans change</h3>
+        {% if not booking.is_creator %}
+        <p>Only {{ booking.creator }} can change or cancel this booking.</p>
+        {% else %}
+        <p>
+          {%- if booking.cancel_until > booking.now %}Cancel until <strong>{{ booking.cancel_until.strftime('%A %d %B, %H:%M') }}</strong>
+          to avoid a penalty.{% else %}It starts soon, so you get a penalty if you cancel now.{% endif %}</p>
+        <div class="actions">
+          <a class="btn btn-outline-primary" href="{{ url_for('bookings.edit', booking_id=booking.booking_id) }}">Edit</a>
+          <a class="btn btn-outline-danger" href="{{ url_for('bookings.cancel', booking_id=booking.booking_id) }}">Cancel</a>
+        </div>
+        {% endif %}
+      </li>
+    </ol>
+  </div>
+</div>
+{% endblock %}

@@ -457,7 +457,7 @@ def test_lift_a_ban(make_user, librarian, room, now, ban, admin_sql):
     post(librarian.client, f"{address}/lift-ban")
     page = librarian.client.get(address).text
     assert "The ban is lifted" in page and "Lift the ban" not in page and "Banned from" in page
-    assert post(user.client, "/bookings/new", form).location == "/bookings"
+    assert post(user.client, "/bookings/new", form).status_code == 302
     post(librarian.client, f"{address}/lift-ban")
     assert "This user is not banned now" in librarian.client.get(address).text
 
@@ -478,11 +478,11 @@ def test_new_setting_applies_to_the_next_booking(make_user, librarian, room, now
             "end": "10:30", "purpose": "Study", "members": friend.email}
     reply = post(librarian.client, "/admin/settings", {**all_settings, "max_bookings_per_day": "1"})
     assert reply.location == "/admin/settings"
-    assert post(user.client, "/bookings/new", form).location == "/bookings"
+    assert post(user.client, "/bookings/new", form).status_code == 302
     second = {**form, "start": "12:00", "end": "12:30"}
     assert "daily booking limit" in post(user.client, "/bookings/new", second).text
     post(librarian.client, "/admin/settings", {**all_settings, "max_bookings_per_day": "2"})
-    assert post(user.client, "/bookings/new", second).location == "/bookings"
+    assert post(user.client, "/bookings/new", second).status_code == 302
 
 
 @pytest.mark.parametrize("key, value, message", [

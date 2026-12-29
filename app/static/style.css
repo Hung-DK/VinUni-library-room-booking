@@ -717,6 +717,38 @@ footer :focus-visible { outline-color: #fff; }
 #day { scroll-margin: 4rem; }
 #time { scroll-margin: 6.5rem 4rem 4rem; }
 
+/* ---------- After booking ---------- */
+
+.done {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 1.5em;
+  height: 1.5em;
+  margin-right: 0.4em;
+  border-radius: 50%;
+  background: var(--free);
+}
+
+/* Facts between thin red lines, as on the room pages of VinUni's campus guide */
+.sheet { margin: 0 0 1.5rem; border-top: 1px solid var(--red); }
+
+.sheet > div {
+  display: grid;
+  grid-template-columns: 6.5rem minmax(0, 1fr);
+  gap: 1rem;
+  padding: 0.5rem 0;
+  border-bottom: 1px solid #ecc3c5;
+}
+
+.sheet dt { color: var(--red); font-weight: 600; }
+.sheet dd { margin: 0; }
+.panel > .room-plan { border-radius: var(--bs-border-radius); }
+
+.next-steps { margin: 0; padding: 0; list-style: none; }
+.next-steps li + li { margin-top: 1.75rem; padding-top: 1.75rem; border-top: 1px solid var(--line); }
+.next-steps h3 { font-size: 1.2rem; margin-bottom: 0.5rem; }
+
 /* ---------- Bookings ---------- */
 
 .booking {

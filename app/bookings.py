@@ -314,8 +314,7 @@ def new():
         rows = save_booking("CALL sp_create_booking(%s, %s, %s, %s, %s, %s)", (g.user["user_id"],))
     except FormError as error:
         return show_booking_form("Book a room", request.form, problem=str(error))
-    flash(f"Your room is booked: {describe(find_booking(rows[0]['booking_id']))}.", "success")
-    return redirect(url_for("bookings.index"))
+    return redirect(url_for("bookings.booked", booking_id=rows[0]["booking_id"]))
 
 
 def find_booking(booking_id):
@@ -392,10 +391,12 @@ def my_bookings():
 
     checkin_opens and checkin_closes are the times that sp_check_in uses. can_check_in
     only decides if a page shows the button: the procedure checks the time again.
+    cancel_until is the last moment to cancel without a penalty.
     """
     user_id = g.user["user_id"]
-    bookings = query("""
-        SELECT b.booking_id, r.room_name, r.floor, b.start_time, b.end_time, b.purpose, b.status,
+    bookings = query(f"""
+        SELECT b.booking_id, r.room_name, r.floor, r.capacity, {AMENITIES},
+               b.start_time, b.end_time, b.purpose, b.status,
                c.full_name AS creator, b.user_id = %s AS is_creator,
                (SELECT GROUP_CONCAT(u.full_name ORDER BY u.full_name SEPARATOR ', ')
                 FROM Booking_Member m JOIN `User` u ON u.user_id = m.user_id
@@ -408,6 +409,9 @@ def my_bookings():
                b.start_time + INTERVAL
                    (SELECT setting_value FROM System_Setting
                     WHERE setting_key = 'noshow_grace_minutes') MINUTE AS checkin_closes,
+               b.start_time - INTERVAL
+                   (SELECT setting_value FROM System_Setting
+                    WHERE setting_key = 'late_cancel_minutes') MINUTE AS cancel_until,
                b.status IN ('Confirmed', 'CheckedIn') AND b.end_time > NOW() AS is_current,
                NOW() AS now
         FROM (SELECT booking_id FROM Booking WHERE user_id = %s
@@ -421,6 +425,12 @@ def my_bookings():
         booking["can_check_in"] = (booking["status"] == "Confirmed" and
                                    booking["checkin_opens"] <= booking["now"] < booking["checkin_closes"])
     return bookings
+
+
+def current_booking(booking_id):
+    """One booking that is not over yet, for its creator or a member. Anyone else gets 404."""
+    return next((row for row in my_bookings() if row["booking_id"] == booking_id and row["is_current"]),
+                None) or abort(404)
 
 
 def next_booking():
@@ -438,15 +448,21 @@ def index():
                            settings=get_settings(), ban_end=active_ban())
 
 
+@bp.route("/bookings/<int:booking_id>")
+def booked(booking_id):
+    """The page after booking a room: what is booked, and what happens next."""
+    booking = current_booking(booking_id)
+    if not booking["can_change"]:       # it has started, so there is nothing to say about "next"
+        return redirect(url_for("bookings.index"))
+    return render_template("bookings/booked.html", booking=booking)
+
+
 @bp.route("/bookings/<int:booking_id>/calendar.ics")
 def calendar_file(booking_id):
-    """A current booking for the calendar app of its creator or a member."""
-    for booking in my_bookings():
-        if booking["booking_id"] == booking_id and booking["is_current"]:
-            name = f"room-booking-{booking_id}.ics"
-            return Response(ics.write(booking, mysql_now()), mimetype="text/calendar",
-                            headers={"Content-Disposition": f"inline; filename={name}"})
-    abort(404)
+    """The booking as a file for the user's own calendar app."""
+    name = f"room-booking-{booking_id}.ics"
+    return Response(ics.write(current_booking(booking_id), mysql_now()), mimetype="text/calendar",
+                    headers={"Content-Disposition": f"inline; filename={name}"})
 
 
 # ---------- Check in and out ----------

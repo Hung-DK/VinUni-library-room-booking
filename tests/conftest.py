@@ -5,6 +5,7 @@ Create test.env first (a copy of .env with DB_NAME=library_test), then run:
     .venv/Scripts/python -m pytest        (macOS / Linux: .venv/bin/python)
 """
 
+import html
 import re
 import uuid
 from pathlib import Path
@@ -71,10 +72,11 @@ def admin_sql():
 def make_user(app, admin_sql):
     """Create users. Each one has an id, an email and a logged-in browser."""
     def make(role="Student"):
-        user = SimpleNamespace(email=new_email(), client=app.test_client())
+        email = new_email()
+        user = SimpleNamespace(email=email, name=f"Name of {email[:17]}", client=app.test_client())
         admin_sql("INSERT INTO `User` (full_name, email, password_hash, password_iv, role) "
                   "VALUES (%s, %s, 'none', REPEAT('0', 16), %s)",
-                  (f"Name of {user.email[:17]}", user.email, role))
+                  (user.name, user.email, role))
         user.id = admin_sql("SELECT user_id FROM `User` WHERE email = %s", (user.email,))[0]["user_id"]
         with user.client.session_transaction() as session:
             session["user_id"] = user.id
@@ -106,6 +108,11 @@ def setting(admin_sql):
     yield change
     for key, value in before.items():
         admin_sql("UPDATE System_Setting SET setting_value = %s WHERE setting_key = %s", (value, key))
+
+
+def text_of(page):
+    """The visible text of a page, with single spaces."""
+    return " ".join(html.unescape(re.sub(r"<[^>]+>", " ", page)).split())
 
 
 def new_email():
