@@ -172,3 +172,34 @@ def test_unknown_rooms(student):
     for value in ("", "abc", "0", "999999999", "99999999999999999999"):
         assert student.client.get(f"/rooms/calendar?room={value}").status_code == 404
     assert student.client.get("/rooms/calendar?room=1&leave_out=abc").status_code == 200
+
+
+# ---------- The suggested time ----------
+
+def chosen(page):
+    """The date, start and end that the booking form shows."""
+    date = re.search(r'name="date" value="([\d-]+)"', page).group(1)
+    return date, *re.findall(r"<option selected>([\d:]+)</option>", page)
+
+
+def test_suggests_an_hour_in_which_the_room_is_free(student, admin_sql):
+    for row in admin_sql("SELECT room_id FROM Room WHERE status = 'Active' AND floor < 9"):
+        date, start, end = chosen(student.client.get(f"/bookings/new?room_id={row['room_id']}").text)
+        rooms = admin_sql("CALL sp_search_rooms(%s, %s, 1, '[]')", (f"{date} {start}", f"{date} {end}"))
+        assert row["room_id"] in [room["room_id"] for room in rooms]
+
+
+def test_suggests_an_hour_on_the_chosen_date(student, room, admin_sql, tomorrow_at):
+    add_booking(admin_sql, student, room, tomorrow_at(8))
+    date = f"{tomorrow_at(0):%Y-%m-%d}"
+    assert chosen(student.client.get(f"/bookings/new?room_id={room.id}&date={date}").text) == (date, "09:00", "10:00")
+
+
+def test_a_closed_room_is_not_offered(student, room, admin_sql, tomorrow_at):
+    booking_id = add_booking(admin_sql, student, room, tomorrow_at(10))
+    admin_sql("UPDATE Room SET status = 'Inactive' WHERE room_id = %s", (room.id,))
+    page = student.client.get(f"/bookings/new?room_id={room.id}").text
+    assert room.name not in page and 'class="week"' not in page
+    # But a booking that already exists there can still be opened
+    page = student.client.get(f"/bookings/{booking_id}/edit").text
+    assert room.name in page and 'class="week"' in page

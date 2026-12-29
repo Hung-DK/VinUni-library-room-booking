@@ -3,7 +3,7 @@
 from flask import Blueprint, g, render_template
 
 from app.auth import login_required
-from app.bookings import form_choices, my_bookings, next_free_hour
+from app.bookings import form_choices, my_bookings, next_hour
 from app.db import query
 from app.rooms import day_plan, get_settings, mysql_now
 
@@ -25,4 +25,4 @@ def index():
     current = [] if g.user["role"] == "Librarian" else \
         [booking for booking in my_bookings() if booking["is_current"]]
     return render_template("home.html", rooms=rooms, plan=plan, settings=settings, choices=choices,
-                           values=next_free_hour(choices), next_booking=current[0] if current else None)
+                           values=next_hour(choices), next_booking=current[0] if current else None)
