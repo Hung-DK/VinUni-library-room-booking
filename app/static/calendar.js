@@ -30,7 +30,8 @@ function openingHours() {
 function showChoice() {
   const from = toMinutes(startField.value);
   const to = toMinutes(endField.value);
-  say(from < to ? "" : "The end must be after the start.", true);
+  if (from >= to) say("The end must be after the start.", true);
+  else say(roomField.value ? "" : "Choose a room to see when it is free.", false);
   for (const day of calendar.querySelectorAll(".week-bar")) {
     const chosen = day.querySelector(".chosen");
     if (day.dataset.date !== dateField.value || from >= to) {
