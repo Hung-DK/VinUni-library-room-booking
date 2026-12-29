@@ -11,6 +11,11 @@
 </div>
 {% endmacro %}
 
+{# A small bar in a table: share is how much of the full width it fills, in % #}
+{% macro bar(share) %}
+<td class="bar" aria-hidden="true"><svg><rect width="{{ share }}%" height="100%" rx="2"/></svg></td>
+{% endmacro %}
+
 {% block content %}
 <h1>Reports</h1>
 <form class="panel mb-4">
@@ -100,6 +105,25 @@
           {% endfor %}
         </tbody>
       </table>
+    </div>
+  </div>
+  <div class="col-lg-6">
+    <div class="panel">
+      <h3>Most used rooms</h3>
+      <div class="table-responsive">
+      <table class="table numbers" id="rooms">
+        <thead><tr><th scope="col">Room</th><td class="bar"></td><th scope="col">Time used</th>
+          <th scope="col">Bookings</th><th scope="col">No-shows</th></tr></thead>
+        <tbody>
+          {% for room in rooms %}
+          <tr><th scope="row"><span class="muted">{{ room.place }}.</span> {{ room.room_name }}</th>
+            {{ bar(room.occupancy) }}
+            <td>{% if room.open_minutes %}{{ '%.1f' | format(room.occupancy) }}%{% else %}Not active{% endif %}</td>
+            <td>{{ room.bookings }}</td><td>{{ room.no_shows }}</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      </div>
     </div>
   </div>
 </div>

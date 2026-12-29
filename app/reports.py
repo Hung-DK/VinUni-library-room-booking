@@ -110,6 +110,25 @@ def find_busiest(hours):
     return {"value": value, "weekday": WEEKDAYS[weekday], "hour": hour}
 
 
+def read_rooms(days):
+    """The active rooms, the most used first. A room that is not active any more
+    (open_minutes is 0) is in the list only if it had bookings in this period."""
+    rooms = report("""
+        SELECT r.room_name, r.open_minutes,
+               COALESCE(SUM(u.total_bookings), 0) AS bookings,
+               COALESCE(SUM(u.no_shows), 0) AS no_shows,
+               COALESCE(SUM(u.used_minutes), 0) AS used_minutes,
+               RANK() OVER (ORDER BY COALESCE(SUM(u.used_minutes), 0) DESC) AS place
+        FROM vw_room_open_minutes r
+        LEFT JOIN vw_daily_room_usage u ON u.room_id = r.room_id AND u.usage_date BETWEEN %s AND %s
+        GROUP BY r.room_id, r.room_name, r.open_minutes
+        HAVING r.open_minutes > 0 OR bookings > 0
+        ORDER BY place, r.room_name""", (days[0]["usage_date"], days[-1]["usage_date"]))
+    for room in rooms:
+        room["occupancy"] = percent(room["used_minutes"], room["open_minutes"] * len(days))
+    return rooms
+
+
 @bp.route("/")
 def index():
     today = mysql_now().date()
@@ -135,4 +154,5 @@ def index():
     return render_template("reports.html", today=today, yesterday=yesterday, earliest=earliest,
                            first=first, last=last, presets=presets, days=days,
                            totals=add_up(days, open_minutes), before=before,
-                           hours=hours, weekdays=WEEKDAYS, busiest=find_busiest(hours))
+                           hours=hours, weekdays=WEEKDAYS, busiest=find_busiest(hours),
+                           rooms=read_rooms(days))

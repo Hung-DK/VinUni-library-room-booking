@@ -186,3 +186,35 @@ def test_busiest_hours_follow_the_opening_hours(read_report, setting):
     setting("close_time", "20:15")
     rows = table(read_report(), "hours")
     assert (rows[0][0], rows[-1][0]) == ("8:00", "20:00")
+
+
+def test_most_used_rooms(read_report, today, bookings, admin_sql):
+    period = between(bookings, today - timedelta(days=30), today - timedelta(days=1))
+    rows = table(read_report(), "rooms")
+    minutes, expected = [], {}
+    for room in admin_sql("SELECT room_id, room_name, status FROM Room"):
+        mine = [b for b in period if b["room_id"] == room["room_id"]]
+        if room["status"] == "Active" or mine:
+            share = percent(used_minutes(mine), 30 * 780) if room["status"] == "Active" else "Not active"
+            minutes.append(used_minutes(mine))
+            expected[room["room_name"]] = (used_minutes(mine), share, str(len(mine)), str(count(mine, "NoShow")))
+
+    assert len(rows) == len(expected)
+    for name, _, share, booked, no_shows in rows:
+        place, room = name.split(". ")
+        used = expected[room][0]
+        assert (share, booked, no_shows) == expected[room][1:], room
+        assert int(place) == 1 + sum(other > used for other in minutes), room
+    places = [int(row[0].split(".")[0]) for row in rows]
+    assert places == sorted(places)
+
+
+def test_room_that_is_not_active_any_more(read_report, today, admin_sql):
+    """Its earlier bookings stay in the report, but it has no opening hours to compare with."""
+    room = admin_sql("SELECT room_id, room_name FROM Room WHERE status = 'Active' LIMIT 1")[0]
+    admin_sql("UPDATE Room SET status = 'Inactive' WHERE room_id = %s", (room["room_id"],))
+    try:
+        rows = {row[0].split(". ")[1]: row[2] for row in table(read_report(), "rooms")}
+        assert rows[room["room_name"]] == "Not active"
+    finally:
+        admin_sql("UPDATE Room SET status = 'Active' WHERE room_id = %s", (room["room_id"],))
