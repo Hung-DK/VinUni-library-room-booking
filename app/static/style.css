@@ -12,6 +12,7 @@
   --free: #1b7043;
   --free-soft: #cfeadb;
   --busy: #6c7d93;
+  --edge: #8494a7;            /* borders of fields and chips */
   --busy-soft: #e6ebf1;
   --chart: #2368b0;
   --grid: #e3e9f0;
@@ -233,7 +234,7 @@ footer {
 .form-control,
 .form-select {
   min-height: 44px;
-  border-color: #8494a7;
+  border-color: var(--edge);
 }
 
 .form-control:focus,
@@ -522,7 +523,7 @@ footer {
   min-width: 4.25rem;
   min-height: 44px;
   padding: 0.4rem 0.5rem;
-  border: 1px solid #8494a7;
+  border: 1px solid var(--edge);
   border-radius: var(--bs-border-radius);
   background: #fff;
   color: var(--navy);
@@ -614,7 +615,7 @@ footer {
 /* A choice to switch on and off. An amenity is a hidden checkbox, and this is its
    label. A person to add to a booking is a real button with aria-pressed. */
 .chip {
-  border: 1px solid #8494a7;
+  border: 1px solid var(--edge);
   background: #fff;
   color: var(--navy);
 }

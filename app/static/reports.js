@@ -23,7 +23,7 @@ new Chart("bookings-chart", {
     labels: dayNames,
     datasets: [
       { label: "Used", data: column(2), backgroundColor: colour("--chart") },
-      { label: "Cancelled", data: column(3), backgroundColor: colour("--busy") },
+      { label: "Cancelled", data: column(3), backgroundColor: colour("--edge") },
       { label: "No-shows", data: column(4), backgroundColor: colour("--red") },
     ],
   },
