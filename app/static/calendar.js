@@ -1,6 +1,6 @@
 // The week calendar on the booking page. The server draws the days of one room.
 // This script shows the chosen time in them, and fills in the form after a click.
-// startField, endField, wantedLength, toMinutes(), lastEnd() and limitEnd() are in app.js.
+// startField, endField, longest, wantedLength, toMinutes(), lastEnd() and limitEnd() are in app.js.
 const calendar = document.querySelector("#calendar");
 const roomField = document.querySelector("#room_id");
 const dateField = document.querySelector("#date");
@@ -45,6 +45,8 @@ function showChoice() {
       ...blocksOf(day, ".limit, .past, .busy, .mine").filter((block) => block.start < to && block.end > from),
       ...blocksOf(day, ".later").filter((block) => block.start < from),
     ].map((block) => block.text);
+    if (from < opens || to > closes) problems.push("The library is closed at this time");
+    if (to - from > longest) problems.push(`A booking can take at most ${longest} minutes`);
     chosen.classList.toggle("conflict", problems.length > 0);
     say(`${day.dataset.name}, ${startField.value} to ${endField.value}. `
       + `${problems.join(". ") || "This time is free"}.`, problems.length > 0);
