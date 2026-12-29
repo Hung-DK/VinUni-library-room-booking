@@ -6,6 +6,11 @@ from flask import current_app, g
 # What to show when a CHECK constraint refuses a value (error 3819)
 CHECK_MESSAGES = {
     "chk_user_email": "Please use your VinUni email address (@vinuni.edu.vn).",
+    "chk_booking_purpose": "Please enter the purpose of your booking.",
+    "chk_booking_times": "The end time must be after the start time.",
+    "chk_booking_same_day": "The booking must start and end on the same day.",
+    "chk_booking_start_quarter": "The start time must be on a 15-minute mark.",
+    "chk_booking_end_quarter": "The end time must be on a 15-minute mark.",
 }
 
 

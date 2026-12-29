@@ -8,7 +8,7 @@ from flask import Flask, render_template, request
 from flask_wtf.csrf import CSRFProtect
 from werkzeug.exceptions import HTTPException
 
-from app import admin, auth
+from app import admin, auth, bookings, home
 
 # The settings the app uses. DB_USER and DB_PASSWORD are left out on purpose:
 # that account is for setup only, so the app never even reads its password.
@@ -41,8 +41,14 @@ def show_error(error):
     return render_template("error.html", code=error.code, text=text), error.code
 
 
-def do_not_store(response):
-    """After a logout on a shared computer, Back must not show the old pages."""
+def add_security_headers(response):
+    """Tell the browser what our pages may do."""
+    # Only load scripts and styles from this site (Bootstrap's icons are data:
+    # images), and never show our pages inside a frame of another site.
+    response.headers["Content-Security-Policy"] = \
+        "default-src 'self'; img-src 'self' data:; frame-ancestors 'none'"
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    # After a logout on a shared computer, Back must not show the old pages.
     if request.endpoint != "static":
         response.headers["Cache-Control"] = "no-store"
     return response
@@ -52,13 +58,16 @@ def create_app(env_file=None):
     app = Flask(__name__)
     env_file = env_file or os.environ.get("ENV_FILE") or Path(app.root_path).parent / ".env"
     app.config.update(read_settings(env_file))
-    app.config.update(SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Lax")
+    app.config.update(SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Lax",
+                      WTF_CSRF_TIME_LIMIT=None)   # a form stays valid until logout
 
     app.register_blueprint(auth.bp)
+    app.register_blueprint(home.bp)
+    app.register_blueprint(bookings.bp)
     app.register_blueprint(admin.bp)
     CSRFProtect(app)   # every POST needs the token from our own form
 
-    app.after_request(do_not_store)
+    app.after_request(add_security_headers)
 
     # Also covers unexpected errors: Flask logs them and turns them into a 500.
     app.register_error_handler(HTTPException, show_error)

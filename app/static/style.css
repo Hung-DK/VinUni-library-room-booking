@@ -21,3 +21,31 @@ body {
   max-width: 26rem;
   margin: 1rem auto;
 }
+
+/* Bootstrap's outline button, in our blue */
+.btn-outline-primary {
+  --bs-btn-color: #1f3a5f;
+  --bs-btn-border-color: #1f3a5f;
+  --bs-btn-hover-bg: #1f3a5f;
+  --bs-btn-hover-border-color: #1f3a5f;
+  --bs-btn-active-bg: #1f3a5f;
+  --bs-btn-active-border-color: #1f3a5f;
+}
+
+.booking-form {
+  max-width: 44rem;
+}
+
+/* On a phone, make everything you tap at least 44 pixels tall */
+@media (max-width: 767.98px) {
+  .btn,
+  .btn-sm {
+    --bs-btn-padding-y: 0.7rem;
+  }
+
+  .form-control,
+  .form-select,
+  .navbar-toggler {
+    min-height: 44px;
+  }
+}

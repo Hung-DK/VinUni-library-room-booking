@@ -8,9 +8,10 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
 <body>
+  <a class="visually-hidden-focusable" href="#content">Skip to content</a>
   <nav class="navbar navbar-expand-md navbar-dark site-nav">
     <div class="container">
-      <a class="navbar-brand fw-semibold" href="{{ url_for('auth.home') }}">Library Study Rooms</a>
+      <a class="navbar-brand fw-semibold" href="{{ url_for('home.index') }}">Library Study Rooms</a>
       {% if g.user %}
       <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#menu"
               aria-controls="menu" aria-expanded="false" aria-label="Open the menu">
@@ -19,8 +20,17 @@
       <div class="collapse navbar-collapse" id="menu">
         <ul class="navbar-nav me-auto">
           {% if g.user.role == 'Librarian' %}
-          <li class="nav-item"><a class="nav-link" href="{{ url_for('admin.index') }}">Manage</a></li>
+          {% set pages = [('admin.index', 'Manage')] %}
+          {% else %}
+          {% set pages = [('bookings.search', 'Find a room'), ('bookings.index', 'My bookings'),
+                          ('bookings.checkin', 'Check in')] %}
           {% endif %}
+          {% for page, name in pages %}
+          <li class="nav-item">
+            <a class="nav-link {{ 'active' if request.endpoint == page }}" href="{{ url_for(page) }}"
+               {% if request.endpoint == page %}aria-current="page"{% endif %}>{{ name }}</a>
+          </li>
+          {% endfor %}
         </ul>
         <span class="navbar-text me-3">{{ g.user.full_name }} ({{ g.user.role }})</span>
         <form method="post" action="{{ url_for('auth.logout') }}">
@@ -32,7 +42,7 @@
     </div>
   </nav>
 
-  <main class="container py-4">
+  <main class="container py-4" id="content">
     {% for category, text in get_flashed_messages(with_categories=true) %}
     <div class="alert alert-{{ category }}" role="alert">{{ text }}</div>
     {% endfor %}
@@ -40,5 +50,6 @@
   </main>
 
   <script src="{{ url_for('static', filename='vendor/bootstrap.bundle.min.js') }}"></script>
+  <script src="{{ url_for('static', filename='app.js') }}"></script>
 </body>
 </html>

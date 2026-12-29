@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}Cancel booking{% endblock %}
+{% block content %}
+<h1 class="h3 mb-3">Cancel this booking?</h1>
+<p><strong>{{ booking.room_name }}</strong>,
+  {{ booking.start_time.strftime('%A %d %B, %H:%M') }} to {{ booking.end_time.strftime('%H:%M') }}</p>
+{% if booking.is_late %}
+<div class="alert alert-danger">This booking starts in less than {{ settings.late_cancel_minutes }} minutes.
+  If you cancel it now, <strong>you get a penalty</strong>.</div>
+{% else %}
+<p>There is no penalty if you cancel at least {{ settings.late_cancel_minutes }} minutes before the start.</p>
+{% endif %}
+<p>{{ settings.ban_threshold }} penalties within {{ settings.ban_window_days }} days stop you from booking
+  for {{ settings.ban_days }} days.</p>
+<form method="post" class="d-flex gap-2">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <button class="btn btn-danger">Cancel the booking</button>
+  <a class="btn btn-outline-secondary" href="{{ url_for('bookings.index') }}">Keep it</a>
+</form>
+{% endblock %}

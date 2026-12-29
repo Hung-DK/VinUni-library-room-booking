@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% import "bookings/_parts.html" as parts %}
+{% block title %}Find a room{% endblock %}
+{% block content %}
+<h1 class="h3 mb-3">Find a room</h1>
+{{ parts.ban_notice(ban_end) }}
+
+<form class="card card-body mb-4">
+  <div class="row g-3">
+    {{ parts.when_fields(values, choices) }}
+    <div class="col-6 col-md-4">
+      <label class="form-label" for="people">Number of people</label>
+      <input class="form-control" type="number" id="people" name="people" min="1" max="100"
+             value="{{ values.people or 2 }}" required>
+    </div>
+    <div class="col-6 col-md-4">
+      <label class="form-label" for="sort">Sort by</label>
+      <select class="form-select" id="sort" name="sort">
+        {% for column, name in sort_columns.items() %}
+        <option value="{{ column }}" {{ 'selected' if column == sort }}>{{ name }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <fieldset class="col-12">
+      <legend class="form-label fs-6">Must have</legend>
+      {% for amenity in amenities %}
+      <div class="form-check form-check-inline">
+        <input class="form-check-input" type="checkbox" name="amenity" value="{{ amenity.amenity_id }}"
+               id="amenity-{{ amenity.amenity_id }}" {{ 'checked' if amenity.amenity_id in amenity_ids }}>
+        <label class="form-check-label" for="amenity-{{ amenity.amenity_id }}">{{ amenity.amenity_name }}</label>
+      </div>
+      {% endfor %}
+    </fieldset>
+    <div class="col-12"><button class="btn btn-primary">Search</button></div>
+  </div>
+</form>
+
+{% if rooms is not none %}
+<h2 class="h5">{{ rooms | length }} free room{{ '' if rooms | length == 1 else 's' }}</h2>
+{% if not rooms %}
+<p>Try another time, fewer people or fewer amenities.</p>
+{% endif %}
+<div class="row g-3">
+  {% for room in rooms %}
+  <div class="col-md-6 col-lg-4">
+    <div class="card h-100">
+      <div class="card-body d-flex flex-column">
+        <h3 class="h6">{{ room.room_name }}</h3>
+        <p class="mb-1">Floor {{ room.floor }} · up to {{ room.capacity }} people</p>
+        <p class="text-body-secondary small">{{ room.amenities or 'No extra equipment' }}</p>
+        <a class="btn btn-outline-primary mt-auto" aria-label="Book {{ room.room_name }}"
+           href="{{ url_for('bookings.new', room_id=room.room_id, date=values.date,
+                            start=values.start, end=values.end) }}">Book</a>
+      </div>
+    </div>
+  </div>
+  {% endfor %}
+</div>
+{% endif %}
+{% endblock %}

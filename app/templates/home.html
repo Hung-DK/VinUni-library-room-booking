@@ -1,6 +1,41 @@
 {% extends "base.html" %}
 {% block title %}Home{% endblock %}
 {% block content %}
-<h1 class="h3">Hello, {{ g.user.full_name }}</h1>
-<p>You are logged in as {{ g.user.email }} ({{ g.user.role }}).</p>
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+  <div>
+    <h1 class="h3 mb-1">Hello, {{ g.user.full_name }}</h1>
+    <p class="mb-0">{{ rooms | selectattr('room_status', 'equalto', 'Available') | list | length }}
+      of {{ rooms | length }} rooms are free right now.</p>
+  </div>
+  {% if g.user.role != 'Librarian' %}
+  <a class="btn btn-primary" href="{{ url_for('bookings.search') }}">Find a room</a>
+  {% endif %}
+</div>
+
+<div class="card">
+  <div class="table-responsive">
+    <table class="table align-middle mb-0">
+      <thead><tr><th>Room</th><th>Floor</th><th>Size</th><th>Right now</th></tr></thead>
+      <tbody>
+        {% for room in rooms %}
+        <tr>
+          <td>{{ room.room_name }}</td>
+          <td>{{ room.floor }}</td>
+          <td>{{ room.capacity }} people</td>
+          <td>
+            {% if room.room_status == 'Available' %}
+            <span class="badge text-bg-success">Free</span>
+            {% else %}
+            <span class="badge text-bg-secondary">{{ room.room_status }}</span>
+            until {{ room.busy_until.strftime('%H:%M') }}
+            {% endif %}
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="4">There are no rooms yet.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
 {% endblock %}
