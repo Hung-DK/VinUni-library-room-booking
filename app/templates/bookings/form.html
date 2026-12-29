@@ -27,17 +27,7 @@
   {% endif %}
 </div>
 {% endif %}
-{# Say it before the form is filled in, if the chosen day will be refused #}
-{% for day in made if day.day | string == values.date and (day.day_full or day.week_full) %}
-<div class="alert alert-warning">{{ ui.icon('alert') }}<span>
-  {% if day.week_full %}
-  You cannot book another room in the week of {{ day.monday.strftime('%d %b') }} to {{ day.sunday.strftime('%d %b') }}:
-  the limit is {{ settings.max_bookings_per_week }} a week, and you have made {{ day.in_week }}.
-  {% else %}
-  You cannot book another room on {{ day.day.strftime('%A %d %B') }}:
-  the limit is {{ settings.max_bookings_per_day }} a day, and you have made {{ day.in_day }}.
-  {% endif %}</span></div>
-{% endfor %}
+{{ parts.cannot_book(ban_end, made, values.date, settings) }}
 <div class="row g-4">
   <div class="col-lg-8">
     <form method="post" class="panel">

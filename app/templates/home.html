@@ -51,12 +51,16 @@
 {# #day in the links brings the chosen day into view, also inside a row that scrolls #}
 <nav class="days" aria-label="Day">
   {% for one in days %}
+  {# made has one row for each of these days, but none for a librarian #}
+  {% set full = made and (made[loop.index0].day_full or made[loop.index0].week_full) %}
   <a href="{{ url_for('home.index', day=none if loop.first else one.strftime('%Y-%m-%d'), _anchor='day') }}"
      {% if one == day %}id="day" aria-current="page"{% endif %}>
     <strong>{{ 'Today' if loop.first else one.strftime('%a') }}</strong>
-    <span>{{ one.strftime('%d %b') }}</span></a>
+    <span {% if full %}class="no-booking-left"{% endif %}>{{ one.strftime('%d %b') }}</span>
+    {% if full %}<span class="visually-hidden">no booking left</span>{% endif %}</a>
   {% endfor %}
 </nav>
+{{ parts.cannot_book(ban_end, made, day.strftime('%Y-%m-%d'), settings) }}
 
 {# home.js puts a new copy of this part here every minute #}
 <div id="room-list">

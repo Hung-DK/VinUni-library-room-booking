@@ -207,7 +207,8 @@ def search():
     amenities = query("SELECT amenity_id, amenity_name FROM Amenity ORDER BY amenity_name")
     return render_template("bookings/search.html", choices=choices, values=values, rooms=rooms, plan=plan,
                            problem=problem, nearest=nearest, amenities=amenities, amenity_ids=amenity_ids, sort=sort,
-                           sort_columns=SORT_COLUMNS, settings=settings, ban_end=active_ban())
+                           sort_columns=SORT_COLUMNS, settings=settings, ban_end=active_ban(),
+                           made=bookings_made(bookable_days(settings, now)))
 
 
 # ---------- Book, edit, cancel ----------
@@ -258,7 +259,7 @@ def show_booking_form(title, values, booking=None, back_url=None, problem=None):
     values = CombinedMultiDict([values, MultiDict(suggestion or next_hour(choices))])
     return render_template("bookings/form.html", title=title, values=values, rooms=rooms, week=week,
                            settings=settings, choices=choices, booking=booking, back_url=back_url,
-                           people=booked_with_before(), made=made, problem=problem,
+                           people=booked_with_before(), ban_end=active_ban(), made=made, problem=problem,
                            instead=other_rooms(problem))
 
 

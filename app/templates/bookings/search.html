@@ -4,7 +4,10 @@
 {% block title %}Find a room{% endblock %}
 {% block content %}
 <h1>Find a room</h1>
-{{ parts.ban_notice(ban_end) }}
+{# After a search the page opens at the results, so the notice is there #}
+{% set searched = rooms is not none or problem %}
+{% set notice = parts.cannot_book(ban_end, made, values.date, settings) %}
+{{ notice if not searched }}
 
 <div class="row g-4">
   <div class="col-lg-4">
@@ -35,8 +38,8 @@
     </form>
   </div>
 
-  {# A search opens the page here, so everything about it is inside this part #}
   <div class="col-lg-8" id="results">
+    {{ notice if searched }}
     {{ parts.problem_notice(problem) }}
     {% if rooms is none %}
     <div class="panel panel-sky">

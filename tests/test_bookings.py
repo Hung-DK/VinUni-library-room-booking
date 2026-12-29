@@ -333,12 +333,12 @@ def test_late_cancel_warns_and_gives_a_penalty(make_user, soon, admin_sql):
     assert admin_sql("SELECT reason FROM Penalty WHERE booking_id = %s", (booking_id,))[0]["reason"] == "LateCancel"
 
 
-def test_banned_user_sees_why_and_cannot_book(make_user, soon, book):
+def test_banned_user_sees_why_and_cannot_book(make_user, soon, book, tomorrow):
     user, friend = make_user(), make_user()
     for _ in range(3):
         post(user.client, f"/bookings/{soon(user, friend)}/cancel")
-    for page in ("/search", "/bookings"):
-        assert "You cannot book rooms until" in user.client.get(page).text
+    for page in ("/", "/search", search_url(tomorrow), "/bookings/new", "/bookings"):
+        assert user.client.get(page).text.count("You cannot book rooms until") == 1
         assert "You cannot book rooms until" not in friend.client.get(page).text
     assert "banned from booking" in book(user, friend).text
     assert book(friend, user).status_code == 302        # can still be a member

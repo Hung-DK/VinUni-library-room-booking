@@ -338,7 +338,8 @@ footer {
 
 .week-name strong { display: block; color: var(--navy); font-size: 1rem; }
 .week-bar { cursor: pointer; }
-.week-name.no-booking-left strong { color: var(--muted); text-decoration: line-through; }
+.no-booking-left strong, .days .no-booking-left { text-decoration: line-through; }
+.week-name.no-booking-left strong { color: var(--muted); }
 .week-bar .limit, .week-bar .past, .week-bar .later, .week-bar .busy { cursor: not-allowed; }
 .week-bar .mine { fill: var(--sky); stroke: var(--blue); }
 .week-bar .conflict { fill: var(--red); }

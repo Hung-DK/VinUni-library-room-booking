@@ -181,7 +181,10 @@ def test_full_is_exactly_what_the_rule_refuses(make_user, book, room, limits, no
     assert refused >= 6
 
 
-# ---------- What the booking page shows ----------
+# ---------- What the pages show ----------
+
+# Three pages warn about the chosen day, before the user fills in the booking form
+HOME, SEARCH, FORM = "/?day={}", "/search?date={}&start=10:00&end=11:00&people=2", "/bookings/new?date={}"
 
 def text_of(part):
     return " ".join(html.unescape(re.sub(r"<[^>]+>", " ", part)).split())
@@ -212,26 +215,52 @@ def test_page_shows_this_week_and_next_week(make_user, insert, monday):
         f"Next week, {dates(monday + timedelta(days=7))} 1 of 4 bookings made At most 2 a day.")
 
 
-def test_full_week_is_easy_to_notice(make_user, insert, monday, now):
+@pytest.mark.parametrize("address", [HOME, SEARCH, FORM])
+def test_full_week_is_easy_to_notice(make_user, insert, monday, now, address):
     """In words, and at the top of the page if the chosen day is in that week."""
-    user = make_user()
+    user, next_monday = make_user(), monday + timedelta(days=7)
     for number in range(4):
         insert(user, monday + timedelta(days=number))
-    page = user.client.get(f"/bookings/new?date={now:%Y-%m-%d}").text
-    assert f"This week, {dates(monday)} 4 of 4 bookings made Full" in box(page)
+    page = user.client.get(address.format(now.date())).text
     assert warnings(page) == [f"You cannot book another room in the week of {dates(monday)}: "
-                              "the limit is 4 a week, and you have made 4."]
-    page = user.client.get(f"/bookings/new?date={monday + timedelta(days=7)}").text
-    assert "Full" in box(page) and warnings(page) == []
+                              "the limit is 4 a week, and you have made 4. "
+                              f"The next day you can book is {next_monday:%A %d %B}."]
+    assert warnings(user.client.get(address.format(next_monday)).text) == []
+    if address == FORM:
+        assert f"This week, {dates(monday)} 4 of 4 bookings made Full" in box(page)
 
 
-def test_full_day_is_named(make_user, insert, now):
+@pytest.mark.parametrize("address", [HOME, SEARCH, FORM])
+def test_full_day_is_named(make_user, insert, now, setting, address):
     user, day = make_user(), now.date() + timedelta(days=1)
     insert(user, day)
-    assert warnings(user.client.get(f"/bookings/new?date={day}").text) == []
+    assert warnings(user.client.get(address.format(day)).text) == []
     insert(user, day, "12:00")
-    assert warnings(user.client.get(f"/bookings/new?date={day}").text) == [
-        f"You cannot book another room on {day:%A %d %B}: the limit is 2 a day, and you have made 2."]
+    text = f"You cannot book another room on {day:%A %d %B}: the limit is 2 a day, and you have made 2."
+    assert warnings(user.client.get(address.format(day)).text) == [
+        f"{text} The next day you can book is {day + timedelta(days=1):%A %d %B}."]
+    setting("max_advance_days", "1")        # there is no later day
+    assert warnings(user.client.get(address.format(day)).text) == [text]
+
+
+def test_home_page_crosses_out_full_days(make_user, insert, now):
+    user, day = make_user(), now.date() + timedelta(days=1)
+    for time in ("09:00", "12:00"):
+        insert(user, day, time)
+    page = user.client.get("/").text
+    full = re.findall(r'<span class="no-booking-left">(.*?)</span>', page)
+    assert full == [f"{day:%d %b}"] and page.count(">no booking left</span>") == 1
+    assert "no-booking-left" not in make_user().client.get("/").text
+    assert "no-booking-left" not in make_user("Librarian").client.get("/").text
+
+
+def test_warning_is_visible_after_a_search(make_user, insert, now):
+    """A search opens the page at its results, so the warning must be there."""
+    user, day = make_user(), now.date() + timedelta(days=1)
+    for time in ("09:00", "12:00"):
+        insert(user, day, time)
+    before, results = user.client.get(SEARCH.format(day)).text.split('id="results"')
+    assert warnings(before) == [] and len(warnings(results)) == 1
 
 
 def test_booking_being_edited_does_not_count(make_user, insert, now):
