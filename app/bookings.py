@@ -250,7 +250,7 @@ def book_again(booking):
     date = next_same_weekday(booking["start_time"], mysql_now(), int(get_settings()["max_advance_days"]))
     values["date"] = f"{date:%Y-%m-%d}"
     if booking["room_status"] != "Active":
-        flash(f"{booking['room_name']} cannot be booked now. Please choose another room.", "warning")
+        flash(f"{booking['room_name']} cannot be booked at the moment. Please choose another room.", "warning")
         values["room_id"] = ""
     return show_booking_form("Book a room", values)
 

@@ -286,7 +286,7 @@ def test_book_again_in_a_room_that_is_closed_now(make_user, room, old_booking, a
     admin_sql("UPDATE Room SET status = 'Inactive' WHERE room_id = %s", (room.id,))
     reply = user.client.get(f"/bookings/new?again={booking_id}")
     assert reply.status_code == 200
-    assert f"{room.name} cannot be booked now. Please choose another room." in text_of(reply.text)
+    assert f"{room.name} cannot be booked at the moment. Please choose another room." in text_of(reply.text)
     form = form_values(reply.text)
     assert form["room_id"] == "" and form["start"] == "14:30" and form["members"] == friend.email
     assert f'value="{room.id}"' not in reply.text       # and it is not in the list of rooms
