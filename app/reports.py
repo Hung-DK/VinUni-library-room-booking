@@ -53,13 +53,18 @@ def percent(part, whole):
 
 
 def read_days(first, last, open_minutes):
-    """One row per day. A day without any booking is not in the view, so it gets zeros."""
+    """One row per day. A day without any booking is not in the view, so it gets zeros.
+
+    The used minutes are only those in active rooms, because open_minutes is also
+    about active rooms. The other numbers are about all bookings.
+    """
     rows = {row["usage_date"]: row for row in report("""
-        SELECT usage_date, SUM(total_bookings) AS bookings, SUM(used_bookings) AS used,
-               SUM(cancellations) AS cancelled, SUM(no_shows) AS no_shows,
-               SUM(used_minutes) AS used_minutes
-        FROM vw_daily_room_usage WHERE usage_date BETWEEN %s AND %s
-        GROUP BY usage_date""", (first, last))}
+        SELECT u.usage_date, SUM(u.total_bookings) AS bookings, SUM(u.used_bookings) AS used,
+               SUM(u.cancellations) AS cancelled, SUM(u.no_shows) AS no_shows,
+               SUM(IF(r.status = 'Active', u.used_minutes, 0)) AS used_minutes
+        FROM vw_daily_room_usage u JOIN vw_room_open_minutes r ON r.room_id = u.room_id
+        WHERE u.usage_date BETWEEN %s AND %s
+        GROUP BY u.usage_date""", (first, last))}
     nothing = {"bookings": 0, "used": 0, "cancelled": 0, "no_shows": 0, "used_minutes": 0}
     dates = [first + timedelta(days=number) for number in range((last - first).days + 1)]
     days = [{"usage_date": day, **rows.get(day, nothing)} for day in dates]

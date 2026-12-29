@@ -16,9 +16,22 @@ def today(admin_sql):
     return admin_sql("SELECT CURDATE() AS day")[0]["day"]
 
 
+@pytest.fixture(params=[0, 5], ids=["all rooms open", "5 rooms closed"])
+def closed_rooms(request, admin_sql):
+    """Run a test twice: with the rooms as they are, and with some rooms closed later."""
+    rooms = admin_sql("SELECT room_id FROM Room WHERE status = 'Active' ORDER BY room_id LIMIT %s", (request.param,))
+    for room in rooms:
+        admin_sql("UPDATE Room SET status = 'Inactive' WHERE room_id = %s", (room["room_id"],))
+    yield
+    for room in rooms:
+        admin_sql("UPDATE Room SET status = 'Active' WHERE room_id = %s", (room["room_id"],))
+
+
 @pytest.fixture
 def bookings(admin_sql):
-    return admin_sql("SELECT booking_id, user_id, room_id, start_time, end_time, status FROM Booking")
+    """All bookings. is_open: is the room still active?"""
+    return admin_sql("SELECT b.booking_id, b.user_id, b.room_id, b.start_time, b.end_time, b.status, "
+                     "r.status = 'Active' AS is_open FROM Booking b JOIN Room r ON r.room_id = b.room_id")
 
 
 @pytest.fixture
@@ -70,6 +83,11 @@ def used_minutes(bookings):
                if b["status"] in ("CheckedIn", "Completed"))
 
 
+def room_time(bookings, open_minutes):
+    """The part of the opening hours of the active rooms that was used."""
+    return percent(used_minutes(b for b in bookings if b["is_open"]), open_minutes)
+
+
 def percent(part, whole):
     return f"{100 * part / whole:.1f}%"
 
@@ -107,7 +125,7 @@ def test_odd_periods_are_corrected(read_report, today, bookings):
 
 # ---------- The numbers ----------
 
-def test_numbers_per_day(read_report, today, bookings, open_minutes):
+def test_numbers_per_day(closed_rooms, read_report, today, bookings, open_minutes):
     rows = table(read_report(), "days")
     assert len(rows) == 30
     for row, number in zip(rows, range(30, 0, -1)):
@@ -115,17 +133,17 @@ def test_numbers_per_day(read_report, today, bookings, open_minutes):
         day = between(bookings, date, date)
         assert row == [f"{date:%a %d %b}", str(len(day)), str(count(day, "CheckedIn", "Completed")),
                        str(count(day, "Cancelled")), str(count(day, "NoShow")),
-                       percent(used_minutes(day), open_minutes)]
+                       room_time(day, open_minutes)]
 
 
-def test_main_numbers(read_report, today, bookings, open_minutes):
+def test_main_numbers(closed_rooms, read_report, today, bookings, open_minutes):
     """The last 10 days, compared with the 10 days before them."""
     now = between(bookings, today - timedelta(days=10), today - timedelta(days=1))
     before = between(bookings, today - timedelta(days=20), today - timedelta(days=11))
     shown = tiles(read_report(today - timedelta(days=10), today - timedelta(days=1)))
     assert shown["Bookings"] == f"{len(now):,} 10 days before: {len(before):,}"
-    assert shown["Room time used"] == (f"{percent(used_minutes(now), 10 * open_minutes)} 10 days before: "
-                                       f"{percent(used_minutes(before), 10 * open_minutes)}")
+    assert shown["Room time used"] == (f"{room_time(now, 10 * open_minutes)} 10 days before: "
+                                       f"{room_time(before, 10 * open_minutes)}")
     for name, status in (("No-shows", "NoShow"), ("Cancelled", "Cancelled")):
         assert shown[name] == (f"{percent(count(now, status), len(now))} 10 days before: "
                                f"{percent(count(before, status), len(before))}")
@@ -154,10 +172,10 @@ def minutes_in_hour(booking, hour):
     return max(min(end, 60 * hour + 60) - max(start, 60 * hour), 0)
 
 
-def test_busiest_hours(read_report, today, bookings, open_minutes):
+def test_busiest_hours(closed_rooms, read_report, today, bookings, open_minutes):
     rooms = open_minutes // 780
     used = [b for b in between(bookings, today - timedelta(days=30), today - timedelta(days=1))
-            if b["status"] in ("CheckedIn", "Completed")]
+            if b["status"] in ("CheckedIn", "Completed") and b["is_open"]]
     dates = [today - timedelta(days=number) for number in range(1, 31)]
     page = read_report()
     rows = table(page, "hours")
@@ -188,7 +206,7 @@ def test_busiest_hours_follow_the_opening_hours(read_report, setting):
     assert (rows[0][0], rows[-1][0]) == ("8:00", "20:00")
 
 
-def test_most_used_rooms(read_report, today, bookings, admin_sql):
+def test_most_used_rooms(closed_rooms, read_report, today, bookings, admin_sql):
     period = between(bookings, today - timedelta(days=30), today - timedelta(days=1))
     rows = table(read_report(), "rooms")
     minutes, expected = [], {}
@@ -207,17 +225,6 @@ def test_most_used_rooms(read_report, today, bookings, admin_sql):
         assert int(place) == 1 + sum(other > used for other in minutes), room
     places = [int(row[0].split(".")[0]) for row in rows]
     assert places == sorted(places)
-
-
-def test_room_that_is_not_active_any_more(read_report, today, admin_sql):
-    """Its earlier bookings stay in the report, but it has no opening hours to compare with."""
-    room = admin_sql("SELECT room_id, room_name FROM Room WHERE status = 'Active' LIMIT 1")[0]
-    admin_sql("UPDATE Room SET status = 'Inactive' WHERE room_id = %s", (room["room_id"],))
-    try:
-        rows = {row[0].split(". ")[1]: row[2] for row in table(read_report(), "rooms")}
-        assert rows[room["room_name"]] == "Not active"
-    finally:
-        admin_sql("UPDATE Room SET status = 'Active' WHERE room_id = %s", (room["room_id"],))
 
 
 # ---------- All bookings so far ----------
