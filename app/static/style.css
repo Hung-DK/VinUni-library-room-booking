@@ -863,6 +863,32 @@ footer :focus-visible { outline-color: #fff; }
 
 .list-top h2 { margin: 0; }
 
+/* The status of the bookings in a list, each with its number */
+.tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1.25rem;
+  margin-bottom: 1.25rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.tabs a {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 44px;
+  border-bottom: 3px solid transparent;
+  color: var(--navy);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.tabs a:hover { border-color: var(--edge); }
+.tabs a[aria-current] { border-color: var(--red); }
+.tabs span { color: var(--muted); font-weight: 400; }
+
+.day-name { margin: 1.5rem 0 0.5rem; }
+
 .rows,
 .plain {
   margin: 0 0 1.5rem;

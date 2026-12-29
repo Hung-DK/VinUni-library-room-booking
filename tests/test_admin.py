@@ -142,6 +142,7 @@ def test_quick_periods_keep_the_other_filters(make_user, librarian, room, now, i
         insert_booking(user, start=(now + timedelta(days=days)).replace(hour=9, minute=0, second=0, microsecond=0),
                        purpose=f"In {days} days.")
     address = f"/admin/?room={room.id}&status=Confirmed&person={user.email}"
+    assert '<input type="hidden" name="status" value="Confirmed">' in librarian.client.get(address).text
     for name, found in [("Today", [0]), ("Next 7 days", [0, 6]), ("Last 7 days", [-7, -1]),
                         ("All days", [7, 6, 0, -1, -7, -8])]:
         page = librarian.client.get(address).text
@@ -150,6 +151,34 @@ def test_quick_periods_keep_the_other_filters(make_user, librarian, room, now, i
         assert re.findall(r"In (-?\d+) days\.", page) == [str(number) for number in found], name
         assert re.findall(r'chip" aria-current="true"\s+href="[^"]*">([^<]*)</a>', page) == [name]
         assert f'value="{user.email}"' in page and f'value="{room.id}" selected' in page
+
+
+def test_every_status_is_a_tab_with_its_number(make_user, librarian, room, now, insert_booking):
+    """The numbers follow the other filters, and are the same whichever tab is open."""
+    user, start = make_user(), now.replace(hour=9, minute=0, second=0, microsecond=0)
+    for days, status in enumerate(["Confirmed", "Completed", "Completed", "NoShow"]):
+        insert_booking(user, start=start + timedelta(days=days), status=status)
+    address = f"/admin/?room={room.id}&from={start:%Y-%m-%d}&to="
+    numbers = {"All": "4", "Confirmed": "1", "Checked in": "0", "Completed": "2", "Cancelled": "0", "No-show": "1"}
+    for name, shown in numbers.items():
+        page = librarian.client.get(address).text
+        assert dict(re.findall(r">([A-Z][\w -]+) <span>([\d,]+)</span></a>", page)) == numbers
+        address = html.unescape(re.search(rf'href="([^"]*)"[^>]*>{name} <span>', page)[1])
+        page = librarian.client.get(address).text
+        assert re.findall(r'aria-current="true">([^<]*) <span>', page) == [name]
+        assert page.count("/admin/bookings/") == int(shown)
+    assert librarian.client.get(f"{address}&status=Nonsense").status_code == 200
+
+
+def test_booking_list_has_a_heading_for_every_day(make_user, librarian, room, now, insert_booking):
+    user, day = make_user(), now.replace(minute=0, second=0, microsecond=0)
+    names = [f"Today, {now:%A %d %B %Y}", f"{now + timedelta(days=1):%A %d %B %Y}", f"{now + timedelta(days=3):%A %d %B %Y}"]
+    for days, hour in [(0, 9), (0, 11), (1, 9), (3, 8), (3, 10)]:
+        insert_booking(user, start=day.replace(hour=hour) + timedelta(days=days), purpose=f"At {hour}.")
+    page = librarian.client.get(f"/admin/?room={room.id}&to=").text
+    assert re.findall(r'<h3 class="day-name">(.*?)</h3>|At (\d+)\.', page) == \
+        [(names[0], ""), ("", "9"), ("", "11"), (names[1], ""), ("", "9"), (names[2], ""), ("", "8"), ("", "10")]
+    assert "day-name" not in librarian.client.get(f"/admin/?room={room.id}").text      # one day: the page has its name
 
 
 def test_booking_filters(make_user, librarian, room, insert_booking):

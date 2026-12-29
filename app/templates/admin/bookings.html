@@ -28,11 +28,11 @@
       {% endfor %}
     </select>
   </div>
-  <div>{{ ui.filter_select('status', 'Status', statuses, filters.status) }}</div>
   <div class="wide">
     <label class="form-label" for="person">Booked by</label>
     <input class="form-control" id="person" name="person" value="{{ filters.person }}" placeholder="Name or email">
   </div>
+  <input type="hidden" name="status" value="{{ filters.status }}">
   <button class="btn btn-primary">{{ ui.icon('search') }}Show</button>
 </form>
 
@@ -44,12 +44,18 @@
   {%- elif last %}Until {{ last.strftime('%d %B %Y') }}
   {%- else %}All days
   {%- endif %}: {{ '{:,}'.format(page.total) }} booking{{ '' if page.total == 1 else 's' }}</h2>
-{% if bookings %}
+<nav class="tabs" aria-label="Status">
+  {% for status, name in [('', 'All')] + statuses.items() | list %}
+  <a href="{{ url_for('admin.index', **dict(filters, status=status)) }}" {% if status == filters.status %}aria-current="true"{% endif %}>
+    {{- name }} <span>{{ '{:,}'.format(counts.get(status, 0) if status else counts.values() | sum) }}</span></a>
+  {% endfor %}
+</nav>
+{% for day, bookings in days %}
+{% if not one_day %}<h3 class="day-name">{{ 'Today, ' if day == today }}{{ day.strftime('%A %d %B %Y') }}</h3>{% endif %}
 <ul class="rows">
   {% for booking in bookings %}
   <li>
-    <div class="when"><strong>{{ booking.start_time.strftime('%H:%M') }} to {{ booking.end_time.strftime('%H:%M') }}</strong>
-      {% if not one_day %}<br><span class="muted">{{ booking.start_time.strftime('%a %d %b %Y') }}</span>{% endif %}</div>
+    <strong class="when">{{ booking.start_time.strftime('%H:%M') }} to {{ booking.end_time.strftime('%H:%M') }}</strong>
     <div class="main"><strong>{{ booking.room_name }}</strong>, {{ booking.creator }}<br>
       <span class="muted">{{ booking.purpose }}</span></div>
     {{ parts.status_badge(booking.status) }}
@@ -58,7 +64,6 @@
   </li>
   {% endfor %}
 </ul>
-{{ ui.pager(page, 'admin.index', filters) }}
 {% else %}
 <div class="panel panel-sky">
   {% if first or last %}
@@ -68,5 +73,6 @@
   <p class="mb-0">No bookings match these filters.</p>
   {% endif %}
 </div>
-{% endif %}
+{% endfor %}
+{{ ui.pager(page, 'admin.index', filters) }}
 {% endblock %}

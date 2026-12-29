@@ -4,6 +4,7 @@ import json
 import re
 import secrets
 from datetime import datetime, timedelta
+from itertools import groupby
 from math import ceil
 
 import mysql.connector
@@ -55,16 +56,24 @@ def librarians_only():
     """Runs before every page in this file, so no page can be left open by mistake."""
 
 
+def join_conditions(conditions):
+    """Turn a list of (SQL text, values) into one SQL text and one list of values.
+
+    The SQL texts are always written in this file. What the user typed is only
+    in the values.
+    """
+    return (" AND ".join(text for text, _ in conditions) or "TRUE",
+            [value for _, some in conditions for value in some])
+
+
 def read_page(sql, conditions, order):
     """Run a list query, 25 rows at a time.
 
-    conditions is a list of (SQL text, values). The SQL texts and the order are
-    always written in this file. What the user typed is only in the values.
-    The query must return COUNT(*) OVER () AS total.
+    The order is always written in this file, like the conditions. The query
+    must return COUNT(*) OVER () AS total.
     """
     page = min(max(request.args.get("page", 1, type=int), 1), 10_000)
-    where = " AND ".join(text for text, _ in conditions) or "TRUE"
-    values = [value for _, some in conditions for value in some]
+    where, values = join_conditions(conditions)
     rows = query(f"{sql} WHERE {where} ORDER BY {order} LIMIT %s OFFSET %s",
                  (*values, PAGE_SIZE, (page - 1) * PAGE_SIZE))
     total = rows[0]["total"] if rows else 0
@@ -92,8 +101,10 @@ def index():
         first, last = last, first
     filters = {"from": first or "", "to": last or "",
                "room": request.args.get("room", type=int),
-               "status": request.args.get("status", ""),
+               "status": request.args.get("status"),
                "person": request.args.get("person", "").strip()}
+    if filters["status"] not in BOOKING_STATUSES:
+        filters["status"] = ""
     conditions = []
     if first:
         conditions.append(("b.start_time >= %s", (first,)))
@@ -101,12 +112,20 @@ def index():
         conditions.append(("b.start_time < %s + INTERVAL 1 DAY", (last,)))
     if filters["room"]:
         conditions.append(("b.room_id = %s", (filters["room"],)))
-    if filters["status"] in BOOKING_STATUSES:
-        conditions.append(("b.status = %s", (filters["status"],)))
     if filters["person"]:
         conditions.append(("(INSTR(c.full_name, %s) > 0 OR INSTR(c.email, %s) > 0)",
                            (filters["person"], filters["person"])))
 
+    # Every status is a tab with its number of bookings, so count before choosing one
+    where, values = join_conditions(conditions)
+    counts = {row["status"]: row["number"] for row in query(f"""
+        SELECT b.status, COUNT(*) AS number
+        FROM Booking b
+        JOIN `User` c ON c.user_id = b.user_id
+        WHERE {where}
+        GROUP BY b.status""", values)}
+    if filters["status"]:
+        conditions.append(("b.status = %s", (filters["status"],)))
     bookings, page = read_page("""
         SELECT b.booking_id, r.room_name, b.start_time, b.end_time, b.purpose, b.status,
                c.full_name AS creator, COUNT(*) OVER () AS total
@@ -114,13 +133,15 @@ def index():
         JOIN Room r ON r.room_id = b.room_id
         JOIN `User` c ON c.user_id = b.user_id""",
         conditions, "b.start_time, r.room_name" if first else "b.start_time DESC, r.room_name")
+    # The list has one part for every day: groupby() puts neighbours with the same day together
+    days = [(day, list(rows)) for day, rows in groupby(bookings, key=lambda row: row["start_time"].date())]
     rooms = query("SELECT room_id, room_name FROM Room ORDER BY room_name")
     # The same days as on the reports page: "Last 7 days" ends yesterday
     presets = {"Today": (today, today), "Next 7 days": (today, today + timedelta(days=6)),
                "Last 7 days": (today - timedelta(days=7), today - timedelta(days=1)), "All days": ("", "")}
-    return render_template("admin/bookings.html", bookings=bookings, page=page, filters=filters,
-                           first=first, last=last, presets=presets, rooms=rooms,
-                           statuses=BOOKING_STATUSES)
+    return render_template("admin/bookings.html", days=days, page=page, filters=filters,
+                           first=first, last=last, today=today, presets=presets, rooms=rooms,
+                           statuses=BOOKING_STATUSES, counts=counts)
 
 
 @bp.route("/bookings/<int:booking_id>")
