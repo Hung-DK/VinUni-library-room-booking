@@ -134,12 +134,25 @@ def read_rooms(days):
 
 
 def read_months(today, earliest):
+    """The last 12 months. A month is not full if it is not over yet, or if the
+    first booking (on the day "earliest") was after its first day."""
     months = report("SELECT * FROM vw_monthly_usage ORDER BY usage_year DESC, usage_month DESC LIMIT 12")
     for month in months:
-        month["first_day"] = date(month["usage_year"], month["usage_month"], 1)
-        # The current month, and the month in which the first booking was
-        month["not_full"] = month["first_day"] in (today.replace(day=1), earliest.replace(day=1))
+        first_day = date(month["usage_year"], month["usage_month"], 1)
+        month["first_day"] = first_day
+        month["not_full"] = first_day < earliest or first_day == today.replace(day=1)
+        # Only two full months can be compared
+        month_before = (first_day - timedelta(days=1)).replace(day=1)
+        if month["not_full"] or month_before < earliest:
+            month["change_from_previous_month"] = None
     return months
+
+
+def read_years(today, earliest):
+    years = report("SELECT * FROM vw_yearly_usage ORDER BY usage_year DESC")
+    for year in years:
+        year["not_full"] = date(year["usage_year"], 1, 1) < earliest or year["usage_year"] == today.year
+    return years
 
 
 @bp.route("/")
@@ -171,6 +184,6 @@ def index():
                            rooms=read_rooms(days),
                            # The rest of the page is about all time, not about the chosen period
                            months=read_months(today, earliest),
-                           years=report("SELECT * FROM vw_yearly_usage ORDER BY usage_year DESC"),
+                           years=read_years(today, earliest),
                            penalties=report("SELECT * FROM vw_user_penalties "
                                             "ORDER BY penalty_rank, full_name LIMIT 10"))

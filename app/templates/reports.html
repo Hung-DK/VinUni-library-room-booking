@@ -150,8 +150,8 @@
         </tbody>
       </table>
       </div>
-      <p class="muted mb-0">* Not a full month, so do not compare it with the others: the first booking was on
-        {{ earliest.strftime('%d %B %Y') }}, and this month is not over yet.</p>
+      <p class="muted mb-0">* Not a full month: the first booking was on {{ earliest.strftime('%d %B %Y') }}, and this
+        month is not over yet. &ldquo;Change&rdquo; compares only full months.</p>
     </div>
     <div class="panel">
       <h3>Years</h3>
@@ -161,12 +161,13 @@
           <th scope="col">No-shows</th><th scope="col">Cancelled</th></tr></thead>
         <tbody>
           {% for year in years %}
-          <tr><th scope="row">{{ year.usage_year }}</th><td>{{ '{:,}'.format(year.total_bookings) }}</td>
+          <tr><th scope="row">{{ year.usage_year }}{{ '*' if year.not_full }}</th><td>{{ '{:,}'.format(year.total_bookings) }}</td>
             <td>{{ '{:,.0f}'.format(year.used_hours) }}</td><td>{{ year.no_shows }}</td><td>{{ year.cancellations }}</td></tr>
           {% endfor %}
         </tbody>
       </table>
       </div>
+      <p class="muted mb-0">* Not a full year</p>
     </div>
   </div>
   <div class="col-lg-6">

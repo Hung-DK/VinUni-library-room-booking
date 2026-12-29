@@ -7,7 +7,7 @@ tables. They do not use the views, so a mistake in a view is found too.
 import calendar
 import html
 import re
-from datetime import timedelta
+from datetime import date, timedelta
 
 import pytest
 
@@ -26,6 +26,25 @@ def closed_rooms(request, admin_sql):
     yield
     for room in rooms:
         admin_sql("UPDATE Room SET status = 'Active' WHERE room_id = %s", (room["room_id"],))
+
+
+@pytest.fixture
+def older_bookings(request, admin_sql, room):
+    """Add 15 months before the sample data, with 1 to 3 bookings each. The very first
+    booking is on the day of the month that the test asks for. 0: add nothing."""
+    first_day = request.param
+    first = admin_sql("SELECT MIN(start_time) AS day FROM Booking")[0]["day"]
+    for number in range(1, 16 if first_day else 0):
+        year, month = divmod(12 * first.year + first.month - 1 - number, 12)
+        day = first_day if number == 15 else 20
+        for status in ("Completed", "NoShow", "Cancelled")[:number % 3 + 1]:
+            admin_sql("INSERT INTO Booking (user_id, room_id, start_time, end_time, purpose, status) "
+                      "SELECT MIN(user_id), %s, %s, %s, 'Long ago', %s FROM `User`",
+                      (room.id, f"{year}-{month + 1}-{day} 10:00", f"{year}-{month + 1}-{day} 11:15", status))
+    yield
+    admin_sql("DELETE FROM Booking_Log WHERE booking_id IN "
+              "(SELECT booking_id FROM Booking WHERE room_id = %s)", (room.id,))
+    admin_sql("DELETE FROM Booking WHERE room_id = %s", (room.id,))
 
 
 @pytest.fixture
@@ -63,6 +82,12 @@ def table(page, table_id):
     body = re.search(rf'id="{table_id}".*?<tbody>(.*?)</tbody>', page, re.S).group(1)
     return [[text_of(cell) for cell in re.findall(r"<t[hd][^>]*>(.*?)</t[hd]>", row, re.S)]
             for row in re.findall(r"<tr>(.*?)</tr>", body, re.S)]
+
+
+def bars(page, table_id):
+    """The lengths of the bars in a table, in percent."""
+    body = re.search(rf'id="{table_id}".*?<tbody>(.*?)</tbody>', page, re.S).group(1)
+    return [float(width) for width in re.findall(r'<rect width="([\d.]+)%"', body)]
 
 
 def tiles(page):
@@ -242,29 +267,37 @@ def past(admin_sql, bookings):
     return [b for b in bookings if b["start_time"] < now]
 
 
-def test_months(read_report, today, past):
+@pytest.mark.parametrize("older_bookings", [0, 1, 10], indirect=True)
+def test_months(older_bookings, read_report, today, past):
     months = {}
     for booking in past:
         months.setdefault(booking["start_time"].date().replace(day=1), []).append(booking)
+    first_booking = min(b["start_time"] for b in past).date()
 
-    expected, before, this_year = [], None, {}
-    first = min(months)
+    def is_full(month):
+        return first_booking <= month < today.replace(day=1)
+
+    expected, this_year = [], {}
     for month in sorted(months):
-        mine = months[month]
+        mine, before = months[month], (month - timedelta(days=1)).replace(day=1)
         this_year[month.year] = this_year.get(month.year, 0) + len(mine)
-        star = "*" if month in (first, today.replace(day=1)) else ""
-        expected.append([f"{month:%b %Y}{star}", "", f"{len(mine):,}",
-                         "–" if before is None else f"{len(mine) - before:+,}",
+        change = f"{len(mine) - len(months[before]):+,}" if is_full(month) and is_full(before) else "–"
+        expected.append([f"{month:%b %Y}{'' if is_full(month) else '*'}", "", f"{len(mine):,}", change,
                          percent(count(mine, "NoShow"), len(mine)), f"{this_year[month.year]:,}"])
-        before = len(mine)
-    assert table(read_report(), "months") == expected[::-1][:12]
+    page = read_report()
+    assert table(page, "months") == expected[::-1][:12]
+    shown = [len(months[month]) for month in sorted(months)][::-1][:12]
+    assert bars(page, "months") == pytest.approx([100 * number / max(shown) for number in shown])
 
 
-def test_years(read_report, past):
+@pytest.mark.parametrize("older_bookings", [0, 1, 10], indirect=True)
+def test_years(older_bookings, read_report, today, past):
+    first_booking = min(b["start_time"] for b in past).date()
     expected = []
     for year in sorted({b["start_time"].year for b in past}, reverse=True):
         mine = [b for b in past if b["start_time"].year == year]
-        expected.append([str(year), f"{len(mine):,}", f"{used_minutes(mine) / 60:,.0f}",
+        star = "" if first_booking <= date(year, 1, 1) and year < today.year else "*"
+        expected.append([f"{year}{star}", f"{len(mine):,}", f"{used_minutes(mine) / 60:,.0f}",
                          str(count(mine, "NoShow")), str(count(mine, "Cancelled"))])
     assert table(read_report(), "years") == expected
 
