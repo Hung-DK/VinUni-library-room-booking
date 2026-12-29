@@ -1,4 +1,5 @@
 {# The week calendar of one room. calendar.js draws the chosen time and reads the clicks. #}
+{% import "_ui.html" as ui %}
 <div class="week" data-opens="{{ week.opens }}" data-closes="{{ week.closes }}">
   <svg class="week-hours" aria-hidden="true">
     {% for top, name in week.hours %}<text x="100%" y="{{ top }}%">{{ name }}</text>{% endfor %}
@@ -28,7 +29,7 @@
 <ul class="legend mt-2">
   <li><span class="key key-free"></span>Free: tap to choose</li>
   <li><span class="key key-busy"></span>Booked</li>
-  <li><span class="key key-closed"></span>Cannot be booked</li>
+  {{ ui.closed_key() }}
   <li><span class="key key-mine"></span>Your bookings</li>
   <li><span class="key key-chosen"></span>Your choice</li>
 </ul>

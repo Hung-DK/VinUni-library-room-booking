@@ -11,7 +11,7 @@
   --page: #f9fcff;
   --free: #1b7043;
   --free-soft: #cfeadb;
-  --busy: #73849a;
+  --busy: #6c7d93;
   --busy-soft: #e6ebf1;
   --chart: #2368b0;
   --grid: #e3e9f0;
@@ -299,7 +299,9 @@ footer {
   background: var(--free-soft);
 }
 
-.day-bar .past, .day-bar .later, .day-bar .limit { fill: var(--busy-soft); }
+.past, .later, .limit { fill: url(#stripes) var(--busy-soft); }      /* from closed_key() in _ui.html */
+#stripes rect { fill: var(--busy-soft); }
+#stripes line { stroke: var(--busy); }
 .day-bar .busy { fill: var(--busy); }
 .day-bar .chosen { fill: var(--navy); }
 .day-bar .hour { stroke: #fff; stroke-opacity: 0.6; }
@@ -390,11 +392,12 @@ footer {
   height: 0.8rem;
   margin-right: 0.4rem;
   border-radius: 2px;
+  vertical-align: baseline;
 }
 
 .key-free { background: var(--free-soft); outline: 1px solid var(--free); }
 .key-busy { background: var(--busy); }
-.key-closed { background: var(--busy-soft); outline: 1px solid var(--muted); }
+.key-closed { outline: 1px solid var(--muted); }
 .key-chosen { background: var(--navy); }
 .key-mine { background: var(--sky); outline: 1px solid var(--blue); }
 .key-now { width: 3px; background: var(--red); }

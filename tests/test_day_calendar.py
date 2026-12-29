@@ -289,6 +289,17 @@ def test_last_day_opens_little_by_little(make_user, room, now, open_all_day):
     assert "This date is too far ahead" in search(last + timedelta(minutes=2))
 
 
+def test_stripes_are_on_every_page_that_needs_them(make_user, room, now, day, open_all_day):
+    """style.css draws them with the pattern in the legend. So each page with times that cannot be
+    booked must have this pattern, and only once."""
+    user, last = make_user(), f"{now + timedelta(days=7):%Y-%m-%d}"
+    for url in ("/", "/calendar", f"/calendar?day={last}", f"/search?date={last}&start=00:00&end=00:01",
+                f"/bookings/new?room_id={room.id}", f"/rooms/calendar?room={room.id}"):
+        page = user.client.get(url).text
+        assert re.search(r'<rect class="(past|later)"', page) and page.count('id="stripes"') == 1, url
+    assert 'id="stripes"' not in calendar(user, day)
+
+
 def test_last_day_before_the_library_opens(make_user, room, now, setting):
     """At 7:30 nothing can be booked yet on the last day: it starts with the first time, at 8:00."""
     setting("open_time", "23:58")
