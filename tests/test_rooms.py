@@ -62,8 +62,9 @@ def test_home_says_how_long_a_room_is_free(make_user, room, now, open_all_day, i
 
 
 @pytest.mark.parametrize("status, text", [("CheckedIn", "In use"), ("Cancelled", "Free")])
-def test_home_shows_a_room_in_use(make_user, room, now, open_all_day, insert_booking, status, text):
-    user = make_user()
+def test_home_shows_a_room_in_use(make_user, room, now, open_all_day, insert_booking, admin_sql, status, text):
+    user, room.name = make_user(), f"0{room.name}"       # by name, it would be the first room
+    admin_sql("UPDATE Room SET floor = 1, room_name = %s WHERE room_id = %s", (room.name, room.id))
     insert_booking(user, quarter(now), status)
     page = user.client.get("/").text
     assert f"{text} until" in row_of(room, page)
@@ -107,10 +108,10 @@ def test_the_drawing_shows_the_size_and_the_equipment(make_user, room, admin_sql
     client = make_user().client
     row = row_of(room, client.get("/").text)
     assert row.count('class="chair"') == 4 and 'class="screen"' not in row and 'class="board"' not in row
-    admin_sql("INSERT INTO Room_Amenity SELECT %s, amenity_id FROM Amenity WHERE amenity_name IN "
-              "('TV screen', 'Whiteboard', 'Second whiteboard')", (room.id,))
-    row = row_of(room, client.get("/").text)
-    assert row.count('class="screen"') == 1 and row.count('class="board"') == 2
+    for amenity, screens, boards in [("Whiteboard", 0, 1), ("TV screen", 1, 1), ("Second whiteboard", 1, 2)]:
+        admin_sql("INSERT INTO Room_Amenity SELECT %s, amenity_id FROM Amenity WHERE amenity_name = %s", (room.id, amenity))
+        row = row_of(room, client.get("/").text)
+        assert (row.count('class="screen"'), row.count('class="board"')) == (screens, boards), amenity
 
 
 def test_home_says_when_the_library_is_closed(make_user, room, now, setting):

@@ -91,7 +91,9 @@ def test_page_after_booking_says_what_happens_next(make_user, room, tomorrow, bo
     links = [f"{address}/calendar.ics", f"{address}/edit", f"{address}/cancel"]
     assert [link in user.client.get(address).text for link in links] == [True, True, True]
     assert [link in friend.client.get(address).text for link in links] == [True, False, False]
-    assert f"Only {user.name} can change or cancel this booking" in text_of(friend.client.get(address).text)
+    page = text_of(friend.client.get(address).text)
+    assert f"Booked by {user.name}" in page and f"{user.name} gets a penalty" in page
+    assert f"Only {user.name} can change or cancel this booking" in page
     assert stranger.client.get(address).status_code == 404
 
     late = text_of(user.client.get(f"/bookings/{soon(user, friend)}").text)      # starts in 15 minutes or less
@@ -145,7 +147,9 @@ def test_search_filters(make_user, room, tomorrow, admin_sql):
     first, second = [row["amenity_id"] for row in
                      admin_sql("SELECT amenity_id FROM Amenity ORDER BY amenity_id LIMIT 2")]
     admin_sql("INSERT INTO Room_Amenity VALUES (%s, %s)", (room.id, first))
-    assert room.name in client.get(search_url(tomorrow, more=f"&amenity={first}")).text
+    page = client.get(search_url(tomorrow, more=f"&amenity={first}")).text
+    assert room.name in page and f'id="amenity-{first}" checked' in page and f'id="amenity-{second}" checked' not in page
+    assert f'{page.count("Book ")} free room' in page
     assert room.name not in client.get(search_url(tomorrow, more=f"&amenity={first}&amenity={second}")).text
 
 
@@ -157,6 +161,7 @@ def test_search_sorting(make_user, room, tomorrow):
         return [int(size) for size in re.findall(r"up to (\d+) people", page)]
 
     assert sizes("capacity") == sorted(sizes("room_name")) != sizes("room_name")
+    assert 'value="capacity" selected' in client.get(search_url(tomorrow, more="&sort=capacity")).text
     assert sizes("checkin_code") == sizes("room_name")      # not in the allowed list
 
 

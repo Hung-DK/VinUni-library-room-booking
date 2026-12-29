@@ -167,7 +167,8 @@ def test_every_status_is_a_tab_with_its_number(make_user, librarian, room, now, 
         page = librarian.client.get(address).text
         assert re.findall(r'aria-current="true">([^<]*) <span>', page) == [name]
         assert page.count("/admin/bookings/") == int(shown)
-    assert librarian.client.get(f"{address}&status=Nonsense").status_code == 200
+    page = librarian.client.get(f"/admin/?room={room.id}&from={start:%Y-%m-%d}&to=&status=Nonsense").text
+    assert page.count("/admin/bookings/") == 4 and re.findall(r'aria-current="true">([^<]*) <span>', page) == ["All"]
 
 
 def test_booking_list_has_a_heading_for_every_day(make_user, librarian, room, now, insert_booking):
