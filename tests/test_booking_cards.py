@@ -223,7 +223,7 @@ def form_values(page):
     """What the browser sends if the user changes nothing in the booking form."""
     def chosen(name):
         options = re.search(rf'<select[^>]*name="{name}".*?</select>', page, re.S).group()
-        return re.search(r'<option (?:value="(\d*)" )?selected>\s*([^<\n]*)', options)
+        return re.search(r'<option (?:value="(\d*)" )?selected[^>]*>\s*([^<\n]*)', options)
 
     room = chosen("room_id")
     return {"room_id": room[1] if room else "",
