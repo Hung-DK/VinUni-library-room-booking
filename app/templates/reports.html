@@ -7,7 +7,7 @@
 <div class="panel tile">
   <dt>{{ name }}</dt>
   <dd><strong>{{ format.format(totals[key]) }}</strong>
-    {% if before %}<span class="muted">{{ format.format(before[key]) }} in the {{ days | length }} days before</span>{% endif %}</dd>
+    {% if before %}<span class="muted">{{ days | length }} days before: {{ format.format(before[key]) }}</span>{% endif %}</dd>
 </div>
 {% endmacro %}
 
@@ -46,6 +46,23 @@
   {{ tile('Cancelled', 'cancel_rate', '{:.1f}%') }}
 </dl>
 
+<div class="row g-3 mb-3">
+  <div class="col-lg-6">
+    <div class="panel">
+      <h3>Bookings per day</h3>
+      <div class="chart"><canvas id="bookings-chart" role="img"
+        aria-label="Chart of the bookings per day. The table below has the same numbers."></canvas></div>
+    </div>
+  </div>
+  <div class="col-lg-6">
+    <div class="panel">
+      <h3>Room time used per day</h3>
+      <div class="chart"><canvas id="time-chart" role="img"
+        aria-label="Chart of the room time used per day. The table below has the same numbers."></canvas></div>
+    </div>
+  </div>
+</div>
+
 <details class="panel mb-5">
   <summary>Show the numbers per day</summary>
   <div class="table-responsive">
@@ -70,4 +87,9 @@
   <li>The rates for <strong>no-shows</strong> and <strong>cancelled</strong> bookings are divided by all bookings,
     including the cancelled ones.</li>
 </ul>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='vendor/chart.umd.js') }}"></script>
+<script src="{{ url_for('static', filename='reports.js') }}"></script>
 {% endblock %}

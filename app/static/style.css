@@ -13,6 +13,8 @@
   --free-soft: #cfeadb;
   --busy: #73849a;
   --busy-soft: #e6ebf1;
+  --chart: #2368b0;
+  --grid: #e3e9f0;
   --heading-font: Montserrat, "Segoe UI", system-ui, sans-serif;
 
   --bs-body-color: var(--ink);
@@ -500,6 +502,11 @@ ol.plain li + li { margin-top: 0.6rem; }
 .tile dt { color: var(--muted); font-weight: 600; }
 .tile dd { margin: 0; }
 .tile strong { display: block; color: var(--navy); font: 700 2rem/1.3 var(--heading-font); }
+
+.chart {
+  position: relative;       /* Chart.js needs this to follow the width of the page */
+  height: 17rem;
+}
 
 summary {
   color: var(--navy);

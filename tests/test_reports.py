@@ -123,16 +123,25 @@ def test_main_numbers(read_report, today, bookings, open_minutes):
     now = between(bookings, today - timedelta(days=10), today - timedelta(days=1))
     before = between(bookings, today - timedelta(days=20), today - timedelta(days=11))
     shown = tiles(read_report(today - timedelta(days=10), today - timedelta(days=1)))
-    more = "in the 10 days before"
-    assert shown["Bookings"] == f"{len(now):,} {len(before):,} {more}"
-    assert shown["Room time used"] == (f"{percent(used_minutes(now), 10 * open_minutes)} "
-                                       f"{percent(used_minutes(before), 10 * open_minutes)} {more}")
+    assert shown["Bookings"] == f"{len(now):,} 10 days before: {len(before):,}"
+    assert shown["Room time used"] == (f"{percent(used_minutes(now), 10 * open_minutes)} 10 days before: "
+                                       f"{percent(used_minutes(before), 10 * open_minutes)}")
     for name, status in (("No-shows", "NoShow"), ("Cancelled", "Cancelled")):
-        assert shown[name] == (f"{percent(count(now, status), len(now))} "
-                               f"{percent(count(before, status), len(before))} {more}")
+        assert shown[name] == (f"{percent(count(now, status), len(now))} 10 days before: "
+                               f"{percent(count(before, status), len(before))}")
 
 
 def test_no_comparison_without_earlier_bookings(read_report, today, bookings):
     earliest = min(b["start_time"] for b in bookings).date()
     page = read_report(earliest, today - timedelta(days=1))
     assert f"There are no bookings before {earliest:%d %B %Y}" in page and "days before" not in page
+
+
+def test_charts_use_the_table_on_the_page(read_report):
+    """reports.js reads its numbers from these columns, so their order matters."""
+    page = read_report()
+    names = re.findall(r'<th scope="col">(.*?)</th>', page.split('id="days"')[1].split("</thead>")[0])
+    assert names == ["Day", "Bookings", "Used", "Cancelled", "No-shows", "Room time used"]
+    for chart in ("bookings-chart", "time-chart"):
+        assert f'id="{chart}"' in page
+    assert "vendor/chart.umd.js" in page and "reports.js" in page
