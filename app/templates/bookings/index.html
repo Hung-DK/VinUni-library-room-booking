@@ -16,16 +16,21 @@
   <a class="btn btn-primary" href="{{ url_for('bookings.search') }}">{{ ui.icon('search') }}Find a room</a>
 </div>
 {% endif %}
+{# The links also say for which booking they are. Screen readers can list all links of a page. #}
 {% for booking in current %}
+{% set which = booking.room_name ~ booking.start_time.strftime(', %d %B, %H:%M') %}
 {% call parts.booking_card(booking) %}
 <div class="actions mt-3">
   {{ parts.checkin_button(booking) }}
   {% if booking.can_change and booking.is_creator %}
-  <a class="btn btn-outline-primary" href="{{ url_for('bookings.edit', booking_id=booking.booking_id) }}">Edit</a>
-  <a class="btn btn-outline-danger" href="{{ url_for('bookings.cancel', booking_id=booking.booking_id) }}">Cancel</a>
+  <a class="btn btn-outline-primary" aria-label="Edit: {{ which }}"
+     href="{{ url_for('bookings.edit', booking_id=booking.booking_id) }}">Edit</a>
+  <a class="btn btn-outline-danger" aria-label="Cancel: {{ which }}"
+     href="{{ url_for('bookings.cancel', booking_id=booking.booking_id) }}">Cancel</a>
   {% endif %}
   {% if booking.can_change %}
-  <a class="btn btn-link px-0" href="{{ url_for('bookings.calendar_file', booking_id=booking.booking_id) }}">
+  <a class="btn btn-link px-0" aria-label="Add to calendar: {{ which }}"
+     href="{{ url_for('bookings.calendar_file', booking_id=booking.booking_id) }}">
     {{- ui.icon('calendar') }}Add to calendar</a>
   {% endif %}
 </div>
@@ -45,7 +50,7 @@
   {% call parts.booking_card(booking) %}
   {% if booking.is_creator and not ban_end %}
   <div class="actions">
-    <a class="btn btn-link px-0" aria-label="Book again: {{ booking.room_name }}, {{ booking.start_time.strftime('%d %B') }}"
+    <a class="btn btn-link px-0" aria-label="Book again: {{ booking.room_name }}{{ booking.start_time.strftime(', %d %B, %H:%M') }}"
        href="{{ url_for('bookings.new', again=booking.booking_id) }}">Book again</a>
   </div>
   {% endif %}

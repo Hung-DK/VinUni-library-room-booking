@@ -236,6 +236,8 @@ def test_charts_use_the_table_on_the_page(read_report):
     for chart in ("bookings-chart", "time-chart"):
         assert f'id="{chart}"' in page
     assert "vendor/chart.umd.js" in page and "reports.js" in page
+    # Screen readers can list the tables of a page, so each one has a name
+    assert all("aria-label=" in table for table in re.findall("<table[^>]*>", page))
 
 
 def minutes_in_hour(booking, hour):

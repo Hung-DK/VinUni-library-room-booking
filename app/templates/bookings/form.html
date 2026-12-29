@@ -1,9 +1,10 @@
 {% extends "base.html" %}
 {% import "_ui.html" as ui %}
 {% import "bookings/_parts.html" as parts %}
+{% set for_librarian = g.user.role == 'Librarian' %}
+{% set section = 'admin.index' if for_librarian else 'bookings.index' if booking else 'bookings.search' %}
 {% block title %}{{ title }}{% endblock %}
 {% block content %}
-{% set for_librarian = g.user.role == 'Librarian' %}
 <h1>{{ title }}</h1>
 {% if for_librarian %}<p>Booked by {{ booking.creator }} ({{ booking.creator_email }}).</p>{% endif %}
 {{ parts.problem_notice(problem) }}

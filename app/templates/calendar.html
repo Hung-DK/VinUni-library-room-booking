@@ -79,7 +79,7 @@
     {% call ui.day_bar(plan, room.room_id) %}
     {% for place in room.places %}
     {# Not with the Tab key, or there would be hundreds of stops. The link of the room is enough there. #}
-    <a class="place" tabindex="-1" href="{{ url_for('bookings.new', room_id=room.room_id, date=date,
+    <a class="place" tabindex="-1" aria-label="{{ room.room_name }}, {{ place.start.strftime('%H:%M') }}" href="{{ url_for('bookings.new', room_id=room.room_id, date=date,
       start=place.start.strftime('%H:%M'), end=place.end.strftime('%H:%M')) }}"><rect x="{{ place.left }}%"
       width="{{ place.width }}%" height="100%"/><text x="{{ place.left + place.width / 2 }}%" y="50%">
       {{- place.start.strftime('%H:%M') }}</text></a>

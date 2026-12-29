@@ -116,6 +116,32 @@ def test_other_bookings_show_no_check_in_times(make_user, add_booking, add_booki
     assert "Check in between" not in user.client.get("/bookings").text
 
 
+# ---------- Clear names, and the marked menu item ----------
+
+def test_links_say_which_booking_they_are_for(make_user, room, add_booking, now):
+    """A screen reader can list all links of a page, and then "Edit, Edit, Edit" helps nobody."""
+    user = make_user()
+    start = (now + timedelta(days=2)).replace(hour=9, minute=0, second=0)
+    add_booking(user, start=start)
+    add_booking(user, start=start + timedelta(hours=2))
+    page = user.client.get("/bookings").text
+    for word in ("Edit", "Cancel", "Add to calendar"):
+        assert re.findall(rf'aria-label="{word}: (.+?)"', page) == \
+            [f"{room.name}, {start:%d %B}, 09:00", f"{room.name}, {start:%d %B}, 11:00"]
+
+
+def test_the_menu_shows_which_part_a_booking_page_belongs_to(make_user, add_booking):
+    user, librarian = make_user(), make_user("Librarian")
+    booking_id = add_booking(user)
+    for person, address, item in ((user, "/bookings/new", "Find a room"),
+                                  (user, f"/bookings/{booking_id}/edit", "My bookings"),
+                                  (user, f"/bookings/{booking_id}/cancel", "My bookings"),
+                                  (librarian, f"/admin/bookings/{booking_id}/edit", "Bookings"),
+                                  (librarian, f"/admin/bookings/{booking_id}/cancel", "Bookings")):
+        menu = re.search(r'<nav class="site-nav".*?</nav>', person.client.get(address).text, re.S).group()
+        assert re.findall(r'aria-current="page">.*?<span>(.*?)</span>', menu, re.S) == [item], address
+
+
 # ---------- Add to calendar ----------
 
 def read_calendar(reply):

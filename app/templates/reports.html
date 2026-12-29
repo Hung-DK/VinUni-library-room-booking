@@ -73,7 +73,7 @@
 <details class="panel mb-3">
   <summary>Show the numbers per day</summary>
   <div class="table-responsive">
-    <table class="table numbers" id="days">
+    <table class="table numbers" id="days" aria-label="Numbers per day">
       <thead><tr><th scope="col">Day</th><th scope="col">Bookings</th><th scope="col">Used</th>
         <th scope="col">Cancelled</th><th scope="col">No-shows</th><th scope="col">Room time used</th></tr></thead>
       <tbody>
@@ -94,7 +94,7 @@
         {%- if busiest %}The busiest time is {{ busiest.weekday }} from {{ busiest.hour }}:00 to
         {{ busiest.hour + 1 }}:00: {{ '%.0f' | format(busiest.value) }}% of the room time is used. {% endif -%}
         All numbers are percentages, and darker is busier.</p>
-      <table class="heat" id="hours">
+      <table class="heat" id="hours" aria-label="Busiest hours">
         <thead><tr><th scope="col">From</th>
           {% for name in weekdays %}<th scope="col"><abbr title="{{ name }}">{{ name[:3] }}</abbr></th>{% endfor %}</tr></thead>
         <tbody>
@@ -115,7 +115,7 @@
     <div class="panel">
       <h3>Most used rooms</h3>
       <div class="table-responsive">
-      <table class="table numbers" id="rooms">
+      <table class="table numbers" id="rooms" aria-label="Most used rooms">
         <thead><tr><th scope="col">Room</th><td class="bar"></td><th scope="col">Time used</th>
           <th scope="col">Bookings</th><th scope="col">No-shows</th></tr></thead>
         <tbody>
@@ -140,7 +140,7 @@
     <div class="panel mb-3">
       <h3>Months</h3>
       <div class="table-responsive">
-      <table class="table numbers" id="months">
+      <table class="table numbers" id="months" aria-label="Months">
         <thead><tr><th scope="col">Month</th><td class="bar"></td><th scope="col">Bookings</th>
           <th scope="col">Change</th><th scope="col">No-shows</th><th scope="col">Since January</th></tr></thead>
         <tbody>
@@ -161,7 +161,7 @@
     <div class="panel">
       <h3>Years</h3>
       <div class="table-responsive">
-      <table class="table numbers" id="years">
+      <table class="table numbers" id="years" aria-label="Years">
         <thead><tr><th scope="col">Year</th><th scope="col">Bookings</th><th scope="col">Hours used</th>
           <th scope="col">No-shows</th><th scope="col">Cancelled</th></tr></thead>
         <tbody>
@@ -179,7 +179,7 @@
     <div class="panel">
       <h3>People with the most penalties</h3>
       <div class="table-responsive">
-      <table class="table numbers" id="penalties">
+      <table class="table numbers" id="penalties" aria-label="People with the most penalties">
         <thead><tr><th scope="col">Name</th><th scope="col">All penalties</th><th scope="col">Count for a ban</th></tr></thead>
         <tbody>
           {% for person in penalties[:10] %}

@@ -1,8 +1,9 @@
 {% extends "base.html" %}
 {% import "_ui.html" as ui %}
+{% set for_librarian = g.user.role == 'Librarian' %}
+{% set section = 'admin.index' if for_librarian else 'bookings.index' %}
 {% block title %}Cancel booking{% endblock %}
 {% block content %}
-{% set for_librarian = g.user.role == 'Librarian' %}
 <div class="narrow">
   <h1>Cancel this booking?</h1>
   <div class="panel">
