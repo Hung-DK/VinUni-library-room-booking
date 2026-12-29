@@ -99,3 +99,16 @@ def test_names_are_escaped(make_user, booked, admin_sql):
     booked(user, friend)
     page = form(user)
     assert "<b>x" not in page and name in html.unescape(page) and suggested(page) == [friend.email]
+
+
+def test_two_people_with_the_same_name(make_user, booked, admin_sql):
+    """Then the button also shows the first part of the address."""
+    user, one, two, other = [make_user() for _ in range(4)]
+    for person in (one, two):
+        admin_sql("UPDATE `User` SET full_name = 'Nguyen Thi Same' WHERE user_id = %s", (person.id,))
+    booked(user, one, two, other)
+    names = [" ".join(text.split()) for text in re.findall(r"<button[^>]*data-email[^>]*>(.*?)</button>",
+                                                           form(user), re.S)]
+    for person in (one, two):
+        assert f"Nguyen Thi Same ({person.email.split('@')[0]})" in names
+    assert f"Name of {other.email[:17]}" in names
