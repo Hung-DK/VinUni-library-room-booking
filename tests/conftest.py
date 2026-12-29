@@ -51,7 +51,10 @@ def admin_sql():
 
     def run(sql, values=()):
         cursor.execute(sql, values)
-        return cursor.fetchall() if cursor.with_rows else []
+        rows = cursor.fetchall() if cursor.with_rows else []
+        while cursor.nextset():     # a CALL sends one more, empty result
+            pass
+        return rows
 
     yield run
     connection.close()

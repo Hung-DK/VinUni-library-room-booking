@@ -280,7 +280,7 @@ footer {
   background: var(--free-soft);
 }
 
-.day-bar .past { fill: var(--busy-soft); }
+.day-bar .past, .day-bar .later { fill: var(--busy-soft); }
 .day-bar .busy { fill: var(--busy); }
 .day-bar .chosen { fill: var(--navy); }
 .day-bar .hour { stroke: #fff; stroke-opacity: 0.6; }
@@ -294,6 +294,51 @@ footer {
   fill: var(--muted);
   font-size: 0.8rem;
 }
+
+/* The week calendar: the same colours, but the time goes from top to bottom */
+.week {
+  display: flex;
+  gap: 2px;
+  padding-bottom: 0.6rem;       /* space for the last hour */
+  overflow-x: auto;
+}
+
+.week-hours,
+.week-bar {
+  height: 26rem;
+}
+
+.week-hours {
+  flex: none;
+  width: 2.3rem;
+  margin: 2.75rem 0.2rem 0 0;
+  overflow: visible;
+  fill: var(--muted);
+  font-size: 0.8rem;
+  text-anchor: end;
+  dominant-baseline: central;
+}
+
+.week-day { flex: 1 0 1.5rem; }
+
+.week-name {
+  height: 2.75rem;
+  color: var(--muted);
+  font-size: 0.75rem;
+  line-height: 1.4;
+  overflow-wrap: normal;
+  text-align: center;
+}
+
+.week-name strong { display: block; color: var(--navy); font-size: 1rem; }
+.week-bar { cursor: pointer; }
+.week-bar .past, .week-bar .later, .week-bar .busy { cursor: not-allowed; }
+.week-bar .mine { fill: var(--sky); stroke: var(--blue); }
+.week-bar .conflict { fill: var(--red); }
+.week-bar text { fill: var(--navy); font-size: 0.75rem; font-weight: 600; text-anchor: middle; dominant-baseline: central; }
+
+.calendar-note { min-height: 1.5em; font-weight: 600; }
+.calendar-note.problem { color: #98161c; }
 
 .legend {
   display: flex;
@@ -317,6 +362,7 @@ footer {
 .key-free { background: var(--free-soft); outline: 1px solid var(--free); }
 .key-busy { background: var(--busy); }
 .key-chosen { background: var(--navy); }
+.key-mine { background: var(--sky); outline: 1px solid var(--blue); }
 .key-now { width: 3px; background: var(--red); }
 
 /* ---------- Lists of rooms ---------- */

@@ -1,0 +1,174 @@
+"""The week calendar on the booking page."""
+
+import html
+import re
+from datetime import timedelta
+
+import mysql.connector
+import pytest
+from flask import g
+
+from app.rooms import get_settings, week_plan
+
+
+@pytest.fixture
+def student(make_user):
+    return make_user("Student")
+
+
+@pytest.fixture
+def now(admin_sql):
+    return admin_sql("SELECT NOW() AS now")[0]["now"]
+
+
+@pytest.fixture
+def busy_room(admin_sql):
+    """The room with the most bookings in the next days."""
+    return admin_sql("SELECT room_id FROM Booking WHERE status = 'Confirmed' AND start_time > NOW() "
+                     "GROUP BY room_id ORDER BY COUNT(*) DESC LIMIT 1")[0]["room_id"]
+
+
+def read_calendar(page):
+    """{'2026-12-31': [(kind, start, end, text), ...]}, with the times in minutes."""
+    days = {}
+    for date, inside in re.findall(r'data-date="([\d-]+)"(.*?)</svg>', page, re.S):
+        days[date] = [(kind, int(start), int(end), html.unescape(text)) for kind, start, end, text in
+                      re.findall(r'<rect class="([\w ]+)" [^>]*data-start="(\d+)" data-end="(\d+)">'
+                                 r"<title>(.*?)</title>", inside, re.S)]
+    return days
+
+
+def minutes(moment):
+    return moment.hour * 60 + moment.minute
+
+
+def is_free(blocks, start, end):
+    """The same decision as in calendar.js. The times are in minutes."""
+    return not any(begin < start if kind == "later" else begin < end and stop > start
+                   for kind, begin, stop, _ in blocks if kind != "mine")
+
+
+def test_one_column_for_every_day_that_can_be_booked(student, setting, now, busy_room):
+    for days_ahead in (7, 0, 14):
+        setting("max_advance_days", days_ahead)
+        days = read_calendar(student.client.get(f"/rooms/calendar?room={busy_room}").text)
+        assert list(days) == [f"{now + timedelta(days=number):%Y-%m-%d}" for number in range(days_ahead + 1)]
+
+
+def test_shows_the_booked_times_of_this_room_only(student, busy_room, admin_sql):
+    days = read_calendar(student.client.get(f"/rooms/calendar?room={busy_room}").text)
+    for date, blocks in days.items():
+        rows = admin_sql("SELECT start_time, end_time FROM Booking WHERE room_id = %s AND DATE(start_time) = %s "
+                         "AND status IN ('Confirmed', 'CheckedIn') ORDER BY start_time", (busy_room, date))
+        assert [block for block in blocks if block[0] == "busy "] == [
+            ("busy ", minutes(row["start_time"]), minutes(row["end_time"]),
+             f"Booked {row['start_time']:%H:%M} to {row['end_time']:%H:%M}") for row in rows]
+
+
+def test_agrees_with_the_room_search_for_the_whole_week(student, busy_room, admin_sql):
+    """Ask the procedure about every quarter of an hour: is this room free for one hour?"""
+    days = read_calendar(student.client.get(f"/rooms/calendar?room={busy_room}").text)
+    now = admin_sql("SELECT NOW() AS now")[0]["now"]
+    first = now.replace(hour=0, minute=0, second=0, microsecond=0)
+    checked = 0
+    for number, (date, blocks) in enumerate(days.items()):
+        for minute in range(480, 1201, 15):
+            start = first + timedelta(days=number, minutes=minute)
+            if min(abs(start - now), abs(start - now - timedelta(days=7))) < timedelta(seconds=5):
+                continue        # the time could pass during this test
+            try:
+                rooms = admin_sql("CALL sp_search_rooms(%s, %s, 1, '[]')", (start, start + timedelta(hours=1)))
+            except mysql.connector.Error as error:
+                assert error.errno == 1644
+                rooms = []
+            found = busy_room in [room["room_id"] for room in rooms]
+            assert is_free(blocks, minute, minute + 60) == found, start
+            checked += 1
+    assert checked > 385
+
+
+@pytest.mark.parametrize("clock", ["07:59:59", "08:00:00", "08:00:01", "12:14:59", "12:15:30",
+                                   "20:59:59", "21:00:01", "23:59:59"])
+def test_first_and_last_possible_start(app, student, room, now, clock):
+    """A booking can start from now until the same time a week later, whatever time it is now."""
+    hour, minute, second = map(int, clock.split(":"))
+    now = now.replace(hour=hour, minute=minute, second=second)
+    with app.test_request_context():
+        g.user = {"user_id": student.id, "role": "Student"}
+        days = week_plan(room.id, get_settings(), now)["days"]
+    for day in days:
+        blocks = [(block["kind"], block["start"], block["end"], block["text"]) for block in day["blocks"]]
+        for start in range(480, 1260, 15):
+            moment = day["date"] + timedelta(minutes=start)
+            # In the second in which it is 08:00:00, a start at 08:00 is just not over yet
+            possible = now < moment <= now + timedelta(days=7)
+            assert is_free(blocks, start, start + 15) == possible, moment
+
+
+def add_booking(admin_sql, user, room, start, hours=1, status="Confirmed", members=()):
+    """Put a booking into the table directly, as preparation. Returns its id."""
+    admin_sql("INSERT INTO Booking (user_id, room_id, start_time, end_time, purpose, status) "
+              "VALUES (%s, %s, %s, %s, 'Secret purpose', %s)",
+              (user.id, room.id, start, start + timedelta(hours=hours), status))
+    booking_id = admin_sql("SELECT LAST_INSERT_ID() AS id")[0]["id"]
+    for member in members:
+        admin_sql("INSERT INTO Booking_Member (booking_id, user_id) VALUES (%s, %s)", (booking_id, member.id))
+    return booking_id
+
+
+@pytest.fixture
+def tomorrow_at(now):
+    """tomorrow_at(10) is tomorrow at 10:00."""
+    midnight = now.replace(hour=0, minute=0, second=0, microsecond=0) + timedelta(days=1)
+    return lambda hour: midnight + timedelta(hours=hour)
+
+
+def test_shows_my_bookings_in_every_room_and_no_names(make_user, room, busy_room, admin_sql, tomorrow_at):
+    creator, member, stranger = make_user(), make_user(), make_user()
+    add_booking(admin_sql, creator, room, tomorrow_at(10), members=[member])
+    text = f"Your booking in {room.name}, 10:00 to 11:00"
+    date = f"{tomorrow_at(0):%Y-%m-%d}"
+
+    for user in (creator, member):
+        same_room = read_calendar(user.client.get(f"/rooms/calendar?room={room.id}").text)[date]
+        assert same_room == [("busy mine", 600, 660, text)]
+        other_room = read_calendar(user.client.get(f"/rooms/calendar?room={busy_room}").text)[date]
+        assert other_room[-1] == ("mine", 600, 660, text)       # the last one is drawn on top
+
+    page = stranger.client.get(f"/rooms/calendar?room={room.id}").text
+    assert read_calendar(page)[date] == [("busy ", 600, 660, "Booked 10:00 to 11:00")]
+    for secret in ("Secret purpose", creator.email, member.email, "Name of"):
+        assert secret not in page
+
+
+def test_cancelled_and_finished_bookings_are_free(student, room, admin_sql, tomorrow_at):
+    for hour, status in ((9, "Cancelled"), (11, "Completed"), (13, "NoShow")):
+        add_booking(admin_sql, student, room, tomorrow_at(hour), status=status)
+    page = student.client.get(f"/rooms/calendar?room={room.id}").text
+    assert read_calendar(page)[f"{tomorrow_at(0):%Y-%m-%d}"] == []
+
+
+def test_the_booking_that_is_changed_counts_as_free(student, room, admin_sql, tomorrow_at):
+    booking_id = add_booking(admin_sql, student, room, tomorrow_at(10))
+    add_booking(admin_sql, student, room, tomorrow_at(12))
+    date = f"{tomorrow_at(0):%Y-%m-%d}"
+    page = student.client.get(f"/bookings/{booking_id}/edit").text
+    assert [block[1] for block in read_calendar(page)[date]] == [720]
+    assert f'data-booking="{booking_id}"' in page       # calendar.js sends it for the other rooms
+    page = student.client.get(f"/rooms/calendar?room={room.id}&leave_out={booking_id}").text
+    assert [block[1] for block in read_calendar(page)[date]] == [720]
+
+
+def test_who_may_see_the_calendar(app, make_user, room):
+    address = f"/rooms/calendar?room={room.id}"
+    assert "/login" in app.test_client().get(address).location
+    for role in ("Student", "Staff", "Librarian"):
+        reply = make_user(role).client.get(address)
+        assert reply.status_code == 200 and "<html" not in reply.text
+        assert " style=" not in reply.text and "<script" not in reply.text      # the CSP blocks both
+
+
+def test_unknown_rooms(student):
+    for value in ("", "abc", "0", "999999999", "99999999999999999999"):
+        assert student.client.get(f"/rooms/calendar?room={value}").status_code == 404
+    assert student.client.get("/rooms/calendar?room=1&leave_out=abc").status_code == 200

@@ -14,7 +14,7 @@ from werkzeug.datastructures import CombinedMultiDict, MultiDict
 
 from app.auth import role_required
 from app.db import query, user_message
-from app.rooms import day_plan, get_settings, mysql_now, to_minutes
+from app.rooms import day_plan, get_settings, mysql_now, to_minutes, week_plan
 
 bp = Blueprint("bookings", __name__)
 
@@ -139,15 +139,18 @@ def save_booking(sql, first_values):
 def show_booking_form(title, values, booking=None, back_url=None):
     """booking and back_url are only for editing: the booking as it is now,
     and the page to return to."""
-    settings = get_settings()
-    choices = form_choices(settings, mysql_now())
+    settings, now = get_settings(), mysql_now()
+    choices = form_choices(settings, now)
     # Suggest a time for what the link or form did not fill in
     values = CombinedMultiDict([values, MultiDict(next_free_hour(choices))])
     # A room that was closed after it was booked is still shown when editing
     rooms = query("SELECT room_id, room_name, floor, capacity FROM Room "
                   "WHERE status = 'Active' OR room_id = %s ORDER BY room_name",
                   (values.get("room_id", type=int),))
-    return render_template("bookings/form.html", title=title, values=values, rooms=rooms,
+    room_id, week = values.get("room_id", type=int), None
+    if room_id in [room["room_id"] for room in rooms]:
+        week = week_plan(room_id, settings, now, booking["booking_id"] if booking else 0)
+    return render_template("bookings/form.html", title=title, values=values, rooms=rooms, week=week,
                            settings=settings, choices=choices, booking=booking, back_url=back_url)
 
 
