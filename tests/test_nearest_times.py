@@ -66,14 +66,15 @@ def suggestions(page):
 
 def test_exact_suggestions_if_only_one_room_fits(make_user, now, room, admin_sql):
     """Only this room has the amenity, so we know every time at which it is free."""
-    client = make_user().client
+    user = make_user()
+    client = user.client
     admin_sql("INSERT INTO Amenity (amenity_name) VALUES (%s)", (room.name,))
     amenity = admin_sql("SELECT amenity_id FROM Amenity WHERE amenity_name = %s", (room.name,))[0]["amenity_id"]
     admin_sql("INSERT INTO Room_Amenity VALUES (%s, %s)", (room.id, amenity))
     start = datetime.combine(now.date() + timedelta(days=1), time(14))
     admin_sql("INSERT INTO Booking (user_id, room_id, start_time, end_time, purpose) "
-              "SELECT MIN(user_id), %s, %s, %s, 'Until a quarter to 3' FROM `User`",
-              (room.id, start, start + timedelta(minutes=45)))
+              "VALUES (%s, %s, %s, %s, 'Until a quarter to 3')",
+              (user.id, room.id, start, start + timedelta(minutes=45)))
     try:
         page = client.get(search_url(start, start + timedelta(hours=1),
                                      f"&people=3&amenity={amenity}&sort=capacity")).text

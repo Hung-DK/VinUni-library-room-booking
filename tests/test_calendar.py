@@ -44,7 +44,8 @@ def minutes(moment):
 
 
 def is_free(blocks, start, end):
-    """The same decision as in calendar.js. The times are in minutes."""
+    """The decision of calendar.js, written again in Python, without the user's own bookings
+    in other rooms. These tests do not run calendar.js. The times are in minutes."""
     return not any(begin < start if kind == "later" else begin < end and stop > start
                    for kind, begin, stop, _ in blocks if kind != "mine")
 
@@ -245,8 +246,9 @@ def test_a_time_that_is_no_longer_offered_keeps_the_list_in_order(student, room,
 
 
 def test_suggests_an_hour_on_the_chosen_date(student, room, admin_sql, tomorrow_at):
-    add_booking(admin_sql, student, room, tomorrow_at(8))
-    date = f"{tomorrow_at(0):%Y-%m-%d}"
+    """The day after tomorrow: in the evening, tomorrow is suggested without a date too."""
+    add_booking(admin_sql, student, room, tomorrow_at(24 + 8))
+    date = f"{tomorrow_at(24):%Y-%m-%d}"
     assert chosen(student.client.get(f"/bookings/new?room_id={room.id}&date={date}").text) == (date, "09:00", "10:00")
 
 
