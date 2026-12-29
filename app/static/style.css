@@ -344,7 +344,19 @@ footer {
 .week-bar .conflict { fill: var(--red); }
 .week-bar text { fill: var(--navy); font-size: 0.75rem; font-weight: 600; text-anchor: middle; dominant-baseline: central; }
 
-.calendar-note { min-height: 1.5em; font-weight: 600; }
+/* The chosen time in words. It stays at the top of the screen while the user scrolls
+   through the calendar. */
+.calendar-note {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  min-height: 2rem;
+  margin: 0;
+  padding: 0.25rem 0;
+  background: #fff;
+  font-weight: 600;
+}
+
 .calendar-note.problem { color: #98161c; }
 
 .legend {
@@ -783,6 +795,8 @@ summary {
   .past-bookings .details { display: block; }
   .date-block { width: 3.6rem; height: 4.6rem; }
   .date-block strong { font-size: 1.4rem; }
+
+  .calendar-note { min-height: 3.5rem; }      /* two lines, so that the calendar does not move */
 
   .panel.auth { grid-template-columns: 1fr; }
 
