@@ -22,6 +22,7 @@ bp = Blueprint("bookings", __name__)
 SORT_COLUMNS = {"room_name": "Name", "floor": "Floor", "capacity": "Size"}
 
 PAST_BOOKINGS_SHOWN = 20
+PEOPLE_SHOWN = 8
 
 QUARTER, DAY = timedelta(minutes=15), timedelta(days=1)
 
@@ -98,6 +99,20 @@ def active_ban():
     rows = query("SELECT end_date FROM Ban WHERE user_id = %s "
                  "AND start_date <= NOW() AND end_date > NOW()", (g.user["user_id"],))
     return rows[0]["end_date"] if rows else None
+
+
+def booked_with_before():
+    """The people this user added to their own bookings, the most frequent first.
+    Someone else who added this user is not in the list."""
+    return query("""
+        SELECT u.full_name, u.email
+        FROM Booking b
+        JOIN Booking_Member m ON m.booking_id = b.booking_id
+        JOIN `User` u ON u.user_id = m.user_id
+        WHERE b.user_id = %s AND u.status = 'Active'
+        GROUP BY u.user_id
+        ORDER BY COUNT(*) DESC, MAX(b.start_time) DESC, u.full_name
+        LIMIT %s""", (g.user["user_id"], PEOPLE_SHOWN))
 
 
 # ---------- Search ----------
@@ -201,8 +216,10 @@ def show_booking_form(title, values, booking=None, back_url=None):
         suggestion = first_free_hour(week, choices["times"], values.get("date"))
     # Suggest a time for what the link or form did not fill in
     values = CombinedMultiDict([values, MultiDict(suggestion or next_hour(choices))])
+    people = [] if g.user["role"] == "Librarian" else booked_with_before()
     return render_template("bookings/form.html", title=title, values=values, rooms=rooms, week=week,
-                           settings=settings, choices=choices, booking=booking, back_url=back_url)
+                           settings=settings, choices=choices, booking=booking, back_url=back_url,
+                           people=people)
 
 
 @bp.route("/bookings/new", methods=["GET", "POST"])

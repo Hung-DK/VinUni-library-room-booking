@@ -508,7 +508,8 @@ footer {
 .facts li + li { margin-top: 0.9rem; }
 .facts .icon { margin-top: 0.2rem; color: var(--blue); }
 
-/* An amenity to tick: the checkbox is hidden, its label looks like a button */
+/* A choice to switch on and off. An amenity is a hidden checkbox, and this is its
+   label. A person to add to a booking is a real button with aria-pressed. */
 .chip {
   border: 1px solid #8494a7;
   background: #fff;
@@ -516,8 +517,13 @@ footer {
 }
 
 .btn.chip:hover { border-color: var(--navy); background: var(--sky); color: var(--navy); }
-.btn-check:checked + .chip { border-color: var(--navy); background: var(--navy); color: #fff; }
+.btn-check:checked + .chip,
+.btn.chip[aria-pressed="true"] { border-color: var(--navy); background: var(--navy); color: #fff; }
 .btn-check:checked + .chip::before { content: "\2713"; }
+
+/* The + and the check mark are equally wide, so the other buttons do not move */
+.chip[aria-pressed]::before { content: "+"; width: 1em; }
+.chip[aria-pressed="true"]::before { content: "\2713"; }
 .btn-check:focus-visible + .chip { outline: 3px solid var(--blue); outline-offset: 2px; }
 
 /* ---------- Librarian pages ---------- */

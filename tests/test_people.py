@@ -1,0 +1,99 @@
+"""The booking form suggests the people this user booked with before.
+
+The buttons work with JavaScript (people.js). These tests check who is in the list.
+"""
+
+import html
+import re
+
+import pytest
+from conftest import post
+
+
+@pytest.fixture
+def booked(admin_sql, room):
+    """Insert a booking of this user with these people, some days ago."""
+    def insert(user, *people, days_ago=1):
+        admin_sql("INSERT INTO Booking (user_id, room_id, start_time, end_time, purpose, status) "
+                  "SELECT %s, %s, day + INTERVAL 9 HOUR, day + INTERVAL 10 HOUR, 'Study', 'Completed' "
+                  "FROM (SELECT CURDATE() - INTERVAL %s DAY AS day) AS past", (user.id, room.id, days_ago))
+        booking_id = admin_sql("SELECT MAX(booking_id) AS id FROM Booking WHERE user_id = %s",
+                               (user.id,))[0]["id"]
+        for person in people:
+            admin_sql("INSERT INTO Booking_Member VALUES (%s, %s)", (booking_id, person.id))
+        return booking_id
+    return insert
+
+
+def suggested(page):
+    """The addresses on the buttons, in the order of the page."""
+    return [html.unescape(email) for email in re.findall(r'data-email="([^"]*)"', page)]
+
+
+def form(user, url="/bookings/new"):
+    reply = user.client.get(url)
+    assert reply.status_code == 200
+    return reply.text
+
+
+def test_most_frequent_people_first_then_the_latest(make_user, booked):
+    user, often, long_ago, recent = [make_user() for _ in range(4)]
+    booked(user, often, long_ago, days_ago=9)
+    booked(user, often, days_ago=8)
+    booked(user, recent, days_ago=2)
+    page = form(user)
+    assert suggested(page) == [often.email, recent.email, long_ago.email]
+    assert "People you booked with before" in page and "people.js" in page
+
+
+def test_at_most_eight_people(make_user, booked):
+    user = make_user()
+    booked(user, *[make_user() for _ in range(9)])
+    assert len(suggested(form(user))) == 8
+
+
+def test_only_people_this_user_added(make_user, booked):
+    """Being added by someone, or knowing someone who knows someone, is not enough."""
+    user, friend, stranger = make_user(), make_user(), make_user()
+    booked(user, friend)
+    booked(stranger, user, friend)
+    assert suggested(form(user)) == [friend.email]
+    assert suggested(form(friend)) == []
+
+
+def test_closed_accounts_are_left_out(make_user, booked, admin_sql):
+    user, active, closed = make_user(), make_user(), make_user()
+    booked(user, active, closed)
+    admin_sql("UPDATE `User` SET status = 'Inactive' WHERE user_id = %s", (closed.id,))
+    assert suggested(form(user)) == [active.email]
+
+
+def test_no_list_without_earlier_bookings(make_user):
+    page = form(make_user())
+    assert "People you booked with before" not in page and "people.js" not in page
+
+
+def test_list_stays_when_the_form_is_refused(make_user, booked):
+    user, friend = make_user(), make_user()
+    booked(user, friend)
+    reply = post(user.client, "/bookings/new", {"members": friend.email})
+    assert "Please choose a date" in reply.text and suggested(reply.text) == [friend.email]
+
+
+def test_librarian_does_not_see_who_someone_books_with(make_user, booked, admin_sql):
+    """Also not for a librarian who has bookings from before, as a student."""
+    user, friend, librarian = make_user(), make_user(), make_user()
+    booking_id = booked(user, friend)
+    booked(librarian, friend)
+    admin_sql("UPDATE `User` SET role = 'Librarian' WHERE user_id = %s", (librarian.id,))
+    page = form(librarian, f"/admin/bookings/{booking_id}/edit")
+    assert suggested(page) == [] and "people.js" not in page
+
+
+def test_names_are_escaped(make_user, booked, admin_sql):
+    user, friend = make_user(), make_user()
+    name = """Ann "Bo" O'Neil <b>x</b>"""
+    admin_sql("UPDATE `User` SET full_name = %s WHERE user_id = %s", (name, friend.id))
+    booked(user, friend)
+    page = form(user)
+    assert "<b>x" not in page and name in html.unescape(page) and suggested(page) == [friend.email]
