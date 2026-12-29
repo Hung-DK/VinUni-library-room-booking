@@ -5,7 +5,7 @@ from flask import Blueprint, g, render_template, request
 from app.auth import login_required
 from app.bookings import form_choices, my_bookings, next_hour
 from app.db import query
-from app.rooms import bookable_days, day_plan, get_settings, mysql_now, to_minutes
+from app.rooms import bookable_days, day_plan, get_settings, minutes_of, mysql_now, to_minutes
 
 bp = Blueprint("home", __name__)
 
@@ -15,7 +15,7 @@ def free_minutes(bookings, settings):
     opens, closes = to_minutes(settings["open_time"]), to_minutes(settings["close_time"])
     free = closes - opens
     for booking in bookings:
-        start, end = to_minutes(f"{booking['start']:%H:%M}"), to_minutes(f"{booking['end']:%H:%M}")
+        start, end = minutes_of(booking["start"]), minutes_of(booking["end"])
         # A booking can reach outside the opening hours, if these were changed later
         free -= max(min(end, closes) - max(start, opens), 0)
     return free
