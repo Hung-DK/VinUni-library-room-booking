@@ -64,53 +64,62 @@ def suggestions(page):
     return [(html.unescape(address), " ".join(html.unescape(text).split())) for address, text in links]
 
 
-def test_suggests_the_nearest_times(make_user, now, fill, free_rooms, setting):
-    """For several searches: look for the nearest times in another way and compare."""
+def test_exact_suggestions_if_only_one_room_fits(make_user, now, room, admin_sql):
+    """Only this room has the amenity, so we know every time at which it is free."""
     client = make_user().client
-    tomorrow = datetime.combine(now.date() + timedelta(days=1), time())
-    for days_ahead, first, last in [(7, "14:00", "15:00"),
-                                    (7, "08:00", "09:00"),      # there is no earlier time
-                                    (7, "20:00", "21:00"),      # there is no later time
-                                    (7, "10:15", "12:15"),
-                                    (2, "14:00", "15:00")]:     # there is at most one next day
-        setting("max_advance_days", str(days_ahead))
-        start, end = (datetime.combine(tomorrow, time.fromisoformat(text)) for text in (first, last))
-        fill(start, end)
-
-        def nearest(step, tries, enough):
-            times = [(start + number * step, end + number * step) for number in range(1, tries + 1)]
-            open_times = [(a, b) for a, b in times if OPENS <= a.time() and b.time() <= CLOSES
-                          and a.date() == b.date() and a <= now + timedelta(days=days_ahead)]
-            return [(a, b) for a, b in open_times if free_rooms(a, b)][:enough]
-
-        expected = []
-        for a, b in (nearest(timedelta(minutes=-15), 12, 1) + nearest(timedelta(minutes=15), 12, 1)
-                     + nearest(timedelta(days=1), 7, 3)):
-            day = "" if a.date() == start.date() else f"{a:%a %d %b}, "
-            rooms = free_rooms(a, b)
-            expected.append((search_url(a, b) + "&sort=room_name#results",
-                             f"{day}{a:%H:%M} to {b:%H:%M}, {rooms} room{'' if rooms == 1 else 's'}"))
-        page = client.get(search_url(start, end)).text
-        assert "0 free rooms" in page
-        assert sorted(suggestions(page)) == sorted(expected), (first, last)
-        assert expected, "this test needs at least one free room near a full hour"
-
-
-def test_a_suggestion_is_the_same_search_at_another_time(make_user, now, fill, admin_sql):
-    client = make_user().client
-    amenity = admin_sql("SELECT amenity_id FROM Room_Amenity JOIN Room USING (room_id) WHERE status = 'Active' "
-                        "GROUP BY amenity_id ORDER BY COUNT(*) DESC LIMIT 1")[0]["amenity_id"]
+    admin_sql("INSERT INTO Amenity (amenity_name) VALUES (%s)", (room.name,))
+    amenity = admin_sql("SELECT amenity_id FROM Amenity WHERE amenity_name = %s", (room.name,))[0]["amenity_id"]
+    admin_sql("INSERT INTO Room_Amenity VALUES (%s, %s)", (room.id, amenity))
     start = datetime.combine(now.date() + timedelta(days=1), time(14))
-    fill(start, start + timedelta(hours=1))
-    page = client.get(search_url(start, start + timedelta(hours=1),
-                                 f"&people=3&amenity={amenity}&sort=capacity")).text
-    assert suggestions(page)
-    for address, text in suggestions(page):
-        values = dict(parse_qsl(urlsplit(address).query))
-        assert (values["people"], values["amenity"], values["sort"]) == ("3", str(amenity), "capacity")
-        assert address.endswith("#results")
-        rooms = text.split(", ")[-1].replace("room", "free room")
-        assert f">{rooms}</h2>" in client.get(address).text, text
+    admin_sql("INSERT INTO Booking (user_id, room_id, start_time, end_time, purpose) "
+              "SELECT MIN(user_id), %s, %s, %s, 'Until a quarter to 3' FROM `User`",
+              (room.id, start, start + timedelta(minutes=45)))
+    try:
+        page = client.get(search_url(start, start + timedelta(hours=1),
+                                     f"&people=3&amenity={amenity}&sort=capacity")).text
+        days = [start + timedelta(days=number) for number in (1, 2, 3)]
+        assert [text for _, text in suggestions(page)] == [
+            "13:00 to 14:00, 1 room", "14:45 to 15:45, 1 room",
+            *(f"{day:%a %d %b}, 14:00 to 15:00, 1 room" for day in days)]
+        for address, text in suggestions(page):     # the same search at another time
+            assert dict(parse_qsl(urlsplit(address).query)).items() >= {
+                "people": "3", "amenity": str(amenity), "sort": "capacity"}.items()
+            assert address.endswith("#results") and ">1 free room</h2>" in client.get(address).text, text
+    finally:
+        admin_sql("DELETE FROM Room_Amenity WHERE amenity_id = %s", (amenity,))
+        admin_sql("DELETE FROM Amenity WHERE amenity_id = %s", (amenity,))
+
+
+@pytest.mark.parametrize("first, last, days_ahead", [
+    ("14:00", "15:00", 7),
+    ("08:00", "09:00", 7),      # there is no earlier time
+    ("20:00", "21:00", 7),      # there is no later time
+    ("10:15", "12:15", 7),
+    ("14:00", "15:00", 2)])     # there is at most one next day
+def test_nearest_times_in_a_full_library(make_user, now, fill, free_rooms, setting, first, last, days_ahead):
+    """Look for the nearest times in another way and compare the whole list."""
+    setting("max_advance_days", str(days_ahead))
+    tomorrow = now.date() + timedelta(days=1)
+    start, end = (datetime.combine(tomorrow, time.fromisoformat(text)) for text in (first, last))
+    fill(start, end)
+
+    def nearest(step, tries, enough):
+        times = [(start + number * step, end + number * step) for number in range(1, tries + 1)]
+        return [(a, b) for a, b in times if a.date() == b.date() and OPENS <= a.time() and b.time() <= CLOSES
+                and a <= now + timedelta(days=days_ahead) and free_rooms(a, b)][:enough]
+
+    expected = []
+    for a, b in (nearest(timedelta(minutes=-15), 12, 1) + nearest(timedelta(minutes=15), 12, 1)
+                 + nearest(timedelta(days=1), 7, 3)):
+        day = "" if a.date() == tomorrow else f"{a:%a %d %b}, "
+        rooms = free_rooms(a, b)
+        expected.append((search_url(a, b) + "&sort=room_name#results",
+                         f"{day}{a:%H:%M} to {b:%H:%M}, {rooms} room{'' if rooms == 1 else 's'}"))
+    page = make_user().client.get(search_url(start, end)).text
+    assert "0 free rooms" in page
+    assert [text for _, text in suggestions(page)] == [text for _, text in expected]
+    assert [sorted(address.split("&")) for address, _ in suggestions(page)] == \
+        [sorted(address.split("&")) for address, _ in expected]
 
 
 def test_group_that_is_too_large_for_every_room(make_user, now, monkeypatch):
@@ -143,3 +152,16 @@ def test_only_a_refused_time_is_left_out(make_user, now, monkeypatch):
     monkeypatch.setattr(bookings, "find_rooms", find_rooms)
     start = datetime.combine(now.date() + timedelta(days=1), time(14))
     assert make_user().client.get(search_url(start, start + timedelta(hours=1))).status_code == 500
+
+
+def test_a_refused_time_does_not_end_the_search(monkeypatch):
+    """Like a library that closes from 12:00 to 13:00."""
+    def find_rooms(start, *others):
+        if start.hour == 12:
+            raise mysql.connector.DatabaseError(errno=1644)
+        return ["a room"] if start.hour == 13 else []
+    monkeypatch.setattr(bookings, "find_rooms", find_rooms)
+    eleven = datetime(2026, 12, 30, 11)
+    found = bookings.other_times(eleven, eleven + timedelta(hours=1), 2, [],
+                                 step=timedelta(minutes=15), tries=12, enough=1)
+    assert found == [{"start": eleven.replace(hour=13), "end": eleven.replace(hour=14), "free": 1}]
