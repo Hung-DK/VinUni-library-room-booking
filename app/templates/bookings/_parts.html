@@ -95,5 +95,6 @@
       {%- if booking.members %}, with {{ booking.members }}{% endif %}</p>
     {{ caller() }}
   </div>
+  {% if booking.is_current %}{{ ui.room_plan(booking) }}{% endif %}
 </div>
 {% endmacro %}
