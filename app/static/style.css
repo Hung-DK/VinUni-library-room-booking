@@ -419,6 +419,35 @@ footer {
 .hero p { color: #fff; }
 .hero .panel { border: 0; }
 
+/* The days to choose from: one row, which scrolls sideways if it is too long */
+.days {
+  display: flex;
+  gap: 0.5rem;
+  margin: 0 -5px 1rem;
+  padding: 5px;             /* or the outline of a focused link is cut off */
+  overflow-x: auto;
+}
+
+.days a {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: center;
+  min-width: 4.25rem;
+  padding: 0.4rem 0.5rem;
+  border: 1px solid #8494a7;
+  border-radius: var(--bs-border-radius);
+  background: #fff;
+  color: var(--navy);
+  font-size: 0.9rem;
+  line-height: 1.35;
+  text-decoration: none;
+}
+
+.days a:hover { background: var(--sky); }
+.days a[aria-current] { border-color: var(--navy); background: var(--navy); color: #fff; }
+#day { scroll-margin: 4rem; }     /* leave the heading and the next days visible */
+
 /* ---------- Bookings ---------- */
 
 .booking {
