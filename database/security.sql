@@ -113,7 +113,9 @@ GRANT SELECT (user_id, full_name, email, role, status), UPDATE (role, status)
 
 -- ---------- lib_report: reports page ---------------------------------
 
-GRANT SELECT ON vw_daily_room_usage TO role_lib_report;
-GRANT SELECT ON vw_hourly_usage     TO role_lib_report;
-GRANT SELECT ON vw_monthly_usage    TO role_lib_report;
-GRANT SELECT ON vw_user_penalties   TO role_lib_report;
+GRANT SELECT ON vw_daily_room_usage  TO role_lib_report;
+GRANT SELECT ON vw_room_open_minutes TO role_lib_report;
+GRANT SELECT ON vw_hourly_usage      TO role_lib_report;
+GRANT SELECT ON vw_monthly_usage     TO role_lib_report;
+GRANT SELECT ON vw_yearly_usage      TO role_lib_report;
+GRANT SELECT ON vw_user_penalties    TO role_lib_report;
