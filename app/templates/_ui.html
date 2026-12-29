@@ -44,7 +44,8 @@
 {% macro room_card(room, link, label='') %}
 <li class="room-card">
   <div class="about">
-    <a class="name" href="{{ link }}">{{ room.room_name }}</a>
+    {# The whole card opens this link, except its buttons #}
+    <a class="name stretched-link" href="{{ link }}">{{ room.room_name }}</a>
     {{ room_facts(room) }}
   </div>
   {{ room_plan(room, label_space=true) }}

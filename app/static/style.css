@@ -513,6 +513,7 @@ footer :focus-visible { outline-color: #fff; }
 }
 
 .room-card {
+  position: relative;
   display: grid;
   grid-template: "picture" auto "about" 1fr "foot" auto / minmax(0, 1fr);
   overflow: hidden;
@@ -521,8 +522,10 @@ footer :focus-visible { outline-color: #fff; }
   background: #fff;
 }
 
+.room-card:hover { border-color: var(--edge); }
 .room-card .about { grid-area: about; padding: 0.9rem 1rem 0; }
 .room-card .foot { grid-area: foot; padding: 0.75rem 1rem 1rem; }
+.room-card .foot .btn { position: relative; z-index: 2; }      /* above the link of the card */
 .room-card .name { color: var(--navy); font: 700 1.2rem/1.4 var(--heading-font); text-decoration: none; }
 .room-card .name:hover { text-decoration: underline; }
 .room-card > .status { grid-area: picture; place-self: start; margin: 0.6rem; }
