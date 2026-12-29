@@ -97,7 +97,7 @@
           {# The rest of the search is only in the address of this page #}
           <a class="btn btn-outline-primary" href="{{ url_for('bookings.search', _anchor='results', date=values.date,
               start=values.start, end=values.end, people=request.args.get('people'),
-              amenity=request.args.getlist('amenity'), sort=request.args.get('sort')) }}">Back to search</a>
+              amenity=request.args.getlist('amenity'), sort=request.args.get('sort')) }}">Other free rooms</a>
           {% endif %}
         </div>
       </div>
