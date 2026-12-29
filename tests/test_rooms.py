@@ -54,6 +54,8 @@ def test_home_says_how_long_a_room_is_free(make_user, room, now, open_all_day, i
     row = row_of(room, user.client.get("/").text)
     assert "Free until closing" in row and 'aria-label="No bookings"' in row
     start = quarter(now, more=1)
+    if start.day != now.day:
+        pytest.skip("too close to midnight for this test")
     insert_booking(user, start)
     assert f"Free until {start:%H:%M}" in row_of(room, user.client.get("/").text)
 

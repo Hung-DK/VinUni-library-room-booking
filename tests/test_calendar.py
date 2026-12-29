@@ -282,12 +282,16 @@ def test_suggests_an_hour_on_the_last_day(app, student, room, admin_sql, now, cl
     assert suggestion["start"] == first and to_minutes(suggestion["end"]) == to_minutes(first) + 60
 
 
-def test_suggests_no_hour_in_which_i_am_in_another_room(make_user, room, busy_room, admin_sql, tomorrow_at):
+def test_suggests_no_hour_in_which_i_am_in_another_room(make_user, room, admin_sql, tomorrow_at):
     creator, member = make_user(), make_user()
     add_booking(admin_sql, creator, room, tomorrow_at(8), hours=5, members=[member])
+    free_at_one = admin_sql(
+        "SELECT room_id FROM Room r WHERE status = 'Active' AND room_id <> %s AND NOT EXISTS ("
+        "SELECT * FROM Booking b WHERE b.room_id = r.room_id AND b.status IN ('Confirmed', 'CheckedIn') "
+        "AND b.start_time < %s AND b.end_time > %s)", (room.id, tomorrow_at(14), tomorrow_at(13)))[0]["room_id"]
     for user in (creator, member):
-        page = user.client.get(f"/bookings/new?room_id={busy_room}&date={tomorrow_at(0):%Y-%m-%d}").text
-        assert chosen(page)[1] >= "13:00"
+        page = user.client.get(f"/bookings/new?room_id={free_at_one}&date={tomorrow_at(0):%Y-%m-%d}").text
+        assert chosen(page)[1] == "13:00"
 
 
 def test_a_closed_room_is_not_offered(student, room, admin_sql, tomorrow_at):
