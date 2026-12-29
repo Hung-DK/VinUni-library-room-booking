@@ -216,10 +216,9 @@ def show_booking_form(title, values, booking=None, back_url=None):
         suggestion = first_free_hour(week, choices["times"], values.get("date"))
     # Suggest a time for what the link or form did not fill in
     values = CombinedMultiDict([values, MultiDict(suggestion or next_hour(choices))])
-    people = [] if g.user["role"] == "Librarian" else booked_with_before()
     return render_template("bookings/form.html", title=title, values=values, rooms=rooms, week=week,
                            settings=settings, choices=choices, booking=booking, back_url=back_url,
-                           people=people)
+                           people=booked_with_before())
 
 
 @bp.route("/bookings/new", methods=["GET", "POST"])

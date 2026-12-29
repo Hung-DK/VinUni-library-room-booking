@@ -73,6 +73,7 @@ def test_only_the_count_without_earlier_bookings(make_user):
     page = form(make_user())
     assert "People you booked with before" not in page
     assert 'id="people-count"' in page and "people.js" in page
+    assert 'id="people-tools" hidden' in page       # people.js shows it
 
 
 def test_list_stays_when_the_form_is_refused(make_user, booked):
