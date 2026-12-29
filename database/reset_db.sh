@@ -8,7 +8,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ENV_FILE="${ENV_FILE:-$SCRIPT_DIR/../.env}"
 
 # Load order matters: seed data goes in before triggers exist (see README).
-FILES=(schema.sql seed.sql procedures.sql views.sql)
+FILES=(schema.sql seed.sql procedures.sql views.sql security.sql)
 
 die() { echo "error: $*" >&2; exit 1; }
 
@@ -27,13 +27,18 @@ DB_USER="$(env_value DB_USER)"
 DB_PASSWORD="$(env_value DB_PASSWORD)"
 DB_NAME="$(env_value DB_NAME)"
 PASSWORD_KEY="$(env_value PASSWORD_KEY)"
+DB_ADMIN_PASSWORD="$(env_value DB_ADMIN_PASSWORD)"
+DB_MEMBER_PASSWORD="$(env_value DB_MEMBER_PASSWORD)"
+DB_LIBRARIAN_PASSWORD="$(env_value DB_LIBRARIAN_PASSWORD)"
+DB_REPORT_PASSWORD="$(env_value DB_REPORT_PASSWORD)"
 
 [[ -n "$DB_HOST" && -n "$DB_USER" && -n "$DB_NAME" ]] \
     || die "DB_HOST, DB_USER and DB_NAME must be set in $ENV_FILE"
 [[ "$DB_NAME" =~ ^[A-Za-z0-9_]+$ ]] \
     || die "DB_NAME may only contain letters, digits and underscores"
-[[ -n "$PASSWORD_KEY" ]] \
-    || die "PASSWORD_KEY must be set in $ENV_FILE (see database/README.md)"
+for name in PASSWORD_KEY DB_ADMIN_PASSWORD DB_MEMBER_PASSWORD DB_LIBRARIAN_PASSWORD DB_REPORT_PASSWORD; do
+    [[ -n "${!name}" ]] || die "$name must be set in $ENV_FILE (see database/README.md)"
+done
 [[ -f "$SCRIPT_DIR/schema.sql" ]] || die "schema.sql not found; nothing to build"
 
 # Pass credentials through a private temp file, not the command line.
@@ -49,13 +54,25 @@ run_mysql() {
     mysql --defaults-extra-file="$CNF" --init-command="SET time_zone='+07:00'" "$@"
 }
 
-# seed.sql encrypts the password hashes with @password_key. The key is sent as
-# hex, so no character in it needs escaping, and in the same connection.
+# Print "SET @name = value;". The value is sent as hex, so no character in it
+# needs escaping.
+set_variable() {
+    printf "SET @%s = X'%s'; " "$1" "$(printf '%s' "$2" | od -An -v -tx1 | tr -d ' \n')"
+}
+
+# A variable only lasts for one connection, so each file is sent together with
+# the variables it needs.
 load_seed() {
-    local key_hex
-    key_hex="$(printf '%s' "$PASSWORD_KEY" | od -An -v -tx1 | tr -d ' \n')"
-    { printf "SET @password_key = X'%s'; " "$key_hex"; cat "$SCRIPT_DIR/seed.sql"; } \
-        | run_mysql "$DB_NAME"
+    { set_variable password_key "$PASSWORD_KEY"
+      cat "$SCRIPT_DIR/seed.sql"; } | run_mysql "$DB_NAME"
+}
+
+load_security() {
+    { set_variable admin_password "$DB_ADMIN_PASSWORD"
+      set_variable member_password "$DB_MEMBER_PASSWORD"
+      set_variable librarian_password "$DB_LIBRARIAN_PASSWORD"
+      set_variable report_password "$DB_REPORT_PASSWORD"
+      cat "$SCRIPT_DIR/security.sql"; } | run_mysql "$DB_NAME"
 }
 
 echo "Recreating database '$DB_NAME' on $DB_HOST"
@@ -70,6 +87,8 @@ for f in "${FILES[@]}"; do
     echo "Loading $f"
     if [[ "$f" == seed.sql ]]; then
         load_seed
+    elif [[ "$f" == security.sql ]]; then
+        load_security
     else
         run_mysql "$DB_NAME" < "$SCRIPT_DIR/$f"
     fi

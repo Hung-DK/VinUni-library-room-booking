@@ -4,7 +4,7 @@
 --
 -- Creates the 11 tables and the default system settings.
 -- Secondary indexes and views are in views.sql.
--- Load order: schema.sql, seed.sql, procedures.sql, views.sql
+-- Load order: schema.sql, seed.sql, procedures.sql, views.sql, security.sql
 -- =====================================================================
 
 -- ---------- Users ----------------------------------------------------
