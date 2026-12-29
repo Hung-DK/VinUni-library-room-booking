@@ -45,7 +45,14 @@
 {% endif %}
 <div class="past-bookings">
   {% for booking in past %}
-  {% call parts.booking_card(booking) %}{% endcall %}
+  {% call parts.booking_card(booking) %}
+  {% if booking.is_creator and not ban_end %}
+  <div class="actions">
+    <a class="btn btn-link px-0" aria-label="Book again: {{ booking.room_name }}, {{ booking.start_time.strftime('%d %B') }}"
+       href="{{ url_for('bookings.new', again=booking.booking_id) }}">Book again</a>
+  </div>
+  {% endif %}
+  {% endcall %}
   {% endfor %}
 </div>
 {% endif %}

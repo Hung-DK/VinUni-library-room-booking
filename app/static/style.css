@@ -500,6 +500,18 @@ footer {
 
 .past-bookings .date-block { background: var(--busy-soft); color: var(--ink); }
 
+/* "Book again" is beside the text, so that the list does not get longer */
+.past-bookings .details {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-content: start;
+  column-gap: 1rem;
+}
+
+.past-bookings .details > p { grid-column: 1; }
+.past-bookings .booking-top { grid-column: 1 / -1; }
+.past-bookings .actions { grid-area: 2 / 2 / span 2; align-self: center; }
+
 .facts {
   margin: 0;
   padding: 0;
@@ -764,6 +776,7 @@ summary {
   .numbers .bar { display: none; }      /* the numbers need the space */
 
   .booking { gap: 0.9rem; }
+  .past-bookings .details { display: block; }
   .date-block { width: 3.6rem; height: 4.6rem; }
   .date-block strong { font-size: 1.4rem; }
 

@@ -222,9 +222,44 @@ def show_booking_form(title, values, booking=None, back_url=None):
                            people=booked_with_before())
 
 
+def booking_values(booking):
+    """The values for the booking form that describe this booking."""
+    members = find_members(booking["booking_id"])
+    return MultiDict({
+        "room_id": booking["room_id"], "date": f"{booking['start_time']:%Y-%m-%d}",
+        "start": f"{booking['start_time']:%H:%M}", "end": f"{booking['end_time']:%H:%M}",
+        "purpose": booking["purpose"], "members": "\n".join(row["email"] for row in members)})
+
+
+def next_same_weekday(start, now, days_ahead):
+    """When to suggest the time of an old booking again: on the next same weekday.
+
+    If that is more than days_ahead away, it cannot be booked yet. Then it is
+    the first day on which this time is not over: today or tomorrow.
+    """
+    first = now.replace(hour=start.hour, minute=start.minute, second=0)
+    if first <= now:
+        first += timedelta(days=1)
+    same_weekday = first + timedelta(days=(start.weekday() - first.weekday()) % 7)
+    return same_weekday if same_weekday <= now + timedelta(days=days_ahead) else first
+
+
+def book_again(booking):
+    """The form for a new booking, filled in like an old one. It books nothing yet."""
+    values = booking_values(booking)
+    date = next_same_weekday(booking["start_time"], mysql_now(), int(get_settings()["max_advance_days"]))
+    values["date"] = f"{date:%Y-%m-%d}"
+    if booking["room_status"] != "Active":
+        flash(f"{booking['room_name']} cannot be booked now. Please choose another room.", "warning")
+        values["room_id"] = ""
+    return show_booking_form("Book a room", values)
+
+
 @bp.route("/bookings/new", methods=["GET", "POST"])
 def new():
     if request.method == "GET":
+        if "again" in request.args:
+            return book_again(own_booking(request.args.get("again", type=int)))
         return show_booking_form("Book a room", request.args)
     if save_booking("CALL sp_create_booking(%s, %s, %s, %s, %s, %s)", (g.user["user_id"],)):
         flash("Your room is booked.", "success")
@@ -235,7 +270,7 @@ def new():
 def find_booking(booking_id):
     """One booking with its room and creator, or 404."""
     rows = query("""
-        SELECT b.booking_id, b.user_id, b.room_id, r.room_name, r.floor,
+        SELECT b.booking_id, b.user_id, b.room_id, r.room_name, r.floor, r.status AS room_status,
                b.start_time, b.end_time, b.purpose, b.status, b.created_at,
                c.full_name AS creator, c.email AS creator_email,
                b.status = 'Confirmed' AND b.start_time > NOW() AS can_change,
@@ -265,12 +300,7 @@ def edit_booking(booking, back_url):
             flash("The booking is changed.", "success")
             return redirect(back_url)
         return show_booking_form("Edit booking", request.form, booking, back_url)
-    members = find_members(booking["booking_id"])
-    return show_booking_form("Edit booking", MultiDict({
-        "room_id": booking["room_id"], "date": f"{booking['start_time']:%Y-%m-%d}",
-        "start": f"{booking['start_time']:%H:%M}", "end": f"{booking['end_time']:%H:%M}",
-        "purpose": booking["purpose"], "members": "\n".join(row["email"] for row in members)}),
-        booking, back_url)
+    return show_booking_form("Edit booking", booking_values(booking), booking, back_url)
 
 
 def cancel_booking(booking, back_url):

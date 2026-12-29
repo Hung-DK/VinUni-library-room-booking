@@ -1,4 +1,4 @@
-"""The booking cards: check-in times and the calendar file."""
+"""The booking cards: check-in times, the calendar file, and booking again."""
 
 import html
 import re
@@ -8,6 +8,7 @@ import mysql.connector
 import pytest
 from conftest import log_in, post
 
+from app.bookings import next_same_weekday
 from app.db import connect, run
 
 
@@ -202,3 +203,126 @@ def test_no_calendar_file_for_a_booking_that_is_over(make_user, add_booking, now
         booking_id = add_booking(user, **changes)
         assert user.client.get(f"/bookings/{booking_id}/calendar.ics").status_code == 404
     assert "calendar.ics" not in user.client.get("/bookings").text
+
+
+# ---------- Book again ----------
+
+@pytest.fixture
+def old_booking(add_booking, now):
+    """Insert a booking that ended 9 days ago."""
+    start = now.replace(hour=14, minute=30, second=0) - timedelta(days=9)
+
+    def insert(user, *members, **changes):
+        return add_booking(user, *members, **{"start": start, "status": "Completed", **changes})
+    insert.start = start
+    return insert
+
+
+def form_values(page):
+    """What the browser sends if the user changes nothing in the booking form."""
+    def chosen(name):
+        options = re.search(rf'<select[^>]*name="{name}".*?</select>', page, re.S).group()
+        return re.search(r'<option (?:value="(\d*)" )?selected>\s*([^<\n]*)', options)
+
+    room = chosen("room_id")
+    return {"room_id": room[1] if room else "",
+            "date": re.search(r'name="date" value="([^"]*)"', page)[1],
+            "start": chosen("start")[2], "end": chosen("end")[2],
+            "purpose": html.unescape(re.search(r'name="purpose"[^>]*value="([^"]*)"', page)[1]),
+            "members": html.unescape(re.search(r'name="members"[^>]*>([^<]*)<', page)[1])}
+
+
+def test_book_again(make_user, room, old_booking, admin_sql, now):
+    user, *friends = [make_user() for _ in range(3)]
+    old_booking(user, *friends, purpose='Thesis & "slides"')
+    page = user.client.get("/bookings").text
+    link = re.search(r'href="(/bookings/new\?[^"]*)"', page)[1]
+    assert re.fullmatch(r"/bookings/new\?again=\d+", link)     # no email address in the address
+
+    form = form_values(user.client.get(link).text)
+    day = datetime.strptime(form["date"], "%Y-%m-%d")
+    assert day.weekday() == old_booking.start.weekday()
+    assert now < day.replace(hour=14, minute=30) <= now + timedelta(days=7)
+    assert form == {"room_id": str(room.id), "date": form["date"], "start": "14:30", "end": "15:30",
+                    "purpose": 'Thesis & "slides"', "members": "\n".join(sorted(f.email for f in friends))}
+
+    count = "SELECT COUNT(*) AS n FROM Booking WHERE user_id = %s"
+    assert admin_sql(count, (user.id,))[0]["n"] == 1        # opening the form books nothing
+    assert post(user.client, link, form).location == "/bookings"
+    new = admin_sql("SELECT * FROM Booking WHERE user_id = %s ORDER BY booking_id DESC LIMIT 1", (user.id,))[0]
+    assert (new["room_id"], new["start_time"], new["status"]) == \
+        (room.id, day.replace(hour=14, minute=30), "Confirmed")
+
+
+def test_next_same_weekday():
+    """Every hour of a week, for old bookings on every weekday."""
+    week = [datetime(2026, 12, 28) + timedelta(hours=hour) for hour in range(7 * 24)]
+    for now in (moment + timedelta(minutes=5) for moment in week):
+        for start in (datetime(2026, 11, day, 14, 30) for day in range(2, 9)):
+            day = next_same_weekday(start, now, 7)
+            assert (day.weekday(), day.hour, day.minute) == (start.weekday(), 14, 30)
+            assert now < day < now + timedelta(days=7)      # the next one, not a later one
+
+
+def test_next_same_weekday_that_is_too_far_ahead():
+    """Then it is the first day on which the time is not over yet."""
+    thursday = datetime(2026, 12, 31, 12, 0)
+    for start, expected in ((datetime(2026, 12, 21, 14, 30), datetime(2026, 12, 31, 14, 30)),
+                            (datetime(2026, 12, 21, 9, 0), datetime(2027, 1, 1, 9, 0))):
+        assert next_same_weekday(start, thursday, 3) == expected
+
+
+def test_book_again_follows_the_booking_window(make_user, old_booking, setting, now):
+    setting("max_advance_days", "1")
+    user = make_user()
+    form = form_values(user.client.get(f"/bookings/new?again={old_booking(user)}").text)
+    first = now if now < now.replace(hour=14, minute=30, second=0) else now + timedelta(days=1)
+    assert (form["date"], form["start"]) == (f"{first:%Y-%m-%d}", "14:30")
+
+
+def test_book_again_in_a_room_that_is_closed_now(make_user, room, old_booking, admin_sql):
+    user, friend = make_user(), make_user()
+    booking_id = old_booking(user, friend)
+    admin_sql("UPDATE Room SET status = 'Inactive' WHERE room_id = %s", (room.id,))
+    reply = user.client.get(f"/bookings/new?again={booking_id}")
+    assert reply.status_code == 200
+    assert f"{room.name} cannot be booked now. Please choose another room." in text_of(reply.text)
+    form = form_values(reply.text)
+    assert form["room_id"] == "" and form["start"] == "14:30" and form["members"] == friend.email
+    assert f'value="{room.id}"' not in reply.text       # and it is not in the list of rooms
+
+
+def test_book_again_with_someone_whose_account_is_inactive(make_user, old_booking, admin_sql):
+    """Rule 16: they cannot book, but they can still be in someone else's booking."""
+    user, friend = make_user(), make_user()
+    link = f"/bookings/new?again={old_booking(user, friend)}"
+    admin_sql("UPDATE `User` SET status = 'Inactive' WHERE user_id = %s", (friend.id,))
+    form = form_values(user.client.get(link).text)
+    assert form["members"] == friend.email
+    assert post(user.client, link, form).location == "/bookings"
+
+
+def test_only_the_creator_can_book_again(client, make_user, old_booking):
+    user, member = make_user(), make_user()
+    link = f"/bookings/new?again={old_booking(user, member)}"
+    assert "Book again" in user.client.get("/bookings").text
+    assert "Book again" not in member.client.get("/bookings").text
+    for person in (member, make_user()):
+        assert person.client.get(link).status_code == 404
+    assert make_user("Librarian").client.get(link).status_code == 403
+    for odd in ("", "x", "0", "-1", "9" * 30):
+        assert user.client.get(f"/bookings/new?again={odd}").status_code == 404
+
+    login = client.get(link).location       # after the login, the link still works
+    assert log_in(client, "student.demo@vinuni.edu.vn", url=login).location == link
+
+
+def test_no_book_again_for_current_bookings_or_a_banned_user(make_user, add_booking, old_booking, admin_sql):
+    user = make_user()
+    add_booking(user)
+    assert "Book again" not in user.client.get("/bookings").text
+    old_booking(user, status="Cancelled")
+    assert user.client.get("/bookings").text.count(">Book again<") == 1
+    admin_sql("INSERT INTO Ban (user_id, start_date, end_date, reason) "
+              "VALUES (%s, NOW(), NOW() + INTERVAL 1 DAY, 'Test')", (user.id,))
+    assert "Book again" not in user.client.get("/bookings").text
