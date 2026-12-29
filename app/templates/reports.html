@@ -12,9 +12,9 @@
 </div>
 {% endmacro %}
 
-{# A small bar in a table: share is how much of the full width it fills, in % #}
-{% macro bar(share) %}
-<td class="bar" aria-hidden="true"><svg><rect width="{{ share }}%" height="100%" rx="2"/></svg></td>
+{# A small bar in a table. The largest number of the table fills the whole width. #}
+{% macro bar(number, largest) %}
+<td class="bar" aria-hidden="true"><svg><rect width="{{ (100 * number / largest) | round(1) }}%" height="100%" rx="2"/></svg></td>
 {% endmacro %}
 
 {% block content %}
@@ -93,16 +93,18 @@
       <p class="muted">
         {%- if busiest %}The busiest time is {{ busiest.weekday }} from {{ busiest.hour }}:00 to
         {{ busiest.hour + 1 }}:00: {{ '%.0f' | format(busiest.value) }}% of the room time is used. {% endif -%}
-        All numbers are percentages.</p>
+        All numbers are percentages, and darker is busier.</p>
       <table class="heat" id="hours">
         <thead><tr><th scope="col">From</th>
           {% for name in weekdays %}<th scope="col"><abbr title="{{ name }}">{{ name[:3] }}</abbr></th>{% endfor %}</tr></thead>
         <tbody>
+          {% set most = [busiest.value | round, 1] | max if busiest else 1 %}
           {% for hour, values in hours.items() %}
           <tr><th scope="row">{{ hour }}:00</th>
             {% for value in values %}
             {% if value is none %}<td>–</td>
-            {% else %}{% set number = value | round | int %}<td class="heat-{{ [number // 10, 7] | min }}">{{ number }}</td>{% endif %}
+            {# 8 colours, from 0 to 7: the busiest hour gets the darkest one #}
+            {% else %}{% set number = value | round | int %}<td class="heat-{{ (7 * number / most) | round | int }}">{{ number }}</td>{% endif %}
             {% endfor %}</tr>
           {% endfor %}
         </tbody>
@@ -117,9 +119,10 @@
         <thead><tr><th scope="col">Room</th><td class="bar"></td><th scope="col">Time used</th>
           <th scope="col">Bookings</th><th scope="col">No-shows</th></tr></thead>
         <tbody>
+          {% set most = rooms | map(attribute='occupancy') | max or 1 %}
           {% for room in rooms %}
           <tr><th scope="row"><span class="muted">{{ room.place }}.</span> {{ room.room_name }}</th>
-            {{ bar(room.occupancy) }}
+            {{ bar(room.occupancy, most) }}
             <td>{% if room.open_minutes %}{{ '%.1f' | format(room.occupancy) }}%{% else %}Not active{% endif %}</td>
             <td>{{ room.bookings }}</td><td>{{ room.no_shows }}</td></tr>
           {% endfor %}
@@ -144,7 +147,7 @@
           {% set most = months | map(attribute='total_bookings') | max %}
           {% for month in months %}
           <tr><th scope="row">{{ month.first_day.strftime('%b %Y') }}{{ '*' if month.not_full }}</th>
-            {{ bar(100 * month.total_bookings / most) }}
+            {{ bar(month.total_bookings, most) }}
             <td>{{ '{:,}'.format(month.total_bookings) }}</td>
             <td>{{ '–' if month.change_from_previous_month is none else '{:+,}'.format(month.change_from_previous_month) }}</td>
             <td>{{ '%.1f' | format(month.no_show_pct) }}%</td><td>{{ '{:,}'.format(month.year_to_date_bookings) }}</td></tr>

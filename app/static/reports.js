@@ -29,6 +29,7 @@ new Chart("bookings-chart", {
   },
   options: {
     maxBarThickness: 24,
+    elements: { bar: { borderColor: "#fff", borderWidth: { top: 1 } } },      // a thin line between the parts of a bar
     scales: {
       x: { ...dayAxis, stacked: true },
       y: { stacked: true, ticks: { precision: 0, maxTicksLimit: 6 }, grid: { color: colour("--grid") }, border: { display: false } },
@@ -57,8 +58,8 @@ new Chart("time-chart", {
       x: dayAxis,
       y: {
         min: 0,
-        suggestedMax: 100,      // more is possible for older days, if the opening hours get shorter
-        ticks: { stepSize: 25, callback: (value) => `${value}%` },
+        suggestedMax: 10,       // the axis ends a bit above the busiest day, but not below 10%
+        ticks: { maxTicksLimit: 6, callback: (value) => `${value}%` },
         grid: { color: colour("--grid") },
         border: { display: false },
       },

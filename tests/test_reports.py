@@ -271,10 +271,10 @@ def test_busiest_hours(closed_rooms, read_report, today, bookings, admin_sql, se
     assert any(f"The busiest time is {calendar.day_name[weekday]} from {hour}:00 to {hour + 1}:00: "
                f"{value:.0f}% of the room time is used." in text_of(page)
                for (hour, weekday), value in values.items() if value == max(values.values()))
-    # A new colour for every 10%, up to 70%
-    colours = re.findall(r'<td class="heat-(\d)">(\d+)</td>', page)
-    assert len(colours) == len(values)
-    assert all(int(colour) == min(int(number) // 10, 7) for colour, number in colours)
+    # The busiest hour has the darkest of the 8 colours, and the others follow in proportion
+    colours = [int(colour) for colour in re.findall(r'<td class="heat-(\d)">\d+</td>', page)]
+    numbers = [round(value) for value in values.values()]
+    assert colours == [round(7 * number / max(numbers)) for number in numbers]
 
 
 def test_weekdays_outside_the_period_have_no_number(read_report, today):
@@ -304,9 +304,18 @@ def test_most_used_rooms(closed_rooms, read_report, today, bookings, admin_sql):
         assert int(place) == 1 + sum(other > used for other in minutes), room
     places = [int(row[0].split(".")[0]) for row in rows]
     assert places == sorted(places)
-    # The bars show the same percentages. A room that is closed now has an empty bar.
-    assert bars(page, "rooms") == pytest.approx(
-        [0 if row[2] == "Not active" else float(row[2].rstrip("%")) for row in rows], abs=0.051)
+    # The most used room has the longest bar. A room that is closed now has an empty bar.
+    lengths = [0 if row[2] == "Not active" else expected[row[0].split(". ")[1]][0] for row in rows]
+    assert bars(page, "rooms") == pytest.approx([100 * used / max(lengths) for used in lengths], abs=0.051)
+
+
+@pytest.mark.parametrize("older_bookings", [1], indirect=True)
+def test_a_day_without_any_booking(older_bookings, read_report, admin_sql):
+    """There is no busiest hour and no most used room, so nothing is dark and all bars are empty."""
+    day = admin_sql("SELECT MIN(start_time) AS first FROM Booking")[0]["first"].date() + timedelta(days=1)
+    page = read_report(day, day)
+    assert tiles(page)["Bookings"].startswith("0") and "The busiest time" not in page
+    assert set(re.findall(r'class="heat-(\d)"', page)) == {"0"} and set(bars(page, "rooms")) == {0}
 
 
 def test_equally_used_rooms_share_a_place(read_report, room, admin_sql):
@@ -352,7 +361,7 @@ def test_months(older_bookings, read_report, today, past):
     page = read_report()
     assert table(page, "months") == expected[::-1][:12]
     shown = [len(months[month]) for month in sorted(months)][::-1][:12]
-    assert bars(page, "months") == pytest.approx([100 * number / max(shown) for number in shown])
+    assert bars(page, "months") == pytest.approx([100 * number / max(shown) for number in shown], abs=0.051)
 
 
 @pytest.mark.parametrize("older_bookings", [0, 1, 10], indirect=True)
