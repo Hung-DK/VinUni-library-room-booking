@@ -60,23 +60,27 @@ Rules are based on the official [VinUni Library Policies for Users](https://poli
 - 📘 **Official**: stated in the VinUni library policy or on its room booking page.
 - 🛠️ **Our design**: not in the policy; a decision made by our team to make the system work.
 
-| # | Rule | Source |
-|---|---|---|
-| 1 | Rooms can be booked **same day or up to 1 week ahead**. | 📘 Official |
-| 2 | Maximum **2 hours** per booking. | 📘 Official |
-| 3 | Maximum **2 bookings (sessions) per user per day and 4 per week** (Monday to Sunday), counted across all rooms combined. Cancelled bookings do not count; no-shows do. | 📘 Official |
-| 4 | Rooms are **first come, first served**. | 📘 Official |
-| 5 | A booking is **cancelled automatically if the user has not arrived after 10 minutes**. | 📘 Official |
-| 6 | Rooms are for **academic use only**; the user states the purpose when booking. | 📘 Official (we record a `purpose` field) |
-| 7 | Only users with a **valid VinUni ID** (students, faculty, staff) may use the system. | 📘 Official |
-| 8 | A room **cannot have two overlapping active bookings**; `end_time > start_time`; a booking starts and ends on the same day, on 15-minute marks; a booking cannot start in the past. | 🛠️ Our design (follows from "first come, first served") |
-| 9 | Check-in opens **10 minutes before** the start time. The creator or any member scans the room's QR code. | 🛠️ Our design |
-| 10 | The group, including the creator, must not exceed the room's capacity. | 🛠️ Our design |
-| 11 | A booking needs **at least 2 people**, including the creator. | 📘 Official |
-| 12 | Cancelling less than **30 minutes** before the start time earns a penalty, like a no-show. | 🛠️ Our design |
-| 13 | Each no-show or late cancellation gives the booking's creator a penalty; **3 penalties within 30 days** result in a **7-day booking ban**. Penalties from before a ban ends do not count toward the next ban. | 🛠️ Our design (the policy only says violations follow the Student Code of Conduct, so librarians can override) |
-| 14 | Banned or inactive users cannot create bookings. They can still be members of someone else's booking. | 🛠️ Our design |
-| 15 | Bookings are only allowed between **8:00 and 21:00** (the main entrance is open 8:00–21:00 on weekdays, and the 24/7 learning space is always open). | 📘 Partly official, 🛠️ our assumption for rooms |
+| # | Rule | Source | Enforced by |
+|---|---|---|---|
+| 1 | Rooms can be booked **same day or up to 7 days ahead**. | 📘 Official | Procedure, using `System_Setting` |
+| 2 | Maximum **2 hours** per booking. | 📘 Official | Procedure, using `System_Setting` |
+| 3 | Maximum **2 bookings (sessions) per user per day and 4 per week** (Monday to Sunday), counted across all rooms combined. Cancelled bookings do not count; no-shows do. | 📘 Official | Procedure, using `System_Setting` |
+| 4 | Rooms are **first come, first served**: a room cannot have two overlapping active bookings. | 📘 Official | Procedure with row locks |
+| 5 | A booking is **released as a no-show if nobody has checked in 10 minutes after the start**. | 📘 Official | Scheduled event |
+| 6 | Bookings start and end on **15-minute marks**. | 🛠️ Our design | Two `CHECK` constraints |
+| 7 | Only users with a **valid VinUni ID** (students, faculty, staff) may use the system. | 📘 Official | `CHECK` (a VinUni address) and `UNIQUE` on `email` |
+| 8 | A booking needs **at least 2 people**, including the creator. | 📘 Official | Procedure, using `System_Setting` |
+| 9 | The end is after the start, on the same day. | 🛠️ Our design | Two `CHECK` constraints |
+| 10 | A booking cannot start in the past. | 🛠️ Our design | Procedure |
+| 11 | The group, including the creator, must not exceed the room's capacity. | 🛠️ Our design | Procedure |
+| 12 | **Only the creator** uses booking quota and receives penalties. Joining someone else's booking does not count toward a user's limits. | 🛠️ Our design | Procedure; `Penalty` refers only to the booking |
+| 13 | Check-in opens **10 minutes before** the start time. The creator or any member scans the room's QR code. | 🛠️ Our design | Procedure; `UNIQUE` on `CheckIn.booking_id` |
+| 14 | Cancelling less than **30 minutes** before the start time earns a penalty, like a no-show. | 🛠️ Our design | Procedure; `UNIQUE` on `Penalty.booking_id` |
+| 15 | **3 penalties within 30 days** result in a **7-day booking ban**. Penalties from before a ban ends do not count toward the next ban. | 🛠️ Our design (the policy only says violations follow the Student Code of Conduct, so librarians can override) | Trigger on `Penalty` |
+| 16 | Only active students and staff can create bookings, and only in active rooms. Librarians cannot book rooms for themselves. Banned or inactive users cannot create bookings, but can still be members of someone else's booking. | 🛠️ Our design | Procedure |
+| 17 | Bookings are only allowed between **8:00 and 21:00** (the main entrance is open 8:00–21:00 on weekdays, and the 24/7 learning space is always open). | 📘 Partly official, 🛠️ our assumption for rooms | Procedure, using `System_Setting` |
+
+> **Usage policy (📘 Official):** Rooms are for academic use only. The system cannot verify this, so it is not a numbered rule. Users must state a purpose when booking, and librarians can review bookings and cancel any that break the policy.
 
 > **Note:** The policy applies the 2-session limit across *all* functional rooms (group rooms, studios, AR/VR room). Our system covers study rooms only, so it can only count bookings made inside our system.
 
