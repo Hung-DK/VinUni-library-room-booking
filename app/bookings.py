@@ -8,10 +8,11 @@ import json
 from datetime import datetime, timedelta
 
 import mysql.connector
-from flask import (Blueprint, abort, flash, g, redirect, render_template,
-                   request, url_for)
+from flask import (Blueprint, Response, abort, flash, g, redirect,
+                   render_template, request, url_for)
 from werkzeug.datastructures import CombinedMultiDict, MultiDict
 
+from app import ics
 from app.auth import role_required
 from app.db import query, user_message
 from app.rooms import day_plan, get_settings, mysql_now, to_minutes, week_plan
@@ -341,6 +342,17 @@ def index():
     return render_template("bookings/index.html", current=current,
                            past=past[:PAST_BOOKINGS_SHOWN], past_total=len(past),
                            settings=get_settings(), ban_end=active_ban())
+
+
+@bp.route("/bookings/<int:booking_id>/calendar.ics")
+def calendar_file(booking_id):
+    """A current booking for the calendar app of its creator or a member."""
+    for booking in my_bookings():
+        if booking["booking_id"] == booking_id and booking["is_current"]:
+            name = f"room-booking-{booking_id}.ics"
+            return Response(ics.write(booking, mysql_now()), mimetype="text/calendar",
+                            headers={"Content-Disposition": f"inline; filename={name}"})
+    abort(404)
 
 
 # ---------- Check in and out ----------

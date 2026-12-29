@@ -261,8 +261,9 @@ def test_only_the_creator_can_change_a_booking(make_user, book, bookings_of):
         assert post(other.client, f"/bookings/{booking_id}/cancel").status_code == 404
     assert bookings_of(user) == before
     assert f"/bookings/{booking_id}/edit" in user.client.get("/bookings").text
-    page = member.client.get("/bookings").text      # sees it, but gets no buttons
-    assert "Group project" in page and f"/bookings/{booking_id}/" not in page
+    page = member.client.get("/bookings").text      # sees it, but gets no buttons to change it
+    assert "Group project" in page
+    assert f"/bookings/{booking_id}/edit" not in page and f"/bookings/{booking_id}/cancel" not in page
     assert "Group project" not in stranger.client.get("/bookings").text
 
 

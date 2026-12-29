@@ -217,6 +217,12 @@ footer {
   --bs-btn-hover-border-color: var(--red);
 }
 
+.btn-link {
+  --bs-btn-color: var(--blue);
+  --bs-btn-hover-color: var(--navy);
+  --bs-btn-active-color: var(--navy);
+}
+
 .form-control,
 .form-select {
   min-height: 44px;
