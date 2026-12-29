@@ -63,7 +63,12 @@
 <div class="d-flex flex-wrap justify-content-between align-items-end gap-2 mb-3">
   {% if not is_today %}
   <p class="mb-0">{{ rooms | selectattr('free_minutes') | list | length }}
-    of {{ rooms | length }} rooms still have free time.</p>
+    of {{ rooms | length }} rooms still have free time.
+    {# A booking may start at most max_advance_days times 24 hours from now, so the last day opens during today #}
+    {% set time_now = choices.now.strftime('%H:%M') %}
+    {% if day == days[-1] and time_now < settings.close_time and g.user.role != 'Librarian' %}
+    <br>For now you can only book start times up to {{ time_now }} on this day. Tomorrow the whole day is open.
+    {% endif %}</p>
   {% elif plan.now is none %}
   <p class="mb-0">The rooms are closed now. They open from {{ settings.open_time }} to {{ settings.close_time }}.</p>
   {% else %}

@@ -74,6 +74,23 @@ def test_only_days_that_can_be_booked(make_user, now):
     assert day_links(home(user, last))[1] == [f"/?day={last}#day"]
 
 
+def test_last_day_opens_little_by_little(make_user, now, setting):
+    """The page must say the same as sp_check_booking_time, which counts in hours, not in days."""
+    setting("open_time", "00:00")
+    setting("close_time", "23:59")
+    user, last = make_user(), now + timedelta(days=7)
+    text = "For now you can only book start times up to"
+    assert text in home(user, f"{last:%Y-%m-%d}")
+    assert text not in home(user) and text not in home(user, f"{last - timedelta(days=1):%Y-%m-%d}")
+    assert text not in home(make_user("Librarian"), f"{last:%Y-%m-%d}")
+
+    def search(start):
+        address = f"/search?date={start:%Y-%m-%d}&start={start:%H:%M}&end={start + timedelta(minutes=1):%H:%M}"
+        return user.client.get(address).text
+    assert "This date is too far ahead" not in search(last - timedelta(minutes=2))
+    assert "This date is too far ahead" in search(last + timedelta(minutes=2))
+
+
 # ---------- How much of the day is free ----------
 
 @pytest.mark.parametrize("times, text", [
