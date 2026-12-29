@@ -515,6 +515,7 @@ footer {
   color: var(--navy);
 }
 
+.btn.chip:hover { border-color: var(--navy); background: var(--sky); color: var(--navy); }
 .btn-check:checked + .chip { border-color: var(--navy); background: var(--navy); color: #fff; }
 .btn-check:checked + .chip::before { content: "\2713"; }
 .btn-check:focus-visible + .chip { outline: 3px solid var(--blue); outline-offset: 2px; }
