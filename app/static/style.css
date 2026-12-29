@@ -969,6 +969,10 @@ summary {
   .site-nav .icon { display: none; }      /* not enough space for words and icons */
 }
 
+@media (min-width: 768px) {
+  .search-bar > div:first-child { flex-basis: 9.5rem; }      /* a date needs more space than a time */
+}
+
 @media (max-width: 991.98px) {
   /* The navigation becomes a bar at the bottom, within reach of the thumb */
   .site-nav {
@@ -999,6 +1003,8 @@ summary {
   }
 
   .site-nav .icon { width: 1.4rem; height: 1.4rem; }
+  .search-bar > .btn { padding-inline: 1rem; }
+  .rooms .day-hours tspan { display: none; }      /* 8, 10, 12 instead of 8:00, 10:00, 12:00 */
   .has-nav { padding-bottom: calc(64px + env(safe-area-inset-bottom)); }
   :target, :focus { scroll-margin-bottom: 80px; }
 }
