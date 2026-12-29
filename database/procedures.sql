@@ -9,6 +9,8 @@
 -- Each one runs in its own transaction, so do not call it inside another.
 -- A broken rule raises SQLSTATE 45000 with a message for the user.
 --
+-- It registers and logs in users through sp_register_user and sp_get_login.
+--
 -- Locks are always taken in the same order, to avoid deadlocks:
 -- users (lowest id first), then the room, then an existing booking.
 -- Two habits keep it that way:
@@ -378,6 +380,42 @@ BEGIN
     COMMIT;
 
     SELECT v_booking_id AS booking_id;
+END$$
+
+-- ---------- Registration and login -----------------------------------
+
+-- The app hashes passwords with scrypt, and these encrypt and decrypt that
+-- hash. p_key is PASSWORD_KEY from .env: it is never stored in the database.
+-- Both set the encryption mode, because MySQL's default (ECB) ignores the IV.
+
+-- Always creates a Student. Only a librarian can change the role later.
+-- Returns one row with the new user_id.
+CREATE PROCEDURE sp_register_user(
+    IN p_name VARCHAR(100), IN p_email VARCHAR(255),
+    IN p_scrypt_hash VARCHAR(255), IN p_key VARCHAR(255))
+BEGIN
+    DECLARE v_iv BINARY(16) DEFAULT RANDOM_BYTES(16);
+    DECLARE EXIT HANDLER FOR 1062   -- duplicate email
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'This email is already registered';
+
+    SET SESSION block_encryption_mode = 'aes-256-cbc';
+    INSERT INTO `User` (full_name, email, password_hash, password_iv, role)
+    VALUES (p_name, p_email,
+            AES_ENCRYPT(p_scrypt_hash, UNHEX(SHA2(p_key, 256)), v_iv), v_iv, 'Student');
+
+    SELECT LAST_INSERT_ID() AS user_id;
+END$$
+
+-- Returns the user with this email, or no row. The app checks the password
+-- against password_hash, which is NULL if the key is wrong.
+CREATE PROCEDURE sp_get_login(IN p_email VARCHAR(255), IN p_key VARCHAR(255))
+BEGIN
+    SET SESSION block_encryption_mode = 'aes-256-cbc';
+    SELECT user_id, full_name, role, status,
+           CONVERT(AES_DECRYPT(password_hash, UNHEX(SHA2(p_key, 256)), password_iv)
+                   USING utf8mb4) AS password_hash
+    FROM `User`
+    WHERE email = p_email;
 END$$
 
 -- ---------- Scheduled event ------------------------------------------

@@ -62,7 +62,7 @@ Passwords are protected twice. The app turns a password into a scrypt hash, and 
 
 ## Stored procedures
 
-The application changes bookings only through these. Each one runs in its own transaction, so do not call it inside another.
+The application changes bookings only through these, and uses them to register and log in users. Each booking procedure runs in its own transaction, so do not call it inside another.
 
 | Procedure | Parameters | Returns |
 |---|---|---|
@@ -71,10 +71,14 @@ The application changes bookings only through these. Each one runs in its own tr
 | `sp_cancel_booking` | acting user, booking | |
 | `sp_check_in` | user, room's `checkin_code` | `booking_id` |
 | `sp_check_out` | user, room's `checkin_code` | `booking_id` |
+| `sp_register_user` | name, email, scrypt hash, `PASSWORD_KEY` | `user_id` |
+| `sp_get_login` | email, `PASSWORD_KEY` | `user_id`, `full_name`, `role`, `status`, `password_hash` |
 
 - *Members* is a JSON array with the ids of the other people, for example `'[12, 57]'`. Do not include the creator.
 - The *acting user* is the creator or a librarian.
 - A broken rule raises error 1644 (SQLSTATE 45000) with a message that can be shown to the user. Times that are not on a 15-minute mark, an end before the start, or a blank purpose raise error 3819 from the `CHECK` constraints.
+- `sp_register_user` always creates an active Student. An email that is already registered raises error 1644, and one outside `@vinuni.edu.vn` raises error 3819.
+- `sp_get_login` returns no row for an unknown email. With the wrong key, `password_hash` is NULL or unreadable: treat it as a failed login. It does not check the password or the status, so the app must check the password and refuse inactive users.
 - `ev_close_expired_bookings` runs every minute. It marks no-shows and completes bookings that have ended. To run it by hand: `CALL sp_close_expired_bookings();`
 
 ## Regenerate the sample data
