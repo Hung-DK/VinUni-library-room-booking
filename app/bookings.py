@@ -260,7 +260,7 @@ def show_booking_form(title, values, booking=None, back_url=None, problem=None):
     if room_id in [room["room_id"] for room in rooms]:
         week = week_plan(room_id, settings, now, made, leave_out)
         suggestion = first_free_hour(week, choices, values.get("date"))
-        if suggestion and not values.get("date") and suggestion["date"] != choices["first_date"]:
+        if suggestion and "date" not in values and suggestion["date"] != choices["first_date"]:
             flash("This room has no free hour for you today. The form shows the next one.", "warning")
     # Suggest a time for what the link or form did not fill in
     values = CombinedMultiDict([values, MultiDict(suggestion or next_hour(choices))])

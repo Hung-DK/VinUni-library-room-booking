@@ -6,6 +6,7 @@ from datetime import timedelta
 
 import mysql.connector
 import pytest
+from conftest import post
 from flask import g
 
 from app.bookings import first_free_hour, form_choices
@@ -260,6 +261,9 @@ def test_says_that_today_has_no_free_hour(student, room, admin_sql, tomorrow_at)
     assert message in page and chosen(page)[0] >= f"{tomorrow_at(0):%Y-%m-%d}"
     assert message not in student.client.get(f"{address}&date={tomorrow_at(0):%Y-%m-%d}").text
     assert message not in student.client.get("/bookings/new").text
+    # Nor if the form was sent without a date: that has its own message
+    page = post(student.client, "/bookings/new", {"room_id": room.id, "date": ""}).text
+    assert "Please choose a date" in page and message not in page
 
 
 @pytest.mark.parametrize("clock, booked_until, first", [
