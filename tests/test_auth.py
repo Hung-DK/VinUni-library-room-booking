@@ -213,6 +213,12 @@ def test_scripts_and_styles_have_the_right_type():
     assert client.get("/static/style.css").mimetype == "text/css"
 
 
+def test_every_file_that_a_page_needs_exists(client):
+    files = re.findall(r'(?:src|href)="(/static/[^"#]+)"', client.get("/login").text)
+    assert "/static/img/tab-icon.svg" in files and "/static/app.js" in files
+    assert [client.get(file).status_code for file in files] == [200] * len(files)
+
+
 @pytest.mark.parametrize("url, code, title", [
     ("/no-such-page", 404, "This page does not exist"),
     ("/admin/", 403, "Your account cannot open this page"),
