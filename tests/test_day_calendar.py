@@ -327,6 +327,11 @@ def test_closed_rooms_are_not_in_the_calendar(make_user, room, admin_sql):
     assert room.name not in calendar(user)
 
 
+def test_free_times_have_the_name_of_their_room(make_user, room, day):
+    """Every room has a link "10:00". A screen reader must be able to tell them apart."""
+    assert f'aria-label="{room.name}, 10:00" href=' in calendar(make_user(), day)
+
+
 def test_the_menu_and_the_home_page_lead_to_the_calendar(make_user):
     page = make_user().client.get("/").text
     assert page.count('href="/calendar"') == 2

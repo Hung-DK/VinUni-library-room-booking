@@ -105,6 +105,14 @@ def test_the_button_is_there_when_check_in_is_open(make_user, add_booking, now, 
     assert buttons() == [["Check out"]] * 4
 
 
+def test_no_button_when_the_time_to_check_in_is_over(make_user, add_booking_now, setting):
+    user = make_user()
+    add_booking_now(user)
+    assert "Check in</a>" in user.client.get("/").text
+    setting("noshow_grace_minutes", "0")        # the event has not closed the booking yet
+    assert "Check in</a>" not in user.client.get("/").text
+
+
 def test_other_bookings_show_no_check_in_times(make_user, add_booking, add_booking_now, now):
     user = make_user()
     add_booking(user)                                       # another day
