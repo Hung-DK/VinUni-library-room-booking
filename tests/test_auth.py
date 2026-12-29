@@ -1,7 +1,9 @@
 """Registration, login, logout and access control."""
 
+import mimetypes
+
 import pytest
-from conftest import PASSWORD, log_in, new_email, post
+from conftest import PASSWORD, TEST_ENV, log_in, new_email, post
 
 from app import create_app
 from app.auth import password_matches
@@ -186,6 +188,15 @@ def test_only_our_own_scripts_may_run(client):
     assert "default-src 'self'" in headers["Content-Security-Policy"]
     assert "frame-ancestors 'none'" in headers["Content-Security-Policy"]
     assert headers["X-Content-Type-Options"] == "nosniff"
+
+
+def test_scripts_and_styles_have_the_right_type():
+    """Also on a Windows computer with other types in the registry."""
+    for ending in (".js", ".css"):
+        mimetypes.add_type("text/plain", ending)
+    client = create_app(TEST_ENV).test_client()
+    assert client.get("/static/app.js").mimetype == "text/javascript"
+    assert client.get("/static/style.css").mimetype == "text/css"
 
 
 def test_unknown_page(client):
