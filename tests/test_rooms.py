@@ -1,8 +1,10 @@
-"""The home page and the day bars that show when a room is free."""
+"""The rooms in the sample data, the home page, and the day bars that show when a room is free."""
 
+import csv
 from datetime import timedelta
 
 import pytest
+from conftest import ROOT
 
 
 @pytest.fixture
@@ -33,6 +35,18 @@ def row_of(room, page):
 def quarter(now, more=0):
     """The last 15-minute mark, plus a number of quarters."""
     return now.replace(second=0, microsecond=0) - timedelta(minutes=now.minute % 15 - 15 * more)
+
+
+def test_sample_rooms_match_the_list_of_the_library(admin_sql):
+    """If this fails, run generate_seed.py and reset_db.sh again."""
+    with open(ROOT / "database" / "discussion-rooms.csv", encoding="utf-8-sig", newline="") as file:
+        lines = list(csv.reader(file))[1:]
+    assert lines
+    for name, floor, people, screens, boards in lines:
+        rows = admin_sql("SELECT floor, capacity, (SELECT COUNT(*) FROM Room_Amenity ra "
+                         "WHERE ra.room_id = r.room_id) AS equipment FROM Room r WHERE room_name = %s", (name,))
+        assert rows == [{"floor": int(floor), "capacity": int(people),
+                         "equipment": int(screens) + int(boards)}], name
 
 
 def test_home_says_how_long_a_room_is_free(make_user, room, now, open_all_day, insert_booking):
