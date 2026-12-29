@@ -65,6 +65,14 @@ def next_hour(choices):
     return {"date": f"{date:%Y-%m-%d}", "start": start, "end": end}
 
 
+def in_the_way(block, start, end):
+    """Does this block of the week calendar stop a booking? For "later" only the
+    start of the booking counts, see week_plan() in rooms.py."""
+    if block["kind"] == "later":
+        return block["start"] < start
+    return block["start"] < end and block["end"] > start
+
+
 def first_free_hour(week, choices, date=None):
     """Suggest the first hour in which this room is free and the user has no other
     booking, on this date if there is one. None if there is no such hour."""
@@ -73,8 +81,7 @@ def first_free_hour(week, choices, date=None):
         if date and date != f"{day['date']:%Y-%m-%d}":
             continue
         for start, end in zip(times, times[steps:]):
-            if all(block["end"] <= to_minutes(start) or block["start"] >= to_minutes(end)
-                   for block in day["blocks"]):
+            if not any(in_the_way(block, to_minutes(start), to_minutes(end)) for block in day["blocks"]):
                 return {"date": f"{day['date']:%Y-%m-%d}", "start": start, "end": end}
     return None
 

@@ -8,6 +8,7 @@ import mysql.connector
 import pytest
 from flask import g
 
+from app.bookings import first_free_hour, form_choices
 from app.rooms import get_settings, to_minutes, week_plan
 
 
@@ -245,6 +246,22 @@ def test_suggests_an_hour_on_the_chosen_date(student, room, admin_sql, tomorrow_
     add_booking(admin_sql, student, room, tomorrow_at(8))
     date = f"{tomorrow_at(0):%Y-%m-%d}"
     assert chosen(student.client.get(f"/bookings/new?room_id={room.id}&date={date}").text) == (date, "09:00", "10:00")
+
+
+@pytest.mark.parametrize("clock, booked_until, first", [
+    ("08:20", "08:00", "08:00"), ("08:59", "08:00", "08:00"), ("14:05", "13:30", "13:30")])
+def test_suggests_an_hour_on_the_last_day(app, student, room, admin_sql, now, clock, booked_until, first):
+    """On this day only the start must be before the time it is now. The end can be later."""
+    now = now.replace(hour=int(clock[:2]), minute=int(clock[3:]))
+    opens = now.replace(hour=8, minute=0, second=0) + timedelta(days=7)
+    if booked_until > "08:00":
+        add_booking(admin_sql, student, room, opens, hours=to_minutes(booked_until) / 60 - 8)
+    with app.test_request_context():
+        g.user = {"user_id": student.id, "role": "Student"}
+        settings = get_settings()
+        week = week_plan(room.id, settings, now, made=[])
+    suggestion = first_free_hour(week, form_choices(settings, now), f"{opens:%Y-%m-%d}")
+    assert suggestion["start"] == first and to_minutes(suggestion["end"]) == to_minutes(first) + 60
 
 
 def test_suggests_no_hour_in_which_i_am_in_another_room(make_user, room, busy_room, admin_sql, tomorrow_at):
