@@ -28,6 +28,13 @@
        value="{{ values.people or 2 }}" required>
 {% endmacro %}
 
+{# Why MySQL or this app refused a form #}
+{% macro problem_notice(problem) %}
+{% if problem %}
+<div class="alert alert-danger" role="alert">{{ ui.icon('alert') }}<span>{{ problem }}</span></div>
+{% endif %}
+{% endmacro %}
+
 {% macro ban_notice(ban_end) %}
 {% if ban_end %}
 <div class="alert alert-warning">{{ ui.icon('alert') }}<span>You cannot book rooms until
