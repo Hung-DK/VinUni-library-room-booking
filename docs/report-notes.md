@@ -169,3 +169,33 @@ A whole number with 30 digits in an address, for example `/bookings/999...9/edit
 - `Booking_Log` records status changes only. A new time or room is not in the history.
 - The QR codes contain the address the app was opened at. Open the app at its final address before printing.
 - The printed layout was checked on screen, not on paper.
+
+## Phase 5: reports
+
+### What the page shows
+| Part | What it answers | Database part |
+|---|---|---|
+| Four main numbers, compared with the same number of days before | Are the rooms used more or less than before? | `vw_daily_room_usage`, `vw_room_open_minutes` |
+| Two charts and a table per day | How many bookings were used, cancelled or missed each day? | `vw_daily_room_usage` |
+| Busiest hours, as a table like a week calendar | When do we need more rooms? | `vw_hourly_usage` |
+| Rooms, the most used first | Which rooms are popular, which are not? | `vw_room_open_minutes` with `RANK()`, a window function |
+| Months and years | How does the use change? | `vw_monthly_usage` (`LAG()` and a running `SUM()`), `vw_yearly_usage` |
+| People with the most penalties | Who causes the no-shows? | `vw_user_penalties` (`RANK()`) |
+
+### How it works
+- The page reads the views with its own MySQL account, `lib_report`. This account can read the six views and nothing else: not the tables, not the password hashes.
+- **Room time used** is the booked time of used bookings divided by the opening hours of all active rooms. It uses the rooms and opening hours of today.
+- **No-show rate** is the number of no-shows divided by all bookings, including cancelled ones.
+- The default period is the last 30 full days. Today is not included, because its low numbers would look like a drop.
+- A day without bookings is not in the view. The page adds it with zeros, otherwise the chart would hide it.
+- The charts read their numbers from the table on the same page, so a chart and its table can never disagree.
+- The first and the current month are marked, because they are not full months and cannot be compared with the others.
+
+### Decisions
+- There are two charts instead of one with two scales. Two scales in one chart can make unrelated lines look connected.
+- We did not make a view for the room ranking. A view cannot take the dates that the librarian chooses, so the page ranks the rooms in its own query on top of two views.
+- Blue means used, grey means cancelled and red means no-show. A program checked that color-blind people can tell the blue and the red apart, and every number is also written as text.
+
+### Limitations to mention
+- If the opening hours or the number of active rooms change, the room time of older days is calculated with the new values. Exact history would need a table with the old values.
+- The sample data covers only two months, so there is one year and two full comparisons at most.
