@@ -763,6 +763,7 @@ footer :focus-visible { outline-color: #fff; }
 
 .booking > .details { flex: 1; min-width: 0; }
 .booking > .room-plan { flex: none; align-self: center; width: 12rem; border-radius: var(--bs-border-radius); }
+.narrow .booking > .room-plan { display: none; }        /* not enough space beside the text */
 
 .booking-top {
   display: flex;
@@ -997,6 +998,7 @@ summary {
 .numbers .bar svg { display: block; width: 100%; height: 0.8rem; fill: var(--chart); }
 
 @media print {
+  body { background: none; }
   header, footer, .no-print, .alert { display: none; }
   .poster { border: 0; break-after: page; }
 }
@@ -1151,7 +1153,7 @@ summary {
   .numbers .bar { display: none; }      /* the numbers need the space */
 
   .booking { gap: 0.9rem; }
-  .booking > .room-plan { display: none; }      /* not enough space beside the text */
+  .booking > .room-plan { display: none; }
   .past-bookings .details { display: block; }
   .date-block { width: 3.6rem; height: 4.6rem; }
   .date-block strong { font-size: 1.5rem; }
