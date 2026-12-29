@@ -136,7 +136,7 @@ Rules are based on the official [VinUni Library Policies for Users](https://poli
 | Database | **MySQL 26.7.0** |
 | Backend | **Python 3 + Flask** (`mysql-connector-python`) |
 | Frontend | **HTML, CSS, Jinja2 templates** (optionally Bootstrap) |
-| Tools | MySQL Workbench 26.7.0, Git & GitHub, draw.io / dbdiagram.io (ERD) |
+| Tools | MySQL Workbench 26.7.0, Git & GitHub |
 
 ---
 
