@@ -1,51 +1,550 @@
-/* Our own styles. Everything else comes from Bootstrap. */
+/* Our design, on top of Bootstrap. The colours come from vinuni.edu.vn:
+   change one here and it changes everywhere. */
+:root {
+  --navy: #002b5b;
+  --blue: #134d8b;
+  --sky: #e0ecf9;
+  --red: #c4232a;
+  --ink: #1f2a37;
+  --muted: #4b5a6b;
+  --line: #cbd8e6;
+  --page: #f9fcff;
+  --free: #1b7043;
+  --free-soft: #cfeadb;
+  --busy: #73849a;
+  --busy-soft: #e6ebf1;
+  --heading-font: Montserrat, "Segoe UI", system-ui, sans-serif;
+
+  --bs-body-color: var(--ink);
+  --bs-body-bg: var(--page);
+  --bs-border-color: var(--line);
+  --bs-border-radius: 0.25rem;
+  --bs-link-color-rgb: 19, 77, 139;
+  --bs-link-hover-color-rgb: 0, 43, 91;
+  --bs-secondary-color: var(--muted);
+
+  scroll-behavior: auto;      /* Bootstrap animates jumps to #results, which feels slow */
+}
+
 body {
-  background: #f4f6f9;
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+main {
+  flex: 1;
+}
+
+.container {
+  max-width: 1140px;
+}
+
+.page {
+  padding-top: 2rem;
+  padding-bottom: 3rem;
+}
+
+h1, h2, h3 {
+  color: var(--navy);
+  font-family: var(--heading-font);
+  font-weight: 700;
+  text-wrap: balance;
+}
+
+h1 { font-size: 1.75rem; margin-bottom: 1.25rem; }
+h2 { font-size: 1.2rem; margin-bottom: 0.75rem; }
+h3 { font-size: 1.05rem; margin-bottom: 0.15rem; }
+
+.muted {
+  color: var(--muted);
+  font-size: 0.925rem;
+}
+
+.icon {
+  width: 1.15em;
+  height: 1.15em;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+:focus-visible {
+  outline: 3px solid var(--blue);
+  outline-offset: 2px;
+}
+
+.skip-link {
+  position: absolute;
+  z-index: 20;
+  padding: 0.75rem 1rem;
+  background: #fff;
+}
+
+/* ---------- Header, navigation, footer ---------- */
+
+.user-bar {
+  background: var(--navy);
+  color: #fff;
+  font-size: 0.9rem;
+}
+
+.user-bar .container {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.5rem 1.25rem;
+}
+
+.user-bar button {
+  min-height: 44px;
+  padding: 0 1rem;
+  border: 0;
+  background: var(--red);
+  color: #fff;
+  font-weight: 600;
+}
+
+.user-bar button:hover { background: #a31b21; }
+.user-bar :focus-visible { outline-color: #fff; outline-offset: -5px; }
+
+header {
+  background: #fff;
+  border-bottom: 1px solid var(--line);
+}
+
+.brand-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  padding: 0.6rem 0;
+  color: var(--navy);
+  font: 600 1rem/1.25 var(--heading-font);
+  text-decoration: none;
+}
+
+.brand img {
+  width: auto;
+  height: 3.25rem;
+}
+
+.brand span {
+  padding: 0.4rem 0 0.4rem 1rem;
+  border-left: 2px solid var(--red);
 }
 
 .site-nav {
-  background: #1f3a5f;
+  display: flex;
+  align-self: stretch;
+  gap: 0.25rem;
+}
+
+.site-nav a {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0 0.9rem;
+  border-bottom: 3px solid transparent;
+  color: var(--navy);
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.site-nav a:hover { background: var(--sky); }
+.site-nav a[aria-current] { border-color: var(--red); }
+
+footer {
+  padding-top: 1.25rem;
+  padding-bottom: 1.25rem;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+/* ---------- Bootstrap parts in our colours ---------- */
+
+.btn {
+  --bs-btn-font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: 44px;
 }
 
 .btn-primary {
-  --bs-btn-bg: #1f3a5f;
-  --bs-btn-border-color: #1f3a5f;
-  --bs-btn-hover-bg: #16294a;
-  --bs-btn-hover-border-color: #16294a;
-  --bs-btn-active-bg: #16294a;
-  --bs-btn-active-border-color: #16294a;
+  --bs-btn-bg: var(--navy);
+  --bs-btn-border-color: var(--navy);
+  --bs-btn-hover-bg: var(--blue);
+  --bs-btn-hover-border-color: var(--blue);
+  --bs-btn-active-bg: var(--blue);
+  --bs-btn-active-border-color: var(--blue);
+  --bs-btn-disabled-bg: var(--navy);
+  --bs-btn-disabled-border-color: var(--navy);
 }
 
-/* Login and registration */
-.form-card {
-  max-width: 26rem;
-  margin: 1rem auto;
-}
-
-/* Bootstrap's outline button, in our blue */
 .btn-outline-primary {
-  --bs-btn-color: #1f3a5f;
-  --bs-btn-border-color: #1f3a5f;
-  --bs-btn-hover-bg: #1f3a5f;
-  --bs-btn-hover-border-color: #1f3a5f;
-  --bs-btn-active-bg: #1f3a5f;
-  --bs-btn-active-border-color: #1f3a5f;
+  --bs-btn-color: var(--navy);
+  --bs-btn-border-color: var(--navy);
+  --bs-btn-hover-bg: var(--navy);
+  --bs-btn-hover-border-color: var(--navy);
+  --bs-btn-active-bg: var(--navy);
+  --bs-btn-active-border-color: var(--navy);
 }
 
-.booking-form {
-  max-width: 44rem;
+.btn-danger {
+  --bs-btn-bg: var(--red);
+  --bs-btn-border-color: var(--red);
 }
 
-/* On a phone, make everything you tap at least 44 pixels tall */
+.btn-outline-danger {
+  --bs-btn-color: var(--red);
+  --bs-btn-border-color: var(--red);
+  --bs-btn-hover-bg: var(--red);
+  --bs-btn-hover-border-color: var(--red);
+}
+
+.form-control,
+.form-select {
+  min-height: 44px;
+  border-color: #8494a7;
+}
+
+.form-label {
+  color: var(--navy);
+  font-weight: 600;
+}
+
+.alert {
+  display: flex;
+  gap: 0.75rem;
+}
+
+.alert .icon { margin-top: 0.2rem; }
+
+.panel {
+  padding: 1.5rem;
+  border: 1px solid var(--line);
+  border-radius: var(--bs-border-radius);
+  background: #fff;
+}
+
+.panel-sky {
+  border-color: transparent;
+  background: var(--sky);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+/* ---------- Status labels ---------- */
+
+.status {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.15rem 0.6rem;
+  border-radius: 1rem;
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.status-free { background: var(--free-soft); color: #14532d; }
+.status-busy { background: var(--busy-soft); color: #3d4b5c; }
+.status-booked { background: var(--sky); color: var(--navy); }
+.status-bad { background: #fbe3e4; color: #98161c; }
+
+/* ---------- The day bars: green is free, grey is booked ---------- */
+
+.day-bar {
+  display: block;
+  width: 100%;
+  height: 1.75rem;
+  border-radius: 2px;
+  background: var(--free-soft);
+}
+
+.day-bar .past { fill: var(--busy-soft); }
+.day-bar .busy { fill: var(--busy); }
+.day-bar .chosen { fill: var(--navy); }
+.day-bar .hour { stroke: #fff; stroke-opacity: 0.6; }
+.day-bar .now { stroke: var(--red); stroke-width: 3; }
+
+.day-hours {
+  display: block;
+  width: 100%;
+  height: 1.25rem;
+  overflow: visible;
+  fill: var(--muted);
+  font-size: 0.8rem;
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1.25rem;
+  margin: 0;
+  padding: 0;
+  color: var(--muted);
+  font-size: 0.9rem;
+  list-style: none;
+}
+
+.key {
+  display: inline-block;
+  width: 1rem;
+  height: 0.8rem;
+  margin-right: 0.4rem;
+  border-radius: 2px;
+}
+
+.key-free { background: var(--free-soft); outline: 1px solid var(--free); }
+.key-busy { background: var(--busy); }
+.key-chosen { background: var(--navy); }
+.key-now { width: 3px; background: var(--red); }
+
+/* ---------- Lists of rooms ---------- */
+
+.rooms {
+  margin: 0 0 2rem;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--bs-border-radius);
+  background: #fff;
+  list-style: none;
+}
+
+.rooms li {
+  display: grid;
+  grid-template-columns: 9rem 12.5rem minmax(0, 1fr) 5rem;
+  align-items: center;
+  gap: 0.5rem 1.25rem;
+  padding: 0.75rem 1.25rem;
+}
+
+.rooms li + li { border-top: 1px solid var(--line); }
+#results { scroll-margin-top: 1rem; }
+.rooms .hours { padding-bottom: 0; }
+.rooms .hours + li { border-top: 0; }
+.rooms .hours > * { grid-column: 3; }
+
+/* Search results: the description needs more space than a status */
+.rooms-found li { grid-template-columns: 13rem minmax(0, 1fr) 5rem; }
+.rooms-found .hours > * { grid-column: 2; }
+
+/* ---------- Home ---------- */
+
+.hero {
+  padding: 2.5rem 0;
+  /* The navy layer keeps white text readable on top of the photo */
+  background: linear-gradient(90deg, var(--navy) 35%, rgb(0 43 91 / 0.35)),
+              var(--navy) url("img/campus.webp") right 40% / cover;
+}
+
+.hero h1 { color: #fff; font-size: 2.1rem; margin-bottom: 0.35rem; }
+.hero p { color: #fff; }
+.hero .panel { border: 0; }
+
+/* ---------- Bookings ---------- */
+
+.booking {
+  display: flex;
+  gap: 1.25rem;
+  margin-bottom: 1rem;
+}
+
+.booking > .details { flex: 1; min-width: 0; }
+
+.booking-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.25rem 1rem;
+}
+
+.date-block {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 4.5rem;
+  height: 5.25rem;
+  background: var(--navy);
+  color: #fff;
+  font-family: var(--heading-font);
+  font-size: 0.85rem;
+  line-height: 1.25;
+}
+
+.date-block strong { font-size: 1.75rem; }
+
+/* Bookings that are over are quieter */
+.past-bookings .booking {
+  margin: 0;
+  padding: 1rem 0;
+  border-width: 1px 0 0;
+  border-radius: 0;
+  background: none;
+}
+
+.past-bookings .date-block { background: var(--busy-soft); color: var(--ink); }
+
+.facts {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.facts li {
+  display: flex;
+  gap: 0.75rem;
+}
+
+.facts li + li { margin-top: 0.9rem; }
+.facts .icon { margin-top: 0.2rem; color: var(--blue); }
+
+/* An amenity to tick: the checkbox is hidden, its label looks like a button */
+.chip {
+  border: 1px solid #8494a7;
+  background: #fff;
+  color: var(--navy);
+}
+
+.btn-check:checked + .chip { border-color: var(--navy); background: var(--navy); color: #fff; }
+.btn-check:checked + .chip::before { content: "\2713"; }
+.btn-check:focus-visible + .chip { outline: 3px solid var(--blue); outline-offset: 2px; }
+
+/* ---------- Check-in, login, registration ---------- */
+
+.narrow {
+  max-width: 28rem;
+  margin: 0 auto;
+}
+
+.room-code {
+  font: 700 1.75rem/1.5 ui-monospace, Consolas, monospace;
+  letter-spacing: 0.25em;
+  text-align: center;
+  text-transform: uppercase;
+}
+
+.panel.auth {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  max-width: 60rem;
+  margin: 0 auto;
+  padding: 0;
+  overflow: hidden;
+}
+
+.auth-side {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  min-height: 28rem;
+  padding: 2rem;
+  background: linear-gradient(rgb(0 43 91 / 0.1) 30%, rgb(0 43 91 / 0.95) 75%),
+              var(--navy) url("img/campus.webp") center / cover;
+  color: #fff;
+}
+
+.auth-side p { color: #fff; font: 700 1.5rem/1.3 var(--heading-font); margin: 0; }
+.auth-form { padding: 2.5rem; }
+
+/* ---------- Tablets and phones ---------- */
+
+@media (min-width: 992px) and (max-width: 1199.98px) {
+  .site-nav .icon { display: none; }      /* not enough space for words and icons */
+}
+
+@media (max-width: 991.98px) {
+  /* The navigation becomes a bar at the bottom, within reach of the thumb */
+  .site-nav {
+    position: fixed;
+    z-index: 10;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    gap: 0;
+    padding-bottom: env(safe-area-inset-bottom);
+    border-top: 1px solid var(--line);
+    background: #fff;
+  }
+
+  .site-nav a {
+    flex: 1;
+    flex-direction: column;
+    justify-content: center;
+    gap: 0.15rem;
+    min-height: 60px;
+    padding: 0.25rem;
+    border-top: 3px solid transparent;
+    border-bottom: 0;
+    font-size: 0.8rem;
+  }
+
+  .site-nav .icon { width: 1.4rem; height: 1.4rem; }
+  .has-nav { padding-bottom: calc(64px + env(safe-area-inset-bottom)); }
+  :target, :focus { scroll-margin-bottom: 80px; }
+}
+
+/* ---------- Phones ---------- */
+
 @media (max-width: 767.98px) {
-  .btn,
-  .btn-sm {
-    --bs-btn-padding-y: 0.7rem;
+  .page { padding-top: 1.5rem; }
+  h1 { font-size: 1.5rem; }
+  /* The text reaches further over the photo here, so the navy layer is darker */
+  .hero {
+    padding: 1.5rem 0;
+    background-image: linear-gradient(rgb(0 43 91 / 0.85), rgb(0 43 91 / 0.85)), url("img/campus.webp");
   }
 
-  .form-control,
-  .form-select,
-  .navbar-toggler {
-    min-height: 44px;
+  .hero h1 { font-size: 1.6rem; }
+  .panel { padding: 1.1rem; }
+  .user-bar .container { justify-content: space-between; }
+  .brand img { height: 2.6rem; }
+
+  /* A room: name and button on one line, then the status, then the bar */
+  .rooms li,
+  .rooms-found li {
+    grid-template-columns: minmax(0, 1fr) auto;
+    padding: 0.9rem 1rem;
   }
+
+  .rooms .about { order: 1; }
+  .rooms .book { order: 2; }
+  .rooms .state { order: 3; grid-column: 1 / -1; }
+  .rooms .bar { order: 4; grid-column: 1 / -1; }
+  .rooms .hours > *, .rooms-found .hours > * { grid-column: 1 / -1; }
+
+  .booking { gap: 0.9rem; }
+  .date-block { width: 3.6rem; height: 4.6rem; }
+  .date-block strong { font-size: 1.4rem; }
+
+  .panel.auth { grid-template-columns: 1fr; }
+
+  .auth-side {
+    min-height: 9rem;
+    padding: 1.25rem;
+    background-image: linear-gradient(rgb(0 43 91 / 0.75), rgb(0 43 91 / 0.75)), url("img/campus.webp");
+  }
+
+  .auth-side p { font-size: 1.2rem; }
+  .auth-form { padding: 1.25rem; }
 }

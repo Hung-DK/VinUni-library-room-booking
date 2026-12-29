@@ -1,9 +1,10 @@
 {% extends "base.html" %}
 {% block title %}Create an account{% endblock %}
 {% block content %}
-<div class="card form-card">
-  <div class="card-body p-4">
-    <h1 class="h3 mb-3">Create an account</h1>
+<div class="panel auth">
+  <div class="auth-side"><p>See when a room is free, book it for your group, and check in at the door.</p></div>
+  <div class="auth-form">
+    <h1>Create an account</h1>
     <form method="post">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <div class="mb-3">

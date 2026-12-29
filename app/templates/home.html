@@ -1,41 +1,81 @@
 {% extends "base.html" %}
-{% block title %}Home{% endblock %}
+{% import "_ui.html" as ui %}
+{% import "bookings/_parts.html" as parts %}
+{% block title %}Today{% endblock %}
+
+{% block hero %}
+<div class="hero">
+  <div class="container">
+    <h1>Hello, {{ g.user.full_name }}</h1>
+    {% if g.user.role == 'Librarian' %}
+    <p class="mb-0">Here is how the study rooms are used today.</p>
+    {% else %}
+    <p>When does your group need a room?</p>
+    <form class="panel" action="{{ url_for('bookings.search') }}#results">
+      <div class="row g-3 align-items-end">
+        {{ parts.when_fields(values, choices, 'col-lg-3', 'col-6 col-lg-2') }}
+        <div class="col-lg-2">{{ parts.people_field(values) }}</div>
+        <div class="col-lg-3">
+          <button class="btn btn-primary w-100">{{ ui.icon('search') }}Find a room</button></div>
+      </div>
+    </form>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}
+
 {% block content %}
-<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+{% if next_booking %}
+<h2>Your next booking</h2>
+{% call parts.booking_card(next_booking) %}
+<div class="actions mt-3">
+  {% if next_booking.is_today %}
+  <a class="btn btn-primary" href="{{ url_for('bookings.checkin') }}">{{ ui.icon('scan') }}
+    {{ 'Check out' if next_booking.status == 'CheckedIn' else 'Check in' }}</a>
+  {% endif %}
+  <a class="btn btn-outline-primary" href="{{ url_for('bookings.index') }}">All my bookings</a>
+</div>
+{% endcall %}
+{% endif %}
+
+<div class="d-flex flex-wrap justify-content-between align-items-end gap-2 mt-4 mb-3">
   <div>
-    <h1 class="h3 mb-1">Hello, {{ g.user.full_name }}</h1>
+    <h2 class="mb-1">Rooms today</h2>
+    {% if plan.now is none %}
+    <p class="mb-0">The rooms are closed now. They open from {{ settings.open_time }} to {{ settings.close_time }}.</p>
+    {% else %}
     <p class="mb-0">{{ rooms | selectattr('room_status', 'equalto', 'Available') | list | length }}
       of {{ rooms | length }} rooms are free right now.</p>
+    {% endif %}
   </div>
-  {% if g.user.role != 'Librarian' %}
-  <a class="btn btn-primary" href="{{ url_for('bookings.search') }}">Find a room</a>
-  {% endif %}
+  {{ ui.legend(plan) }}
 </div>
 
-<div class="card">
-  <div class="table-responsive">
-    <table class="table align-middle mb-0">
-      <thead><tr><th>Room</th><th>Floor</th><th>Size</th><th>Right now</th></tr></thead>
-      <tbody>
-        {% for room in rooms %}
-        <tr>
-          <td>{{ room.room_name }}</td>
-          <td>{{ room.floor }}</td>
-          <td>{{ room.capacity }} people</td>
-          <td>
-            {% if room.room_status == 'Available' %}
-            <span class="badge text-bg-success">Free</span>
-            {% else %}
-            <span class="badge text-bg-secondary">{{ room.room_status }}</span>
-            until {{ room.busy_until.strftime('%H:%M') }}
-            {% endif %}
-          </td>
-        </tr>
-        {% else %}
-        <tr><td colspan="4">There are no rooms yet.</td></tr>
-        {% endfor %}
-      </tbody>
-    </table>
-  </div>
-</div>
+{% for floor, floor_rooms in rooms | groupby('floor') %}
+<h3 class="mb-2">Floor {{ floor }}</h3>
+<ul class="rooms">
+  <li class="hours">{{ ui.day_hours(plan) }}</li>
+  {% for room in floor_rooms %}
+  <li>
+    <div class="about"><strong>{{ room.room_name }}</strong><br><span class="muted">up to {{ room.capacity }} people</span></div>
+    <div class="state">
+      {% if plan.now is none %}
+      {{ ui.status('busy', 'clock', 'Closed') }}
+      {% elif room.room_status == 'Available' %}
+      {{ ui.status('free', 'check', 'Free until ' ~ (room.free_until.strftime('%H:%M') if room.free_until else 'closing')) }}
+      {% else %}
+      {{ ui.status('busy', 'clock', room.room_status ~ ' until ' ~ room.busy_until.strftime('%H:%M')) }}
+      {% endif %}
+    </div>
+    <div class="bar">{{ ui.day_bar(plan, room.room_id) }}</div>
+    {% if g.user.role != 'Librarian' %}
+    <a class="book btn btn-outline-primary" aria-label="Book {{ room.room_name }}"
+       href="{{ url_for('bookings.new', room_id=room.room_id) }}">Book</a>
+    {% endif %}
+  </li>
+  {% endfor %}
+</ul>
+{% else %}
+<p class="panel">There are no rooms yet.</p>
+{% endfor %}
 {% endblock %}

@@ -1,7 +1,11 @@
 {% extends "base.html" %}
 {% block title %}Error {{ code }}{% endblock %}
 {% block content %}
-<h1 class="h3">Error {{ code }}</h1>
-<p>{{ text }}</p>
-<a class="btn btn-primary" href="{{ url_for('home.index') }}">Go to the home page</a>
+<div class="narrow">
+  <div class="panel">
+    <h1>Error {{ code }}</h1>
+    <p>{{ text }}</p>
+    <a class="btn btn-primary" href="{{ url_for('home.index') }}">Go to the home page</a>
+  </div>
+</div>
 {% endblock %}
