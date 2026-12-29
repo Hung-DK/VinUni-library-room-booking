@@ -516,7 +516,8 @@ footer {
   color: var(--navy);
 }
 
-.btn.chip:hover { border-color: var(--navy); background: var(--sky); color: var(--navy); }
+.btn.chip:hover,
+.btn.chip:focus-visible { border-color: var(--navy); background: var(--sky); color: var(--navy); }
 .btn-check:checked + .chip,
 .btn.chip[aria-pressed="true"] { border-color: var(--navy); background: var(--navy); color: #fff; }
 .btn-check:checked + .chip::before { content: "\2713"; }
@@ -524,7 +525,8 @@ footer {
 /* The + and the check mark are equally wide, so the other buttons do not move */
 .chip[aria-pressed]::before { content: "+"; width: 1em; }
 .chip[aria-pressed="true"]::before { content: "\2713"; }
-.btn-check:focus-visible + .chip { outline: 3px solid var(--blue); outline-offset: 2px; }
+.btn-check:focus-visible + .chip,
+.chip:focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; }
 
 /* ---------- Librarian pages ---------- */
 
