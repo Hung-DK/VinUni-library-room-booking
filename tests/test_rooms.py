@@ -106,7 +106,7 @@ def test_home_says_when_no_time_is_left_today(make_user, room, now, setting):
 def test_the_drawing_shows_the_size_and_the_equipment(make_user, room, admin_sql):
     client = make_user().client
     row = row_of(room, client.get("/").text)
-    assert row.count('class="seat"') == 4 and 'class="screen"' not in row and 'class="board"' not in row
+    assert row.count('class="chair"') == 4 and 'class="screen"' not in row and 'class="board"' not in row
     admin_sql("INSERT INTO Room_Amenity SELECT %s, amenity_id FROM Amenity WHERE amenity_name IN "
               "('TV screen', 'Whiteboard', 'Second whiteboard')", (room.id,))
     row = row_of(room, client.get("/").text)
