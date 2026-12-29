@@ -185,5 +185,6 @@ def index():
                            # The rest of the page is about all time, not about the chosen period
                            months=read_months(today, earliest),
                            years=read_years(today, earliest),
+                           # The page shows 10 people. The 11th tells if the list ends in a tie.
                            penalties=report("SELECT * FROM vw_user_penalties "
-                                            "ORDER BY penalty_rank, full_name LIMIT 10"))
+                                            "ORDER BY penalty_rank, full_name LIMIT 11"))

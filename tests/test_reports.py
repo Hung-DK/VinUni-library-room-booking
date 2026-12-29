@@ -135,7 +135,8 @@ def test_chosen_period(read_report, today):
     page = read_report(first, last)
     assert shows_period(page, first, last) and len(table(page, "days")) == 10
     assert shows_period(read_report(last, last), last, last)
-    assert "Today is not over yet" in read_report(first, today)
+    assert "Bookings of today that are still to come are counted, but not in the charts" in \
+        text_of(read_report(first, today))
 
 
 def test_odd_periods_are_corrected(read_report, today, bookings):
@@ -167,18 +168,28 @@ def test_main_numbers(closed_rooms, read_report, today, bookings, open_minutes):
     now = between(bookings, today - timedelta(days=10), today - timedelta(days=1))
     before = between(bookings, today - timedelta(days=20), today - timedelta(days=11))
     shown = tiles(read_report(today - timedelta(days=10), today - timedelta(days=1)))
-    assert shown["Bookings"] == f"{len(now):,} 10 days before: {len(before):,}"
-    assert shown["Room time used"] == (f"{room_time(now, 10 * open_minutes)} 10 days before: "
+    assert shown["Bookings"] == f"{len(now):,} The 10 days before: {len(before):,}"
+    assert shown["Room time used"] == (f"{room_time(now, 10 * open_minutes)} The 10 days before: "
                                        f"{room_time(before, 10 * open_minutes)}")
     for name, status in (("No-shows", "NoShow"), ("Cancelled", "Cancelled")):
-        assert shown[name] == (f"{percent(count(now, status), len(now))} 10 days before: "
+        assert shown[name] == (f"{percent(count(now, status), len(now))} The 10 days before: "
                                f"{percent(count(before, status), len(before))}")
 
 
-def test_no_comparison_without_earlier_bookings(read_report, today, bookings):
+def test_one_day_is_compared_with_the_day_before(read_report, today, bookings):
+    day = today - timedelta(days=5)
+    now, before = (len(between(bookings, date, date)) for date in (day, day - timedelta(days=1)))
+    assert tiles(read_report(day, day))["Bookings"] == f"{now} The day before: {before}"
+
+
+def test_comparison_needs_enough_earlier_bookings(read_report, bookings):
+    """Before the second 10 days there are just enough days to compare with."""
     earliest = min(b["start_time"] for b in bookings).date()
-    page = read_report(earliest, today - timedelta(days=1))
-    assert f"There are no bookings before {earliest:%d %B %Y}" in page and "days before" not in page
+    first = earliest + timedelta(days=10)
+    assert "The 10 days before:" in read_report(first, first + timedelta(days=9))
+    first -= timedelta(days=1)
+    assert "days before:" not in read_report(first, first + timedelta(days=9))
+    assert f"There are no bookings before {earliest:%d %B %Y}" in read_report(earliest, first)
 
 
 def test_charts_use_the_table_on_the_page(read_report):
@@ -322,8 +333,45 @@ def test_people_with_the_most_penalties(read_report, admin_sql):
         expected.append((place, names[user], str(len(given)),
                          "Banned" if ban_end and ban_end > now else str(counted)))
     expected = sorted(expected, key=lambda row: row[0])
-    rows = table(read_report(), "penalties")
+    page = read_report()
+    rows = table(page, "penalties")
     assert len(rows) == min(10, len(expected))
     shown = [(int(name.split(". ")[0]), name.split(". ")[1], total, counted) for name, total, counted in rows]
     assert [row[0] for row in shown] == [row[0] for row in expected[:len(rows)]]
     assert set(shown) <= set(expected)
+
+    # Each name leads to the page of this person
+    links = re.findall(r'href="/admin/users/(\d+)">(.*?)</a>', page.split('id="penalties"')[1])
+    assert [(html.unescape(name), str(len(dates[int(user)]))) for user, name in links] == \
+        [(name, total) for _, name, total, _ in shown]
+    assert all(names[int(user)] == html.unescape(name) for user, name in links)
+
+    # The list ends after 10 people, also if the next ones have as many penalties
+    more = len(expected) > 10 and expected[10][0] == expected[9][0]
+    assert (f"More people have {expected[9][2]} penalties" in text_of(page)) == more
+
+
+def test_a_tie_at_the_end_of_the_penalties_is_mentioned(read_report, admin_sql, make_user, room, today):
+    """10 people have more penalties than anybody else. Then an 11th person has as many."""
+    most = admin_sql("SELECT MAX(total_penalties) AS n FROM vw_user_penalties")[0]["n"]
+
+    def add_person():
+        user = make_user()
+        for number in range(1, most + 2):
+            day = today - timedelta(days=number)
+            admin_sql("INSERT INTO Booking (user_id, room_id, start_time, end_time, purpose, status) "
+                      "VALUES (%s, %s, TIMESTAMP(%s, '10:00'), TIMESTAMP(%s, '11:00'), 'Missed', 'NoShow')",
+                      (user.id, room.id, day, day))
+            admin_sql("INSERT INTO Penalty (booking_id, reason) VALUES (LAST_INSERT_ID(), 'NoShow')")
+    try:
+        for _ in range(10):
+            add_person()
+        assert "More people have" not in text_of(read_report())
+        add_person()
+        assert f"More people have {most + 1} penalties" in text_of(read_report())
+    finally:
+        mine = "(SELECT booking_id FROM Booking WHERE room_id = %s)"
+        admin_sql(f"DELETE FROM Penalty WHERE booking_id IN {mine}", (room.id,))
+        admin_sql(f"DELETE FROM Booking_Log WHERE booking_id IN {mine}", (room.id,))
+        admin_sql("DELETE FROM Ban WHERE user_id IN (SELECT user_id FROM Booking WHERE room_id = %s)", (room.id,))
+        admin_sql("DELETE FROM Booking WHERE room_id = %s", (room.id,))
