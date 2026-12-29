@@ -3,9 +3,10 @@
 from flask import Blueprint, g, render_template, request
 
 from app.auth import login_required
-from app.bookings import form_choices, my_bookings, next_hour
+from app.bookings import active_ban, form_choices, next_booking, next_hour
 from app.db import query
-from app.rooms import bookable_days, day_plan, get_settings, minutes_of, mysql_now, to_minutes
+from app.rooms import (bookable_days, bookings_made, day_plan, get_settings, minutes_of,
+                       mysql_now, to_minutes)
 
 bp = Blueprint("home", __name__)
 
@@ -39,11 +40,10 @@ def index():
         room["free_until"] = later[0] if later else None
         room["free_minutes"] = free_minutes(bookings, settings)
 
-    current = [] if g.user["role"] == "Librarian" else \
-        [booking for booking in my_bookings() if booking["is_current"]]
     return render_template("home.html", rooms=rooms, plan=plan, settings=settings, choices=choices,
                            days=days, day=day, is_today=day == now,
                            open_minutes=free_minutes([], settings),
                            # Suggest a time on the chosen day
                            values=next_hour({**choices, "now": day}),
-                           next_booking=current[0] if current else None)
+                           next_booking=None if g.user["role"] == "Librarian" else next_booking(),
+                           ban_end=active_ban(), made=bookings_made(days))

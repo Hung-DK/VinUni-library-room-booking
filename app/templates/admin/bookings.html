@@ -53,6 +53,12 @@
 </ul>
 {{ ui.pager(page, 'admin.index', filters) }}
 {% else %}
-<p class="panel panel-sky">No bookings match these filters.</p>
+<div class="panel panel-sky">
+  <p class="{{ 'mb-0' if not day }}">No bookings match these filters{{ ' on this day' if day }}.</p>
+  {% if day %}
+  <a class="btn btn-outline-primary" href="{{ url_for('admin.index', date='', room=filters.room, status=filters.status,
+      person=filters.person) }}">Look at all days</a>
+  {% endif %}
+</div>
 {% endif %}
 {% endblock %}

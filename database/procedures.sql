@@ -130,10 +130,10 @@ BEGIN
     WHERE u.user_id <> p_creator_id;
     IF NOT (JSON_LENGTH(p_member_ids) <=> v_members) THEN
         SIGNAL SQLSTATE '45000'
-            SET MESSAGE_TEXT = 'Members must be different registered users, without the creator';
+            SET MESSAGE_TEXT = 'Add each person only once, without the person who books';
     END IF;
     IF 1 + v_members < fn_setting('min_group_size') THEN
-        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'The group is too small';
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'The group is too small. Please add more people.';
     END IF;
     IF 1 + v_members > v_capacity THEN
         SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'The group is larger than the room capacity';
@@ -396,7 +396,7 @@ BEGIN
       AND start_time >  NOW() - INTERVAL fn_setting('noshow_grace_minutes') MINUTE;
     IF ROW_COUNT() = 0 THEN
         SIGNAL SQLSTATE '45000'
-            SET MESSAGE_TEXT = 'You have no booking to check in to in this room now';
+            SET MESSAGE_TEXT = 'You have no booking to check in to now. Please check the room code and the time.';
     END IF;
     INSERT INTO CheckIn (booking_id, checked_in_by) VALUES (v_booking_id, p_user_id);
     SET @booking_actor = NULL;
@@ -430,7 +430,7 @@ BEGIN
     WHERE booking_id = v_booking_id AND status = 'CheckedIn';
     IF ROW_COUNT() = 0 THEN
         SIGNAL SQLSTATE '45000'
-            SET MESSAGE_TEXT = 'You have no booking to check out of in this room';
+            SET MESSAGE_TEXT = 'You have no booking to check out of. Please check the room code.';
     END IF;
     UPDATE CheckIn SET checkout_time = NOW() WHERE booking_id = v_booking_id;
     SET @booking_actor = NULL;

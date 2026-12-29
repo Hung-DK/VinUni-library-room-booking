@@ -220,8 +220,9 @@ Measured on 29 Dec 2026, on MySQL 26.7.0 on Hieu's Mac.
 
 ### The week calendar on the booking page
 - It shows one room: a column for every day that can be booked, with the booked times, the user's own bookings in all rooms, the current time and the chosen time.
-- A tap on a free place fills in the date, From and To. If the chosen time is not free, the calendar turns it red and a sentence says why.
-- `app/rooms.py` reads all of this in one query. The page draws it as SVG with percentages, like the day bars. `app/static/calendar.js` only draws the chosen time and reads the taps.
+- A tap on a free place fills in the date, From and To. If the free time there is shorter than the user wants, the page says how many minutes are free.
+- If the chosen time cannot be booked, the calendar turns it red and a sentence says why: booked, over, outside the opening hours, too long, a closed room, or no booking left.
+- `app/rooms.py` reads the booked times in one query and the user's limits in a second one. The page draws them as SVG with percentages, like the day bars. `app/static/calendar.js` only draws the chosen time and reads the taps.
 - If the user chooses another room, the script loads only the calendar of that room, not the whole page.
 - Names and purposes of other people's bookings are never sent to the browser.
 - A day is crossed out if the user has no booking left on it. The page and the booking rule count with the same database function, `fn_bookings_made`, so they always agree.
@@ -232,9 +233,14 @@ Measured on 29 Dec 2026, on MySQL 26.7.0 on Hieu's Mac.
 | Feature | How it works |
 |---|---|
 | Other times if a search finds nothing | Asks `sp_search_rooms` again for times up to 3 hours earlier and later and for the next 7 days, and shows up to five that have a free room. No booking rule is repeated in Python: a time that the procedure refuses is left out |
-| Suggested hour | The booking page starts with the first hour in which the chosen room is free |
-| "To" follows "From" | Changing the start keeps the length of the booking |
+| Free rooms after a refusal | If the chosen room is taken, closed or too small, the page shows up to 6 rooms that are free at this time and large enough, the smallest first. One tap chooses a room, and everything typed stays. The rooms come from `sp_search_rooms` too |
+| Suggested hour | The booking page starts with the first hour in which the chosen room is free, the user has no other booking, and the limits allow one more |
+| "To" follows "From" | Changing the start keeps the length of the booking. "To" offers only times up to the longest booking that is allowed |
 | Bookings left | The booking page says how many bookings the user has made in each week, for example "1 of 4" |
+| Warning before the form | The home page, the search and the booking page say if the user is banned or has used all bookings for the chosen day. They also name the next day that is possible |
+| Size of the group | While the user types, the page counts the people and says if they are too many for the room |
+| Back to search | Shows the same search again: time, number of people, equipment and order |
+| Check-in page | Shows the next booking and, on its day, from when to when to check in |
 | People you booked with before | Buttons add or remove the email addresses of up to 8 people, the most frequent first. They are only people whom the user added before, so the page never shows an address that the user did not know |
 | Home page for other days | One button for each day that can be booked shows all rooms on that day |
 | Home page stays up to date | Every minute, `home.js` loads the page again in the background and replaces only the list of rooms. It does nothing while the tab is hidden |
@@ -254,12 +260,41 @@ These features need no new table. The scripts are plain JavaScript without a lib
 | Calendar file | Read correctly by the calendar software of macOS |
 | Time for a page | Home 31 ms, home for another day 36 ms, My bookings 23 ms, calendar file 16 ms |
 | Bugs added on purpose in the home page, search, cards and people buttons | The tests caught all 62 |
+| All app tests | 331 of 331 passed, in both driver modes |
+| Account limits (`check_security.py`) | 37 of 37 passed |
+| Automatic check of the changed pages, 320 to 1,024 pixels wide | Nothing wider than the screen, no weak contrast, no button smaller than 44 pixels, no field without a label |
 
 ### Found and fixed while testing
 - During the first minute after a quarter of an hour, the page still offered the time that had just passed.
 - The suggested hour could be at the same time as the user's own booking in another room.
 - Some Windows computers send `.js` files with the wrong type. With our security headers, the browser would then refuse all scripts. The app now sets the types itself.
+- After the Back button, the calendar could belong to another room than the one in the list, so the page could call a booked time free.
+- On the last day that can be booked, the page suggested an hour that the procedure refused.
+
+### Usability check, for the usability section
+Common tasks of a member and a librarian were tried in a browser at phone and desktop size. This was done with an AI tool, not with real users, so please do not write that students tested the app. Letting two or three classmates book a room before the deadline would be a better test.
+
+| Problem | What we changed |
+|---|---|
+| On a phone, the reason for a refused search was above the visible part of the page | It is next to the results |
+| The sentence about the chosen time was below the calendar | It is above it, and stays in view while scrolling |
+| "The room is already booked" was a dead end | The page shows rooms that are free at this time |
+| Banned users, and users without a booking left, learned it only after filling in the form | Three pages say it before |
+| "Members must be different registered users, without the creator" was hard to understand | "Add each person only once, without the person who books" |
+| A wrong room code and a wrong time gave the same answer at check-in | The message names both, and the page shows the next booking |
+
+### Click through this before the demo
+The tests check what the server sends, but they do not run the scripts in the browser. These steps take about five minutes:
+1. Open "Book" for a room and tap a free place in the calendar. Date, From and To change, and the sentence says "This time is free."
+2. Tap a short gap between two bookings. The sentence says how many minutes are free.
+3. Choose another room, open "My bookings" and press Back. The list and the calendar show the same room.
+4. Change From. To moves along.
+5. Tap a person you booked with before. The address appears in the box, and the number changes.
+6. Send the form for a time that is taken. Free rooms appear. Tap one: the room changes, and the purpose is still there.
+7. Leave the home page open and book a room for now with another account. Within a minute, the list changes by itself.
+8. Open the reports and point at a bar. The number appears.
 
 ### Limitations to mention
 - The calendar file is a copy. If the booking changes, the event in the calendar app does not.
+- One person can book two rooms for the same time. No rule in the README forbids it. The calendar only warns about it.
 - Two people who fill in the form at the same time both see the room as free. The procedure accepts only the first one.

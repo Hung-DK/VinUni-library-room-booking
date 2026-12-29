@@ -7,6 +7,7 @@ from urllib.parse import parse_qsl, urlsplit
 
 import mysql.connector
 import pytest
+from conftest import post
 
 from app import bookings
 
@@ -89,6 +90,18 @@ def test_exact_suggestions_if_only_one_room_fits(make_user, now, room, admin_sql
     finally:
         admin_sql("DELETE FROM Room_Amenity WHERE amenity_id = %s", (amenity,))
         admin_sql("DELETE FROM Amenity WHERE amenity_id = %s", (amenity,))
+
+
+def test_booking_form_if_no_other_room_is_free(make_user, now, room, fill):
+    """The link finds the nearest free times for the same group."""
+    user, friend, tomorrow = make_user(), make_user(), f"{now + timedelta(days=1):%Y-%m-%d}"
+    fill(*(datetime.fromisoformat(f"{tomorrow} {hour}:00") for hour in (14, 15)))
+    page = post(user.client, "/bookings/new", {
+        "room_id": room.id, "date": tomorrow, "start": "14:00", "end": "15:00",
+        "purpose": "Group project", "members": friend.email}).text
+    assert "already booked at this time" in page and "No other room is free at this time" in page
+    link = f"/search?date={tomorrow}&start=14:00&end=15:00&people=2#results"
+    assert link in html.unescape(page) and SUGGESTED in user.client.get(link).text
 
 
 @pytest.mark.parametrize("first, last, days_ahead", [

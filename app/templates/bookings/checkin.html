@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% import "_ui.html" as ui %}
+{% import "bookings/_parts.html" as parts %}
 {% block title %}Check in{% endblock %}
 {% block content %}
 <div class="narrow">
@@ -9,12 +10,19 @@
     <label class="form-label" for="code">Room code</label>
     <input class="form-control room-code" id="code" name="code" maxlength="10" value="{{ code }}"
            autocomplete="off" autocapitalize="characters" spellcheck="false" aria-describedby="code-help" required>
-    <div class="form-text mb-3" id="code-help">Scan the QR code in the room, or type the code printed below it.</div>
+    <div class="form-text mb-3" id="code-help">Scan the QR code in the room with your phone's camera, or type the
+      code printed below it.</div>
     <div class="d-grid gap-2">
       <button class="btn btn-primary">{{ ui.icon('scan') }}Check in</button>
       <button class="btn btn-outline-primary" formaction="{{ url_for('bookings.check_out') }}">Check out</button>
     </div>
   </form>
+  {% if next_booking %}
+  <h2 class="mt-4">Your next booking</h2>
+  {% call parts.booking_card(next_booking) %}{% endcall %}
+  {% else %}
+  <p class="mt-4">You have no upcoming bookings.</p>
+  {% endif %}
   <p class="muted mt-3">Check-in opens {{ settings.checkin_open_minutes }} minutes before the start and closes
     {{ settings.noshow_grace_minutes }} minutes after it. Anyone in the group can check in.</p>
 </div>

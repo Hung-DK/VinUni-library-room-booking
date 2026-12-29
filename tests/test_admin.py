@@ -124,6 +124,16 @@ def test_booking_filters(make_user, librarian, room, insert_booking):
         assert (link in page) == found, filters
 
 
+def test_empty_booking_list_offers_all_days(make_user, librarian, room, insert_booking):
+    insert_booking(make_user(), purpose="From tomorrow")
+    page = librarian.client.get(f"/admin/?room={room.id}").text
+    assert "No bookings match these filters on this day." in page
+    link = re.search(r'href="([^"]*)"[^>]*>Look at all days', page)[1]
+    assert "From tomorrow" in librarian.client.get(html.unescape(link)).text
+    page = librarian.client.get(f"/admin/?room={room.id}&date=&person=nobody").text
+    assert "No bookings match these filters." in page and "Look at all days" not in page
+
+
 def test_booking_list_has_pages_that_keep_the_filters(make_user, librarian, room, now, insert_booking):
     user = make_user()
     for number in range(30):
@@ -180,7 +190,7 @@ def test_librarian_edits_a_booking(make_user, librarian, room, now, admin_sql, i
     assert post(librarian.client, address, form).location == f"/admin/bookings/{booking_id}"
     row = admin_sql("SELECT * FROM Booking WHERE booking_id = %s", (booking_id,))[0]
     assert (row["user_id"], row["start_time"].hour, row["purpose"]) == (creator.id, 11, "Moved by the library")
-    assert "The booking is changed." in librarian.client.get(address).text
+    assert f"The booking is changed: {room.name}, " in librarian.client.get(address).text
 
     # The rules also apply to librarians
     reply = post(librarian.client, address, {**form, "end": "15:00"})
@@ -194,7 +204,7 @@ def test_librarian_cancels_a_booking(make_user, librarian, admin_sql, insert_boo
     assert "a penalty</strong>" not in librarian.client.get(address).text
     assert post(librarian.client, address).location == f"/admin/bookings/{booking_id}"
     text = text_of(librarian.client.get(f"/admin/bookings/{booking_id}"))
-    assert "The booking is cancelled." in text and "got a penalty" not in text
+    assert "The booking is cancelled: " in text and "got a penalty" not in text
     last = admin_sql("SELECT * FROM Booking_Log WHERE booking_id = %s ORDER BY log_id DESC LIMIT 1", (booking_id,))[0]
     assert (last["new_status"], last["changed_by"]) == ("Cancelled", librarian.id)
     assert "Only upcoming bookings can be changed" in \

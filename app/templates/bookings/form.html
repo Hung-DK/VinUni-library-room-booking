@@ -6,17 +6,28 @@
 {% set for_librarian = g.user.role == 'Librarian' %}
 <h1>{{ title }}</h1>
 {% if for_librarian %}<p>Booked by {{ booking.creator }} ({{ booking.creator_email }}).</p>{% endif %}
-{# Say it before the form is filled in, if the chosen day will be refused #}
-{% for day in made if day.day | string == values.date and (day.day_full or day.week_full) %}
-<div class="alert alert-warning">{{ ui.icon('alert') }}<span>
-  {% if day.week_full %}
-  You cannot book another room in the week of {{ day.monday.strftime('%d %b') }} to {{ day.sunday.strftime('%d %b') }}:
-  the limit is {{ settings.max_bookings_per_week }} a week, and you have made {{ day.in_week }}.
+{{ parts.problem_notice(problem) }}
+{% if instead %}
+<div class="panel panel-sky mb-4">
+  {% if instead.rooms %}
+  <h2>These rooms are free at this time</h2>
+  <p>{{ instead.start.strftime('%A %d %B, %H:%M') }} to {{ instead.end.strftime('%H:%M') }},
+    for {{ instead.people }} people. Tap a room to choose it.</p>
+  {# calendar.js chooses the room in the form #}
+  <div class="d-flex flex-wrap gap-2" id="free-rooms">
+    {% for room in instead.rooms %}
+    <button class="btn chip" type="button" data-room="{{ room.room_id }}">{{ room.room_name }}, up to {{ room.capacity }}</button>
+    {% endfor %}
+  </div>
   {% else %}
-  You cannot book another room on {{ day.day.strftime('%A %d %B') }}:
-  the limit is {{ settings.max_bookings_per_day }} a day, and you have made {{ day.in_day }}.
-  {% endif %}</span></div>
-{% endfor %}
+  <h2>No other room is free at this time</h2>
+  <p class="mb-0">Please choose another time in the calendar
+    {%- if not booking %}, or <a href="{{ url_for('bookings.search', _anchor='results', date=values.date,
+      start=values.start, end=values.end, people=instead.people) }}">see when a room is free</a>{% endif %}.</p>
+  {% endif %}
+</div>
+{% endif %}
+{{ parts.cannot_book(ban_end, made, values.date, settings) }}
 <div class="row g-4">
   <div class="col-lg-8">
     <form method="post" class="panel">
@@ -27,7 +38,8 @@
           <select class="form-select" id="room_id" name="room_id" required>
             <option value="">Choose a room</option>
             {% for room in rooms %}
-            <option value="{{ room.room_id }}" {{ 'selected' if room.room_id | string == values.room_id | string }}>
+            <option value="{{ room.room_id }}" {{ 'selected' if room.room_id | string == values.room_id | string }}
+                    data-capacity="{{ room.capacity }}">
               {{ room.room_name }} (floor {{ room.floor }}, up to {{ room.capacity }} people)</option>
             {% endfor %}
           </select>
@@ -79,8 +91,10 @@
           {% if booking %}
           <a class="btn btn-outline-primary" href="{{ back_url }}">Keep it as it was</a>
           {% else %}
-          <a class="btn btn-outline-primary" href="{{ url_for('bookings.search', date=values.date,
-              start=values.start, end=values.end) }}">Back to search</a>
+          {# The rest of the search is only in the address of this page #}
+          <a class="btn btn-outline-primary" href="{{ url_for('bookings.search', _anchor='results', date=values.date,
+              start=values.start, end=values.end, people=request.args.get('people'),
+              amenity=request.args.getlist('amenity'), sort=request.args.get('sort')) }}">Back to search</a>
           {% endif %}
         </div>
       </div>
@@ -103,7 +117,8 @@
             <strong>{{ week.in_week }} of {{ settings.max_bookings_per_week }} bookings made</strong>
             {% if week.week_full %}{{ ui.status('bad', 'alert', 'Full') }}{% endif %}</p>
           {% endfor %}
-          At most {{ settings.max_bookings_per_day }} a day.{{ ' This booking is not counted.' if booking }}</div></li>
+          At most {{ settings.max_bookings_per_day }} a day. Bookings you only joined do not count.
+          {{- ' This booking does not count either.' if booking }}</div></li>
         <li>{{ ui.icon('scan') }}<span>Check in at the room within {{ settings.noshow_grace_minutes }} minutes of the
           start. Otherwise the room is released and you get a penalty.</span></li>
         <li>{{ ui.icon('cross') }}<span>Plans changed? Cancel at least {{ settings.late_cancel_minutes }} minutes
