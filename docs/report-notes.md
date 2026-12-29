@@ -99,19 +99,56 @@ Every field has a label, status is shown in words and not only by colour, and ke
 ## Design
 
 ### Why the project matters
-The library's own room booking page (https://library.vinuni.edu.vn/room-booking/, read on 29 Dec 2026) asks students to book rooms through Outlook. Its rules match ours: groups of 2 or more, at most 2 hours, 2 bookings a day and 4 a week, 1 week ahead, and the room is released after 10 minutes. One difference to mention: the library opens 8:30 to 21:00 on weekdays and 9:00 to 17:00 at weekends, while our settings are 8:00 to 21:00 every day.
+The library's own [room booking page](https://library.vinuni.edu.vn/room-booking/) (read on 30 Dec 2026) asks students to book rooms through Outlook. Its rules match ours: groups of 2 or more, at most 2 hours, 2 bookings a day and 4 a week, 1 week ahead, and the room is released after 10 minutes. All differences are in the section "Compared with the library's website".
 
 ### How it looks and why
-- Colours, logo and photo come from vinuni.edu.vn, so the app feels familiar. The footer says it is a student project, not an official service.
-- The main idea is the **day bar**: one bar per room from opening to closing time. Green is free, grey is booked, dark blue is the time you searched for and a red line is now. You see at once when a room is free, instead of trying one time after another.
-- The home page answers the first question, "which rooms are free now, and for how long?", and has the search form at the top.
-- The booking page shows the check-in, cancellation and penalty rules before you confirm. The numbers come from the settings table.
+- Colours, logo and photo come from vinuni.edu.vn, so the app feels familiar. The footer says it is a student project, not an official service, and links to the library's real booking page.
+- The home page works like a booking website: one search bar, then a card for each room with a drawing, the size, the equipment and its next three free hours. The free rooms come first. A tap on an hour opens the booking form with everything filled in.
+- The **day bar** shows one room from opening to closing time. Green is free, grey is booked, dark blue is the time you searched for and a red line is now. You see at once when a room is free, instead of trying one time after another.
+- The booking form has two numbered steps. The chosen room and time, the button and the rules (check-in, cancelling, penalties) are next to it and stay in view. The numbers come from the settings table.
+- After booking, a page says what is booked and what happens next: tell your group, check in, or cancel in time.
 - On phones and tablets the menu is a bar at the bottom of the screen.
+
+### What we took from booking websites
+On 30 Dec 2026 we looked at the public pages of eight booking websites. We took ideas only: no code, pictures or texts.
+
+| Idea | Seen on | In our app |
+|---|---|---|
+| One search bar for date, time and people | Airbnb, Booking.com, [LibCal of William & Mary](https://libcal.swem.wm.edu/reserve/individual) | Home page, search page, and the filters of every librarian list |
+| A card for each room, with start times as buttons | [Affluences, a library in Grenoble](https://affluences.com/en/sites/bu-joseph-fourier/reservation), OpenTable | Home page |
+| Picture, facts and button in one row | Booking.com | Search results |
+| "Showing 25 matches", with filters next to it | [LibCal of UC Santa Barbara](https://libcal.library.ucsb.edu/reserve/groupstudy) | Search page. The filters work at once, without a new page |
+| Numbered steps, and a summary that stays in view | Airbnb, [Calendly](https://calendly.com/embed-demo-education/professor-meeting) | Booking form |
+| The rules next to the room | [Robin](https://support.robinpowered.com/hc/en-us/articles/12702448454925-Book-a-room-in-the-web-dashboard) (help article) | "Good to know" in the booking form |
+| A list from one day to another, with the number found and a heading for each day | [Skedda, a community centre](https://bonningtoncentre.skedda.com/booking) | The librarian's list of bookings |
+
+Left out on purpose: pressure such as "only 1 left", crossed-out prices, pop-ups, red for free times, and showing everybody who booked what.
+
+The pages behind a login could not be seen: confirmation, "my bookings", and the side of the staff. Ours are our own design.
+
+### What we took from VinUni
+- From the [campus guide](https://vinuni.edu.vn/wp-content/uploads/2020/07/VinUnis-Facility.pdf) (PDF): white line drawings on navy, a red corner, a red "/" after titles, "01/" for steps, facts between thin red lines, and floor plans.
+- From the [library's website](https://library.vinuni.edu.vn): the red corner in the header, the name in two lines, and the navy footer.
+- The drawing of the campus is our own (`app/static/img/campus-lines.svg`), not a copy of the guide's pictures.
+- The drawing of a room comes from the database: one chair for each person, a blue board, a red screen (`room_plan` in `app/templates/_ui.html`). It is **not a real floor plan**. We do not know where the door is.
 
 ### How the day bars work
 `app/rooms.py` reads one day's `Confirmed` and `CheckedIn` bookings in one query and turns each time into a percentage of the opening hours. The page draws them as SVG, without JavaScript. The bars only show the bookings: the stored procedure still decides whether a booking is allowed.
 
-### Checks on 29 Dec 2026
+### Checks of the new design on 30 Dec 2026
+
+| Check | Result |
+|---|---|
+| All app tests | 378 of 378 passed, in both driver modes |
+| 45 bugs added on purpose to the new pages | The tests first caught 37. We added checks for the other 8, and now they catch all |
+| 35 pages of members and librarians, at 320, 375, 768, 1,024 and 1,280 pixels | Nothing wider than the screen, no weak contrast, no button smaller than 44 pixels |
+| QR posters printed to a PDF file | One page for each of the 19 rooms |
+
+Found and fixed while testing:
+- The test for the first and the last day of a period had never run. It made a booking until midnight, which the database refuses, and then skipped itself with the message "too close to midnight". It now runs at every hour, and passes.
+- On the check-in page, the card of the next booking had no space for the new drawing.
+
+### Checks of the first design on 29 Dec 2026
 
 | Check | Result |
 |---|---|
@@ -124,7 +161,8 @@ The library's own room booking page (https://library.vinuni.edu.vn/room-booking/
 Found and fixed while checking: menu words broke in the middle on a tablet, and text on the photo was hard to read on a phone.
 
 ### Limitations to mention
-- The logo and photo belong to VinUniversity. Ask before using the app outside the course.
+- **Ask before submitting: may we show the VinUni logo?** VinUni's [Code of Conduct](https://policy.vinuni.edu.vn/all-policies/student-affairs-regulations-code-of-conduct/), item F1, forbids "using the VinUni name, logo or affiliation" without written approval. It does not say whether a course project counts, and our repository is public. Ask the instructor or Student Affairs. Without the logo, one line in `app/templates/base.html` becomes plain text.
+- The photo on the login page belongs to VinUniversity too.
 - Only the list of rooms on the home page and in the calendar updates by itself, once a minute.
 
 ## Phase 4: librarian pages
@@ -132,7 +170,7 @@ Found and fixed while checking: menu words broke in the middle on a tablet, and 
 ### What librarians can do
 | Page | Features | Requirement |
 |---|---|---|
-| Bookings | Today first. Filter by date, room, status and person, 25 per page. See members, check-in, penalty and the full history of a booking. Edit or cancel it | FR11 |
+| Bookings | Today first. Choose the first and the last day, or a button such as "Next 7 days". Filter by room and person. One tab for each status with its number, a heading for each day, 25 bookings per page. See members, check-in, penalty and the full history of a booking. Edit or cancel it | FR11 |
 | Rooms and amenities | Search, sort, add, edit, make inactive, delete. Print a QR code poster for one room or for all | FR6, FR9 |
 | Users | Search, change role and status, see penalties, lift a ban | FR8 (librarians can override) |
 | Settings | All 13 booking rules | FR10 |
@@ -317,17 +355,20 @@ Every page was checked as a member and as a librarian, at phone and desktop size
 Left out on purpose: "Forgot password" needs emails or a new procedure. Wrong fields are not marked in red, because the message already names the problem.
 
 ### Click through this before the demo
-The tests check what the server sends, but they do not run the scripts in the browser. These steps take about five minutes:
-1. Open "Book" for a room and tap a free place in the calendar. Date, From and To change, and the sentence says "This time is free." The same sentence with the name of the room is next to "Confirm booking".
-2. Tap a short gap between two bookings. The sentence says how many minutes are free.
-3. Choose another room, open "My bookings" and press Back. The list and the calendar show the same room.
-4. Change From. To moves along.
-5. Tap a person you booked with before. The address appears in the box, and the number changes.
-6. Send the form for a time that is taken. Free rooms appear. Tap one: the room changes, and the purpose is still there.
-7. Leave the home page open and book a room for now with another account. Within a minute, the list changes by itself.
-8. Open the reports and point at a bar. The number appears.
-9. Open "Calendar", choose tomorrow and 14:00. The free rooms come first. Choose "All day" and tap a free hour: the booking form has the room, the day and the time.
-10. Log out, type a password and choose "Show password". The password can be read, and the login works.
+The tests check what the server sends, but they do not run the scripts in the browser. These steps take about seven minutes:
+1. On the home page, search for tomorrow, 14:00 to 15:30, 4 people. Tap "TV screen": the list of rooms changes, but the page does not load again.
+2. Open "Book" for a room and tap a free place in the calendar. Date, From and To change, and the sentence says "This time is free." The same sentence with the name of the room is next to "Confirm booking".
+3. Tap a short gap between two bookings. The sentence says how many minutes are free.
+4. Choose another room: its drawing and calendar appear. Open "My bookings" and press Back. The list and the calendar show the same room.
+5. Change From. To moves along.
+6. Tap a person you booked with before. The address appears in the box, and the number changes.
+7. Send the form for a time that is taken. Free rooms appear. Tap one: the room changes, and the purpose is still there.
+8. Confirm the booking. The next page says "Your room is booked" and until when you can cancel without a penalty.
+9. Leave the home page open and book a room for now with another account. Within a minute, the list changes by itself.
+10. Open "Calendar", choose tomorrow and 14:00. The free rooms come first. Choose "All day" and tap a free hour: the booking form has the room, the day and the time.
+11. Log out, type a password and choose "Show password". The password can be read, and the login works.
+12. As a librarian, open "Bookings". Choose a From date after the To date: the To date moves along. Tap the tab "No-show": only these bookings stay, and the dates are kept.
+13. Open the reports and point at a bar. The number appears.
 
 ### Limitations to mention
 - The calendar file is a copy. If the booking changes, the event in the calendar app does not.
@@ -339,7 +380,21 @@ The tests check what the server sends, but they do not run the scripts in the br
 The sample data has the library's 19 real group discussion rooms. `generate_seed.py` reads them from `database/discussion-rooms.csv`. Only the rooms are real: users, bookings, check-in codes, and which rooms are popular are invented.
 
 ### Compared with the library's website
-The [room booking page](https://library.vinuni.edu.vn/room-booking/) (read on 29 Dec 2026) lists the same 19 rooms: A102 to A114 on floor 1 and A212 to A217 on floor 2. For 11 of them it gives another size. The app uses the list.
+Read on 30 Dec 2026: the [room booking page](https://library.vinuni.edu.vn/room-booking/), the [opening hours](https://library.vinuni.edu.vn/about-us/hours-and-access/) and the [Library Access & Services Policy](https://policy.vinuni.edu.vn/all-policies/library-policies-for-users/).
+
+**The same:** the 19 rooms with their names and floors, at most 2 hours, 2 bookings a day and 4 a week, 7 days ahead, at least 2 people, released after 10 minutes, only for studying, students and staff can book.
+
+| Different | Library | Our app |
+|---|---|---|
+| Opening hours | Monday to Friday 8:30 to 21:00, Saturday and Sunday 9:00 to 17:00. The policy, which our README quotes, still says 8:00: the library [changed it on 7 Dec 2026](https://library.vinuni.edu.vn/newss/library-announcement-library-new-opening-hours/) | 8:00 to 21:00 every day. A librarian can change the hours on the Settings page, but not for single days. About 4 of 10 weekend bookings in the sample data are outside the real hours |
+| Holidays | Closed on national holidays, other hours in summer | No such days. A librarian can only make rooms inactive |
+| Who the limits count for | The group | The person who books |
+| One person alone in the room for more than 10 minutes | [Another group may take the room](https://library.vinuni.edu.vn/services/borrow-and-request/undergraduate-and-staff/) | The booking form and the QR posters say it, but the app cannot check it |
+| Size of 11 rooms | See the next table | The list `discussion-rooms.csv` |
+
+**Only in our app:** penalties for late cancelling and no-shows, the ban after 3 penalties, check-in from 10 minutes before the start, and times in steps of 15 minutes. These are our own design, not rules of the library.
+
+The QR posters also show rules from the library's policy: quiet, no food, closed drinks.
 
 | Room | People in our list | Seats on the website |
 |---|---|---|
