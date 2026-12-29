@@ -70,7 +70,7 @@ Passwords are protected twice. The app turns a password into a scrypt hash, and 
 |---|---|---|---|
 | `lib_admin` | `DB_ADMIN_PASSWORD` | Maintenance | Everything, on this database only |
 | `lib_member` | `DB_MEMBER_PASSWORD` | Login, registration, students and staff | Run the login, registration, search, booking and check-in procedures. Read bookings, bans, settings, amenities, rooms without `checkin_code`, and users without the password columns. Cannot change any table directly |
-| `lib_librarian` | `DB_LIBRARIAN_PASSWORD` | Logged-in librarians | Modify and cancel bookings through the procedures. Read every table, except the password columns. Change rooms and amenities, setting values, and users' role and status |
+| `lib_librarian` | `DB_LIBRARIAN_PASSWORD` | Logged-in librarians | Modify and cancel bookings and lift bans through the procedures. Read every table, except the password columns. Change rooms and amenities, setting values, and users' role and status |
 | `lib_report` | `DB_REPORT_PASSWORD` | Reports page | Read the four reporting views |
 
 - Each account gets its rights from a MySQL role, for example `role_lib_member`.
@@ -97,12 +97,14 @@ The application changes bookings only through these, and uses them to search for
 | `sp_cancel_booking` | acting user, booking | |
 | `sp_check_in` | user, room's `checkin_code` | `booking_id` |
 | `sp_check_out` | user, room's `checkin_code` | `booking_id` |
+| `sp_lift_ban` | librarian, user | |
 | `sp_register_user` | name, email, scrypt hash, `PASSWORD_KEY` | `user_id` |
 | `sp_get_login` | email, `PASSWORD_KEY` | `user_id`, `full_name`, `role`, `status`, `password_hash` |
 
 - *Members* is a JSON array with the ids of the other people, for example `'[12, 57]'`. Do not include the creator.
 - *Amenities* is a JSON array of amenity ids, for example `'[1, 3]'`. The rooms found have all of them. Use `'[]'` for any room.
 - The *acting user* is the creator or a librarian.
+- `sp_lift_ban` ends the user's current ban now. It raises error 1644 if the user is not banned, or if the first id is not an active librarian.
 - `sp_search_rooms` and the booking procedures check the time with the same procedure, `sp_check_booking_time`.
 - A broken rule raises error 1644 (SQLSTATE 45000) with a message that can be shown to the user. Times that are not on a 15-minute mark, an end before the start, or a blank purpose raise error 3819 from the `CHECK` constraints.
 - `sp_register_user` always creates an active Student. An email that is already registered raises error 1644, and one outside `@vinuni.edu.vn` raises error 3819.

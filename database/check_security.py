@@ -36,6 +36,7 @@ CHECKS = [
                    "VALUES (1, 1, '2030-01-01 09:00', '2030-01-01 10:00', 'Test')", False),
     ("lib_member", "UPDATE Booking SET status = 'Completed' WHERE 1 = 0", False),
     ("lib_member", "DELETE FROM Ban WHERE 1 = 0", False),
+    ("lib_member", "CALL sp_lift_ban(NULL, NULL)", False),
 
     ("lib_librarian", "SELECT checkin_code FROM Room LIMIT 1", True),
     ("lib_librarian", "UPDATE Room SET capacity = 10 WHERE 1 = 0", True),
@@ -46,6 +47,7 @@ CHECKS = [
     ("lib_librarian", "SELECT password_hash FROM `User` LIMIT 1", False),
     ("lib_librarian", "UPDATE Booking SET status = 'Cancelled' WHERE 1 = 0", False),
     ("lib_librarian", "DELETE FROM Penalty WHERE 1 = 0", False),
+    ("lib_librarian", "UPDATE Ban SET end_date = NOW() WHERE 1 = 0", False),
     ("lib_librarian", "CALL sp_create_booking(NULL, NULL, NULL, NULL, NULL, NULL)", False),
 
     ("lib_report", "SELECT * FROM vw_monthly_usage LIMIT 1", True),
