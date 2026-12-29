@@ -1,0 +1,457 @@
+"""The librarian pages: bookings, rooms, amenities, users and settings."""
+
+import html
+import re
+import uuid
+from datetime import timedelta
+
+import mysql.connector
+import pytest
+import segno
+from conftest import post
+from flask import g
+
+from app.admin import CODE_LETTERS
+from app.db import transaction
+
+ODD_TEXTS = ["' OR 1=1 -- ", "%", "\\", "<script>alert(1)</script>", "9" * 40]
+
+
+@pytest.fixture
+def now(admin_sql):
+    return admin_sql("SELECT NOW() AS now")[0]["now"]
+
+
+@pytest.fixture
+def librarian(make_user):
+    return make_user("Librarian")
+
+
+@pytest.fixture
+def insert_booking(admin_sql, room, now):
+    """Insert a booking of 15 minutes. By default: tomorrow at 10:00."""
+    def insert(user, *members, start=None, status="Confirmed", purpose="Group project"):
+        start = start or (now + timedelta(days=1)).replace(hour=10, minute=0, second=0, microsecond=0)
+        admin_sql("INSERT INTO Booking (user_id, room_id, start_time, end_time, purpose, status) "
+                  "VALUES (%s, %s, %s, %s, %s, %s)",
+                  (user.id, room.id, start, start + timedelta(minutes=15), purpose, status))
+        booking_id = admin_sql("SELECT LAST_INSERT_ID() AS id")[0]["id"]
+        for member in members:
+            admin_sql("INSERT INTO Booking_Member VALUES (%s, %s)", (booking_id, member.id))
+        return booking_id
+    return insert
+
+
+@pytest.fixture
+def ban(admin_sql):
+    def insert(user, days=7):
+        admin_sql("INSERT INTO Ban (user_id, start_date, end_date, reason) VALUES "
+                  "(%s, NOW() - INTERVAL 8 DAY, NOW() - INTERVAL 8 DAY + INTERVAL %s DAY, '3 penalties')",
+                  (user.id, 8 + days))
+    return insert
+
+
+@pytest.fixture
+def all_settings(admin_sql):
+    """The settings as a form. They are put back after the test."""
+    rows = admin_sql("SELECT setting_key, setting_value FROM System_Setting")
+    yield {row["setting_key"]: row["setting_value"] for row in rows}
+    for row in rows:
+        admin_sql("UPDATE System_Setting SET setting_value = %s WHERE setting_key = %s",
+                  (row["setting_value"], row["setting_key"]))
+
+
+def text_of(reply):
+    """The visible text of a page, with single spaces."""
+    body = reply.text.split("<main", 1)[1]
+    return " ".join(html.unescape(re.sub(r"<[^>]+>", " ", body)).split())
+
+
+# ---------- Who may open these pages ----------
+
+def admin_addresses(app):
+    """Every address in admin.py, found automatically, so a new page is tested too."""
+    for rule in app.url_map.iter_rules():
+        if rule.endpoint.startswith("admin."):
+            for method in rule.methods & {"GET", "POST"}:
+                yield method, re.sub(r"<int:\w+>", "1", rule.rule)
+
+
+@pytest.mark.parametrize("role", ["Student", "Staff"])
+def test_others_get_403_on_every_page(app, make_user, role):
+    client = make_user(role).client
+    addresses = list(admin_addresses(app))
+    assert len(addresses) >= 20
+    for method, address in addresses:
+        reply = client.get(address) if method == "GET" else post(client, address)
+        assert reply.status_code == 403, (method, address)
+
+
+def test_logged_out_users_go_to_login(app, client):
+    for method, address in admin_addresses(app):
+        reply = client.get(address) if method == "GET" else post(client, address)
+        assert reply.location.startswith("/login"), (method, address)
+
+
+def test_every_form_needs_a_csrf_token(app, librarian):
+    for method, address in admin_addresses(app):
+        if method == "POST":
+            assert librarian.client.post(address).status_code == 400, address
+
+
+# ---------- Bookings ----------
+
+def test_booking_list_shows_today_first(make_user, librarian, room, now, insert_booking):
+    user = make_user()
+    today = now.replace(hour=9, minute=0, second=0, microsecond=0)
+    insert_booking(user, start=today, status="Completed", purpose="From today")
+    insert_booking(user, purpose="From tomorrow")
+    page = librarian.client.get(f"/admin/?room={room.id}").text
+    assert "From today" in page and "From tomorrow" not in page
+    page = librarian.client.get(f"/admin/?room={room.id}&date=").text
+    assert page.index("From tomorrow") < page.index("From today")
+
+
+def test_booking_filters(make_user, librarian, room, insert_booking):
+    user = make_user()
+    booking_id = insert_booking(user)
+    link = f"/admin/bookings/{booking_id}"
+    for filters, found in [("", True), ("&status=Confirmed", True), ("&status=Cancelled", False),
+                           (f"&person={user.email}", True), (f"&person={user.email[:17].upper()}", True),
+                           ("&person=somebody.else", False), (f"&room={room.id}", True), ("&room=1", False)]:
+        page = librarian.client.get(f"/admin/?date=&person={user.email}{filters}" if "person" not in filters
+                                    else f"/admin/?date={filters}").text
+        assert (link in page) == found, filters
+
+
+def test_booking_list_has_pages_that_keep_the_filters(make_user, librarian, room, now, insert_booking):
+    user = make_user()
+    for number in range(30):
+        insert_booking(user, start=now.replace(minute=0, second=0, microsecond=0) + timedelta(days=100 + number))
+    first = librarian.client.get(f"/admin/?date=&room={room.id}").text
+    assert first.count("/admin/bookings/") == 25 and "30\n    bookings" in first and "Page 1 of 2" in first
+    link = html.unescape(re.search(r'href="(/admin/\?page=2[^"]*)"', first).group(1))
+    second = librarian.client.get(link).text
+    assert second.count("/admin/bookings/") == 5 and "Page 2 of 2" in second and "Next" not in second
+
+
+@pytest.mark.parametrize("text", ODD_TEXTS)
+def test_odd_filters_are_harmless(librarian, text):
+    for address, names in [("/admin/", ("date", "room", "status", "person", "page")),
+                           ("/admin/rooms", ("name", "status", "sort", "page")),
+                           ("/admin/users", ("person", "role", "status", "page"))]:
+        for name in names:
+            reply = librarian.client.get(address, query_string={name: text})
+            assert reply.status_code == 200 and "<script>alert" not in reply.text, (address, name)
+
+
+def test_far_away_dates_and_unknown_ids(librarian):
+    assert librarian.client.get("/admin/?date=9999-12-31").status_code == 200
+    for page in ("bookings", "rooms", "users"):
+        for number in (0, 999_999_999, int("9" * 30)):
+            assert librarian.client.get(f"/admin/{page}/{number}").status_code == 404, (page, number)
+
+
+def test_booking_page_shows_everything(make_user, librarian, room, admin_sql, insert_booking):
+    creator, member = make_user(), make_user()
+    booking_id = insert_booking(creator, member, purpose="<b>Thesis</b>")
+    page = librarian.client.get(f"/admin/bookings/{booking_id}")
+    text = text_of(page)
+    assert "<b>Thesis" not in page.text and "<b>Thesis</b>" in html.unescape(page.text)
+    for part in (room.name, creator.email, member.email, "Confirmed", "by the system", "Edit", "Cancel"):
+        assert part in text, part
+
+    admin_sql("UPDATE Booking SET status = 'CheckedIn' WHERE booking_id = %s", (booking_id,))
+    admin_sql("INSERT INTO CheckIn (booking_id, checked_in_by) VALUES (%s, %s)", (booking_id, member.id))
+    text = text_of(librarian.client.get(f"/admin/bookings/{booking_id}"))
+    assert f"Name of {member.email[:17]} checked in at" in text and "Checked in" in text
+    assert "Edit" not in text and "checked out" not in text
+
+
+def test_librarian_edits_a_booking(make_user, librarian, room, now, admin_sql, insert_booking):
+    creator, member, other = make_user(), make_user(), make_user()
+    booking_id = insert_booking(creator, member)
+    address = f"/admin/bookings/{booking_id}/edit"
+    page = librarian.client.get(address).text
+    assert creator.email in page and f"{member.email}</textarea>" in page and "/admin/bookings/" in page
+
+    form = {"room_id": room.id, "date": f"{now + timedelta(days=1):%Y-%m-%d}", "start": "11:00",
+            "end": "12:00", "purpose": "Moved by the library", "members": other.email}
+    assert post(librarian.client, address, form).location == f"/admin/bookings/{booking_id}"
+    row = admin_sql("SELECT * FROM Booking WHERE booking_id = %s", (booking_id,))[0]
+    assert (row["user_id"], row["start_time"].hour, row["purpose"]) == (creator.id, 11, "Moved by the library")
+    assert "The booking is changed." in librarian.client.get(address).text
+
+    # The rules also apply to librarians
+    reply = post(librarian.client, address, {**form, "end": "15:00"})
+    assert "longer than allowed" in reply.text and "Moved by the library" in reply.text
+
+
+def test_librarian_cancels_a_booking(make_user, librarian, admin_sql, insert_booking):
+    creator = make_user()
+    booking_id = insert_booking(creator)
+    address = f"/admin/bookings/{booking_id}/cancel"
+    assert "a penalty</strong>" not in librarian.client.get(address).text
+    assert post(librarian.client, address).location == f"/admin/bookings/{booking_id}"
+    text = text_of(librarian.client.get(f"/admin/bookings/{booking_id}"))
+    assert "The booking is cancelled." in text and "got a penalty" not in text
+    last = admin_sql("SELECT * FROM Booking_Log WHERE booking_id = %s ORDER BY log_id DESC LIMIT 1", (booking_id,))[0]
+    assert (last["new_status"], last["changed_by"]) == ("Cancelled", librarian.id)
+    assert "Only upcoming bookings can be changed" in \
+        librarian.client.get(post(librarian.client, address).location).text
+
+
+def test_late_cancel_warns_that_the_creator_gets_the_penalty(make_user, librarian, now, admin_sql, insert_booking):
+    creator = make_user()
+    soon = now.replace(second=0, microsecond=0) + timedelta(minutes=15 - now.minute % 15)
+    booking_id = insert_booking(creator, start=soon)
+    address = f"/admin/bookings/{booking_id}/cancel"
+    assert f"Name of {creator.email[:17]} gets a penalty" in text_of(librarian.client.get(address))
+    post(librarian.client, address)
+    assert admin_sql("SELECT reason FROM Penalty WHERE booking_id = %s", (booking_id,))[0]["reason"] == "LateCancel"
+    assert "got a penalty" in text_of(librarian.client.get(f"/admin/bookings/{booking_id}"))
+    assert "Late cancellation" in text_of(librarian.client.get(f"/admin/users/{creator.id}"))
+
+
+# ---------- Rooms ----------
+
+@pytest.fixture
+def room_form(admin_sql):
+    """A form for a new room. The rooms it makes are removed after the test."""
+    prefix = f"Lab {uuid.uuid4().hex[:8]}"
+    yield {"room_name": prefix, "floor": "3", "capacity": "6", "status": "Active"}
+    admin_sql("DELETE FROM Room WHERE room_name LIKE CONCAT(%s, '%')", (prefix,))
+
+
+def rooms_named(admin_sql, name):
+    return admin_sql("SELECT r.*, (SELECT GROUP_CONCAT(amenity_id ORDER BY amenity_id) FROM Room_Amenity ra "
+                     "WHERE ra.room_id = r.room_id) AS amenities FROM Room r WHERE room_name = %s", (name,))
+
+
+def test_add_and_edit_a_room(librarian, admin_sql, room_form):
+    name = room_form["room_name"]
+    amenities = [str(row["amenity_id"]) for row in
+                 admin_sql("SELECT amenity_id FROM Amenity ORDER BY amenity_id LIMIT 3")]
+    post(librarian.client, "/admin/rooms/new", {**room_form, "amenity": amenities[:2]})
+    new = rooms_named(admin_sql, name)[0]
+    assert (new["floor"], new["capacity"], new["status"]) == (3, 6, "Active")
+    assert new["amenities"] == ",".join(amenities[:2])
+    assert len(new["checkin_code"]) == 6 and set(new["checkin_code"]) <= set(CODE_LETTERS)
+
+    address = f"/admin/rooms/{new['room_id']}"
+    page = librarian.client.get(address).text
+    assert f'value="{name}"' in page and page.count("checked>") == 2
+    post(librarian.client, address, {**room_form, "room_name": f"{name} B", "capacity": "8",
+                                     "status": "Inactive", "amenity": amenities[2:]})
+    changed = rooms_named(admin_sql, f"{name} B")[0]
+    assert (changed["room_id"], changed["capacity"], changed["status"]) == (new["room_id"], 8, "Inactive")
+    assert changed["amenities"] == amenities[2] and changed["checkin_code"] == new["checkin_code"]
+
+
+@pytest.mark.parametrize("change, message", [
+    ({"room_name": "  "}, "Please fill in"),
+    ({"floor": ""}, "Please fill in"),
+    ({"capacity": "many"}, "Please fill in"),
+    ({"status": "Broken"}, "Please fill in"),
+    ({"capacity": "1"}, "at least 2 people"),
+    ({"capacity": "500"}, "too large or too small"),
+    ({"capacity": "9" * 30}, "too large or too small"),
+    ({"room_name": "x" * 51}, "too long"),
+])
+def test_wrong_room_forms_are_refused(librarian, admin_sql, room_form, change, message):
+    before = admin_sql("SELECT COUNT(*) AS n FROM Room")
+    reply = post(librarian.client, "/admin/rooms/new", {**room_form, **change})
+    assert reply.status_code == 200 and message in reply.text
+    assert admin_sql("SELECT COUNT(*) AS n FROM Room") == before
+
+
+def test_refused_room_change_saves_nothing(librarian, room, admin_sql):
+    """The new name is taken, so the other changes in the form are not saved either."""
+    amenity = admin_sql("SELECT MIN(amenity_id) AS id FROM Amenity")[0]["id"]
+    admin_sql("INSERT INTO Room_Amenity VALUES (%s, %s)", (room.id, amenity))
+    before = rooms_named(admin_sql, room.name)
+    taken = admin_sql("SELECT room_name FROM Room WHERE room_id <> %s LIMIT 1", (room.id,))[0]["room_name"]
+    reply = post(librarian.client, f"/admin/rooms/{room.id}",
+                 {"room_name": taken, "floor": "1", "capacity": "9", "status": "Active"})
+    assert "already a room with this name" in reply.text and f'value="{taken}"' in reply.text
+    assert rooms_named(admin_sql, room.name) == before
+
+
+def test_transaction_saves_everything_or_nothing(app, room, admin_sql):
+    """The second statement is refused, so the first one is undone."""
+    before = rooms_named(admin_sql, room.name)
+    with app.test_request_context():
+        g.user = {"role": "Librarian"}
+        with pytest.raises(mysql.connector.Error, match="chk_room_capacity"), transaction() as execute:
+            execute("UPDATE Room SET floor = 1 WHERE room_id = %s", (room.id,))
+            execute("UPDATE Room SET capacity = 1 WHERE room_id = %s", (room.id,))
+    assert rooms_named(admin_sql, room.name) == before
+
+
+def test_room_with_bookings_cannot_be_deleted(make_user, librarian, room, admin_sql, insert_booking):
+    insert_booking(make_user())
+    text = text_of(librarian.client.get(f"/admin/rooms/{room.id}"))
+    assert "This room has 1 upcoming booking." in text and "cannot be deleted" in text
+    post(librarian.client, f"/admin/rooms/{room.id}/delete")
+    assert "Make it inactive instead" in librarian.client.get("/admin/rooms").text
+    assert rooms_named(admin_sql, room.name)
+
+
+def test_unused_room_can_be_deleted(librarian, admin_sql, room_form):
+    post(librarian.client, "/admin/rooms/new", room_form)
+    room_id = rooms_named(admin_sql, room_form["room_name"])[0]["room_id"]
+    assert "Nobody has booked this room" in librarian.client.get(f"/admin/rooms/{room_id}").text
+    post(librarian.client, f"/admin/rooms/{room_id}/delete")
+    assert rooms_named(admin_sql, room_form["room_name"]) == []
+
+
+def test_room_list_sorts_and_filters(librarian, room, admin_sql):
+    def names(**filters):
+        page = librarian.client.get("/admin/rooms", query_string=filters).text
+        return re.findall(r'<div class="main"><strong>([^<]+)</strong>', page)
+
+    for sort in ("room_name", "floor", "capacity"):
+        expected = admin_sql(f"SELECT room_name FROM Room WHERE status = 'Active' ORDER BY {sort}, room_name LIMIT 25")
+        assert names(sort=sort, status="Active") == [row["room_name"] for row in expected]
+    assert names(name=room.name.upper()) == [room.name]
+    assert names(name=room.name, status="Inactive") == []
+
+
+def test_qr_code_opens_the_checkin_page(make_user, librarian, room):
+    link = f"http://localhost/checkin/{room.code}"
+    page = librarian.client.get(f"/admin/rooms/{room.id}/qr").text
+    assert segno.make(link).svg_data_uri(scale=8) in html.unescape(page)
+    assert room.code in page and "only\n    works on this computer" in page
+    assert f'value="{room.code}"' in make_user().client.get(link).text
+    address = "http://192.168.1.20:5001"
+    with librarian.client.session_transaction(base_url=address) as session:
+        session["user_id"] = librarian.id
+    page = librarian.client.get("/admin/rooms/qr", base_url=address).text
+    assert room.code in page and "works on this computer" not in page
+
+
+# ---------- Amenities ----------
+
+def test_amenities(librarian, room, admin_sql):
+    name = f"Lamp {uuid.uuid4().hex[:8]}"
+
+    def find(text):
+        return admin_sql("SELECT amenity_id FROM Amenity WHERE amenity_name = %s", (text,))
+
+    post(librarian.client, "/admin/amenities", {"amenity_name": f" {name} "})
+    amenity_id = find(name)[0]["amenity_id"]
+    admin_sql("INSERT INTO Room_Amenity VALUES (%s, %s)", (room.id, amenity_id))
+    assert f"Delete {name}? It is removed from 1 room." in librarian.client.get("/admin/amenities").text
+
+    for form, message in [({"amenity_name": name}, "already an amenity"), ({"amenity_name": " "}, "enter a name"),
+                          ({"amenity_name": "x" * 51}, "too long")]:
+        post(librarian.client, "/admin/amenities", form)
+        assert message in librarian.client.get("/admin/amenities").text
+
+    post(librarian.client, f"/admin/amenities/{amenity_id}", {"amenity_name": f"{name} 2"})
+    assert find(f"{name} 2")[0]["amenity_id"] == amenity_id
+    post(librarian.client, f"/admin/amenities/{amenity_id}/delete")
+    assert find(f"{name} 2") == []
+    assert admin_sql("SELECT * FROM Room_Amenity WHERE room_id = %s", (room.id,)) == []
+
+
+# ---------- Users and bans ----------
+
+def test_user_filters(make_user, librarian, ban):
+    staff, banned, was_banned = make_user("Staff"), make_user(), make_user()
+    ban(banned)
+    ban(was_banned, days=-1)
+    for user, filters, found in [(staff, "", True), (staff, "&role=Staff", True), (staff, "&role=Student", False),
+                                 (staff, "&status=Active", True), (staff, "&status=Inactive", False),
+                                 (staff, "&status=Banned", False), (banned, "&status=Banned", True),
+                                 (was_banned, "&status=Banned", False)]:
+        page = librarian.client.get(f"/admin/users?person={user.email}{filters}").text
+        assert (f"/admin/users/{user.id}" in page) == found, filters
+        assert ("Banned until" in page) == (user is banned)
+
+
+def test_role_and_status_apply_at_once(make_user, librarian):
+    user = make_user()
+    address = f"/admin/users/{user.id}"
+    post(librarian.client, address, {"role": "Librarian", "status": "Active"})
+    assert user.client.get("/admin/").status_code == 200
+    post(librarian.client, address, {"role": "Staff", "status": "Active"})
+    assert user.client.get("/admin/").status_code == 403
+    post(librarian.client, address, {"role": "Staff", "status": "Inactive"})
+    assert user.client.get("/").location.startswith("/login")
+    assert post(librarian.client, address, {"role": "Boss", "status": "Active"}).status_code == 400
+
+
+def test_librarian_cannot_change_own_account(librarian, admin_sql):
+    address = f"/admin/users/{librarian.id}"
+    assert "Only another librarian" in librarian.client.get(address).text
+    post(librarian.client, address, {"role": "Student", "status": "Inactive"})
+    assert "You cannot change your own account" in librarian.client.get(address).text
+    assert admin_sql("SELECT role, status FROM `User` WHERE user_id = %s", (librarian.id,)) == \
+        [{"role": "Librarian", "status": "Active"}]
+
+
+def test_lift_a_ban(make_user, librarian, room, now, ban, admin_sql):
+    user, friend = make_user(), make_user()
+    ban(user)
+    form = {"room_id": room.id, "date": f"{now + timedelta(days=1):%Y-%m-%d}", "start": "10:00",
+            "end": "11:00", "purpose": "Study", "members": friend.email}
+    assert "banned from booking" in post(user.client, "/bookings/new", form).text
+    address = f"/admin/users/{user.id}"
+    assert "Lift the ban" in librarian.client.get(address).text
+    post(librarian.client, f"{address}/lift-ban")
+    page = librarian.client.get(address).text
+    assert "The ban is lifted" in page and "Lift the ban" not in page and "Banned from" in page
+    assert post(user.client, "/bookings/new", form).location == "/bookings"
+    post(librarian.client, f"{address}/lift-ban")
+    assert "This user is not banned now" in librarian.client.get(address).text
+
+
+def test_database_refuses_a_ban_lifted_by_a_student(make_user, ban, admin_sql):
+    user = make_user()
+    ban(user)
+    with pytest.raises(mysql.connector.Error, match="Only a librarian can lift a ban"):
+        admin_sql("CALL sp_lift_ban(%s, %s)", (user.id, user.id))
+    assert len(admin_sql("SELECT * FROM Ban WHERE user_id = %s AND end_date > NOW()", (user.id,))) == 1
+
+
+# ---------- Settings ----------
+
+def test_new_setting_applies_to_the_next_booking(make_user, librarian, room, now, all_settings, admin_sql):
+    user, friend = make_user(), make_user()
+    form = {"room_id": room.id, "date": f"{now + timedelta(days=1):%Y-%m-%d}", "start": "10:00",
+            "end": "10:30", "purpose": "Study", "members": friend.email}
+    reply = post(librarian.client, "/admin/settings", {**all_settings, "max_bookings_per_day": "1"})
+    assert reply.location == "/admin/settings"
+    assert post(user.client, "/bookings/new", form).location == "/bookings"
+    second = {**form, "start": "12:00", "end": "12:30"}
+    assert "daily booking limit" in post(user.client, "/bookings/new", second).text
+    post(librarian.client, "/admin/settings", {**all_settings, "max_bookings_per_day": "2"})
+    assert post(user.client, "/bookings/new", second).location == "/bookings"
+
+
+@pytest.mark.parametrize("key, value, message", [
+    ("max_duration_minutes", "0", "from 15 to 780"), ("max_duration_minutes", "100", "in steps of 15"),
+    ("max_duration_minutes", "795", "from 15 to 780"), ("max_advance_days", "seven", "from 0 to 60"),
+    ("max_advance_days", "-1", "from 0 to 60"), ("min_group_size", "", "from 1 to 10"),
+    ("max_bookings_per_day", "2.5", "from 1 to 20"), ("max_bookings_per_day", "٣", "from 1 to 20"),
+    ("max_bookings_per_week", "1", "lower than the daily"), ("noshow_grace_minutes", "0", "from 1 to 60"),
+    ("ban_days", "9999999999", "from 1 to 365"), ("open_time", "8am", "15-minute mark"),
+    ("open_time", "08:10", "15-minute mark"), ("open_time", "21:00", "open before it closes"),
+    ("close_time", "24:00", "15-minute mark"),
+])
+def test_wrong_settings_are_refused(librarian, all_settings, admin_sql, key, value, message):
+    """One wrong value means that nothing is saved, not even the good changes."""
+    good_change = {"late_cancel_minutes": "45"}
+    reply = post(librarian.client, "/admin/settings", {**all_settings, **good_change, key: value})
+    assert reply.status_code == 200 and message in html.unescape(reply.text)
+    assert 'value="45"' in reply.text      # the form keeps what was typed
+    rows = admin_sql("SELECT setting_key, setting_value FROM System_Setting")
+    assert {row["setting_key"]: row["setting_value"] for row in rows} == all_settings
+
+
+def test_settings_page_has_a_field_for_every_setting(librarian, all_settings):
+    page = librarian.client.get("/admin/settings").text
+    for key, value in all_settings.items():
+        assert re.search(rf'id="{key}" name="{key}" value="{value}"', page), key
+    assert len(all_settings) == 13
