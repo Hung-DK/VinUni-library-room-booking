@@ -27,7 +27,7 @@
     <div class="container brand-bar">
       <a class="brand" href="{{ url_for('home.index') }}">
         <img src="{{ url_for('static', filename='img/vinuni-logo.webp') }}" alt="VinUniversity">
-        <span>Library study rooms</span>
+        <span><strong>LIBRARY</strong> Study rooms</span>
       </a>
       {% if g.user %}
       {% if g.user.role == 'Librarian' %}
@@ -62,8 +62,12 @@
     </div>
   </main>
 
-  <footer class="container">
-    Student project for COMP3030, not an official VinUniversity service. The logo and photos belong to VinUniversity.
+  <footer>
+    <div class="container">
+      <p><strong>Student project for COMP3030, not an official VinUniversity service.</strong> To book a real room,
+        use the <a href="https://library.vinuni.edu.vn/room-booking/">library&rsquo;s own page</a>.</p>
+      <p>The logo and photos belong to VinUniversity.</p>
+    </div>
   </footer>
 
   <script src="{{ url_for('static', filename='app.js') }}"></script>

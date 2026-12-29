@@ -109,6 +109,7 @@ h3 { font-size: 1rem; margin-bottom: 0.15rem; }
 /* ---------- Header, navigation, footer ---------- */
 
 .user-bar {
+  overflow: hidden;
   background: var(--navy);
   color: #fff;
   font-size: 0.9rem;
@@ -121,16 +122,28 @@ h3 { font-size: 1rem; margin-bottom: 0.15rem; }
   gap: 0.5rem 1.25rem;
 }
 
-.user-bar button {
-  min-height: 44px;
-  padding: 0 1rem;
-  border: 0;
+/* The red corner with a slanted edge comes from the library's website */
+.user-bar form { position: relative; }
+
+.user-bar form::before {
+  position: absolute;
+  inset: 0 -50vw 0 0;
   background: var(--red);
+  transform: skewX(20deg);
+  content: "";
+}
+
+.user-bar button {
+  position: relative;
+  min-height: 44px;
+  padding: 0 1rem 0 1.5rem;
+  border: 0;
+  background: none;
   color: #fff;
   font-weight: 600;
 }
 
-.user-bar button:hover { background: #a31b21; }
+.user-bar button:hover { text-decoration: underline; }
 .user-bar :focus-visible { outline-color: #fff; outline-offset: -5px; }
 
 header {
@@ -160,9 +173,12 @@ header {
 }
 
 .brand span {
-  padding: 0.4rem 0 0.4rem 1rem;
+  padding: 0.1rem 0 0.1rem 1rem;
   border-left: 2px solid var(--red);
+  font-size: 0.9rem;
 }
+
+.brand strong { display: block; color: var(--blue); font-size: 1.2rem; }
 
 .site-nav {
   display: flex;
@@ -186,11 +202,15 @@ header {
 .site-nav a[aria-current] { border-color: var(--red); }
 
 footer {
-  padding-top: 1.25rem;
-  padding-bottom: 1.25rem;
-  color: var(--muted);
+  padding: 1.5rem 0;
+  background: var(--navy);
+  color: #fff;
   font-size: 0.9rem;
 }
+
+footer p { margin: 0; }
+footer a { color: #fff; }
+footer :focus-visible { outline-color: #fff; }
 
 /* ---------- Bootstrap parts in our colours ---------- */
 
@@ -1037,7 +1057,10 @@ summary {
   .search-bar > div::before { display: none; }
   .search-bar > .wide, .search-bar > .btn { flex-basis: 100%; }
   .user-bar .container { justify-content: space-between; }
+  .brand { gap: 0.75rem; }
   .brand img { height: 2.6rem; }
+  .brand span { padding-left: 0.75rem; }
+  .brand strong { font-size: 1rem; }
 
   /* A room card: the drawing is beside the text */
   .cards { grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr)); gap: 0.75rem; }
