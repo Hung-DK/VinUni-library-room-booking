@@ -44,6 +44,7 @@ CREATE VIEW vw_daily_room_usage AS
 SELECT DATE(b.start_time) AS usage_date,
        r.room_id, r.room_name,
        COUNT(*)                    AS total_bookings,
+       SUM(b.status IN ('CheckedIn', 'Completed')) AS used_bookings,
        SUM(b.status = 'NoShow')    AS no_shows,
        SUM(b.status = 'Cancelled') AS cancellations,
        SUM(IF(b.status IN ('CheckedIn', 'Completed'),
@@ -59,6 +60,15 @@ SELECT DATE(b.start_time) AS usage_date,
 FROM Booking b
 JOIN Room r ON r.room_id = b.room_id
 GROUP BY DATE(b.start_time), r.room_id, r.room_name;
+
+-- Every room, and how many minutes a day it can be booked: 0 if it is
+-- inactive. The reports page compares the used minutes with this.
+CREATE VIEW vw_room_open_minutes AS
+SELECT room_id, room_name, status,
+       IF(status = 'Active',
+          TIME_TO_SEC(TIMEDIFF(fn_setting('close_time'), fn_setting('open_time'))) DIV 60,
+          0) AS open_minutes
+FROM Room;
 
 -- Minutes of use in each hour of the day, for the busiest-hours chart.
 CREATE VIEW vw_hourly_usage AS
@@ -93,6 +103,18 @@ FROM (SELECT YEAR(start_time) AS usage_year, MONTH(start_time) AS usage_month,
       FROM Booking
       WHERE start_time < NOW()
       GROUP BY YEAR(start_time), MONTH(start_time)) AS m;
+
+-- Totals per year.
+CREATE VIEW vw_yearly_usage AS
+SELECT YEAR(start_time)          AS usage_year,
+       COUNT(*)                  AS total_bookings,
+       SUM(status = 'NoShow')    AS no_shows,
+       SUM(status = 'Cancelled') AS cancellations,
+       ROUND(SUM(IF(status IN ('CheckedIn', 'Completed'),
+              TIMESTAMPDIFF(MINUTE, start_time, end_time), 0)) / 60, 1) AS used_hours
+FROM Booking
+WHERE start_time < NOW()
+GROUP BY YEAR(start_time);
 
 -- Penalties per user, ranked, with current ban status. A ban clears the
 -- slate: penalties dated before the end of the user's last ban do not

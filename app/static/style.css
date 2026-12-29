@@ -13,6 +13,8 @@
   --free-soft: #cfeadb;
   --busy: #73849a;
   --busy-soft: #e6ebf1;
+  --chart: #2368b0;
+  --grid: #e3e9f0;
   --heading-font: Montserrat, "Segoe UI", system-ui, sans-serif;
 
   --bs-body-color: var(--ink);
@@ -489,6 +491,59 @@ ol.plain li + li { margin-top: 0.6rem; }
 .poster img { width: 100%; max-width: 20rem; }
 .code { font: 700 1.5rem ui-monospace, Consolas, monospace; letter-spacing: 0.15em; }
 
+/* ---------- Reports ---------- */
+
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 1rem;
+}
+
+.tile dt { color: var(--muted); font-weight: 600; }
+.tile dd { margin: 0; }
+.tile strong { display: block; color: var(--navy); font: 700 2rem/1.3 var(--heading-font); }
+
+.chart {
+  position: relative;       /* Chart.js needs this to follow the width of the page */
+  height: 17rem;
+}
+
+summary {
+  color: var(--navy);
+  font-weight: 600;
+}
+
+/* The busiest hours: a table like a week calendar. Darker is busier. */
+.heat {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 2px;
+  table-layout: fixed;
+  font-size: 0.9rem;
+  text-align: center;
+}
+
+.heat th { color: var(--muted); font-weight: 600; overflow-wrap: normal; }
+.heat th:first-child { width: 2.75rem; }
+.heat abbr { text-decoration: none; }
+.heat td { padding: 0.35rem 0; border-radius: 2px; }
+.heat-0 { background: #eff5fb; }
+.heat-1 { background: #dae8f6; }
+.heat-2 { background: #bfd7ee; }
+.heat-3 { background: #9dc1e4; }
+.heat-4 { background: #76a7d6; }
+.heat-5 { background: #3a77b5; color: #fff; }
+.heat-6 { background: #1d5a98; color: #fff; }
+.heat-7 { background: #0a3a6e; color: #fff; }
+
+/* A table with a name in the first column, then numbers */
+.numbers { --bs-table-bg: transparent; margin: 0.75rem 0 0; }
+.numbers th, .numbers td { padding: 0.4rem 0.35rem; white-space: nowrap; }
+.numbers thead th { color: var(--muted); font-size: 0.85rem; white-space: normal; overflow-wrap: normal; vertical-align: bottom; }
+.numbers th:not(:first-child), .numbers td { text-align: right; }
+.numbers .bar { width: 100%; min-width: 3rem; vertical-align: middle; }
+.numbers .bar svg { display: block; width: 100%; height: 0.8rem; background: var(--busy-soft); fill: var(--chart); }
+
 @media print {
   header, footer, .no-print, .alert { display: none; }
   .poster { border: 0; break-after: page; }
@@ -596,6 +651,12 @@ ol.plain li + li { margin-top: 0.6rem; }
   .rooms .state { order: 3; grid-column: 1 / -1; }
   .rooms .bar { order: 4; grid-column: 1 / -1; }
   .rooms .hours > *, .rooms-found .hours > * { grid-column: 1 / -1; }
+
+  .tiles { grid-template-columns: 1fr 1fr; gap: 0.75rem; }
+  .tile strong { font-size: 1.6rem; }
+  .heat { font-size: 0.75rem; }
+  .numbers { font-size: 0.9rem; }
+  .numbers .bar { display: none; }      /* the numbers need the space */
 
   .booking { gap: 0.9rem; }
   .date-block { width: 3.6rem; height: 4.6rem; }

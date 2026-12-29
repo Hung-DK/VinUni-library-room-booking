@@ -70,9 +70,9 @@ def text_of(reply):
 # ---------- Who may open these pages ----------
 
 def admin_addresses(app):
-    """Every address in admin.py, found automatically, so a new page is tested too."""
+    """Every address below /admin, found automatically, so a new page is tested too."""
     for rule in app.url_map.iter_rules():
-        if rule.endpoint.startswith("admin."):
+        if rule.rule.startswith("/admin"):
             for method in rule.methods & {"GET", "POST"}:
                 yield method, re.sub(r"<int:\w+>", "1", rule.rule)
 

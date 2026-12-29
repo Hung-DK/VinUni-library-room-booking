@@ -1,0 +1,283 @@
+"""The reports page.
+
+The tests calculate every number again in Python from the bookings in the
+tables. They do not use the views, so a mistake in a view is found too.
+"""
+
+import html
+import re
+from datetime import timedelta
+
+import pytest
+
+
+@pytest.fixture
+def today(admin_sql):
+    return admin_sql("SELECT CURDATE() AS day")[0]["day"]
+
+
+@pytest.fixture
+def bookings(admin_sql):
+    return admin_sql("SELECT booking_id, user_id, room_id, start_time, end_time, status FROM Booking")
+
+
+@pytest.fixture
+def open_minutes(admin_sql):
+    """In one day, all active rooms together: open from 8:00 to 21:00 is 780 minutes."""
+    return 780 * admin_sql("SELECT COUNT(*) AS n FROM Room WHERE status = 'Active'")[0]["n"]
+
+
+@pytest.fixture
+def read_report(make_user):
+    """Open the reports page as a librarian."""
+    client = make_user("Librarian").client
+
+    def read(first="", last=""):
+        reply = client.get("/admin/reports/", query_string={"from": first, "to": last})
+        assert reply.status_code == 200
+        return reply.text
+    return read
+
+
+def text_of(part):
+    """The visible text of a piece of HTML, with single spaces."""
+    return " ".join(html.unescape(re.sub(r"<[^>]+>", " ", part)).split())
+
+
+def table(page, table_id):
+    """The rows of a table on the page, each one a list of texts."""
+    body = re.search(rf'id="{table_id}".*?<tbody>(.*?)</tbody>', page, re.S).group(1)
+    return [[text_of(cell) for cell in re.findall(r"<t[hd][^>]*>(.*?)</t[hd]>", row, re.S)]
+            for row in re.findall(r"<tr>(.*?)</tr>", body, re.S)]
+
+
+def tiles(page):
+    """The main numbers on the page: {name: text}."""
+    return {text_of(name): text_of(value) for name, value in
+            re.findall(r"<dt>(.*?)</dt>\s*<dd>(.*?)</dd>", page, re.S)}
+
+
+def between(bookings, first, last):
+    return [b for b in bookings if first <= b["start_time"].date() <= last]
+
+
+def count(bookings, *statuses):
+    return sum(b["status"] in statuses for b in bookings)
+
+
+def used_minutes(bookings):
+    return sum((b["end_time"] - b["start_time"]).seconds // 60 for b in bookings
+               if b["status"] in ("CheckedIn", "Completed"))
+
+
+def percent(part, whole):
+    return f"{100 * part / whole:.1f}%"
+
+
+# ---------- The period ----------
+
+def shows_period(page, first, last):
+    return f"{first:%d %B %Y} to {last:%d %B %Y}: {(last - first).days + 1} day" in text_of(page)
+
+
+def test_starts_with_the_last_30_full_days(read_report, today):
+    page = read_report()
+    assert shows_period(page, today - timedelta(days=30), today - timedelta(days=1))
+    assert "Today is not over yet" not in page
+
+
+def test_chosen_period(read_report, today):
+    first, last = today - timedelta(days=20), today - timedelta(days=11)
+    page = read_report(first, last)
+    assert shows_period(page, first, last) and len(table(page, "days")) == 10
+    assert shows_period(read_report(last, last), last, last)
+    assert "Today is not over yet" in read_report(first, today)
+
+
+def test_odd_periods_are_corrected(read_report, today, bookings):
+    yesterday, earliest = today - timedelta(days=1), min(b["start_time"] for b in bookings).date()
+    for first, last, expected in [
+            ("x", "2026-02-31", (yesterday - timedelta(days=29), yesterday)),       # not dates
+            (yesterday, yesterday - timedelta(days=5), (yesterday - timedelta(days=5),) * 2),   # wrong order
+            (today + timedelta(days=5), today + timedelta(days=9), (today, today)),     # in the future
+            ("0001-01-01", yesterday, (earliest, yesterday)),       # before the first booking
+            ("0001-01-01", "0001-01-01", (earliest, earliest))]:
+        assert shows_period(read_report(first, last), *expected), (first, last)
+
+
+# ---------- The numbers ----------
+
+def test_numbers_per_day(read_report, today, bookings, open_minutes):
+    rows = table(read_report(), "days")
+    assert len(rows) == 30
+    for row, number in zip(rows, range(30, 0, -1)):
+        date = today - timedelta(days=number)
+        day = between(bookings, date, date)
+        assert row == [f"{date:%a %d %b}", str(len(day)), str(count(day, "CheckedIn", "Completed")),
+                       str(count(day, "Cancelled")), str(count(day, "NoShow")),
+                       percent(used_minutes(day), open_minutes)]
+
+
+def test_main_numbers(read_report, today, bookings, open_minutes):
+    """The last 10 days, compared with the 10 days before them."""
+    now = between(bookings, today - timedelta(days=10), today - timedelta(days=1))
+    before = between(bookings, today - timedelta(days=20), today - timedelta(days=11))
+    shown = tiles(read_report(today - timedelta(days=10), today - timedelta(days=1)))
+    assert shown["Bookings"] == f"{len(now):,} 10 days before: {len(before):,}"
+    assert shown["Room time used"] == (f"{percent(used_minutes(now), 10 * open_minutes)} 10 days before: "
+                                       f"{percent(used_minutes(before), 10 * open_minutes)}")
+    for name, status in (("No-shows", "NoShow"), ("Cancelled", "Cancelled")):
+        assert shown[name] == (f"{percent(count(now, status), len(now))} 10 days before: "
+                               f"{percent(count(before, status), len(before))}")
+
+
+def test_no_comparison_without_earlier_bookings(read_report, today, bookings):
+    earliest = min(b["start_time"] for b in bookings).date()
+    page = read_report(earliest, today - timedelta(days=1))
+    assert f"There are no bookings before {earliest:%d %B %Y}" in page and "days before" not in page
+
+
+def test_charts_use_the_table_on_the_page(read_report):
+    """reports.js reads its numbers from these columns, so their order matters."""
+    page = read_report()
+    names = re.findall(r'<th scope="col">(.*?)</th>', page.split('id="days"')[1].split("</thead>")[0])
+    assert names == ["Day", "Bookings", "Used", "Cancelled", "No-shows", "Room time used"]
+    for chart in ("bookings-chart", "time-chart"):
+        assert f'id="{chart}"' in page
+    assert "vendor/chart.umd.js" in page and "reports.js" in page
+
+
+def minutes_in_hour(booking, hour):
+    """How many minutes of this booking are between hour:00 and the next full hour."""
+    start = booking["start_time"].hour * 60 + booking["start_time"].minute
+    end = booking["end_time"].hour * 60 + booking["end_time"].minute
+    return max(min(end, 60 * hour + 60) - max(start, 60 * hour), 0)
+
+
+def test_busiest_hours(read_report, today, bookings, open_minutes):
+    rooms = open_minutes // 780
+    used = [b for b in between(bookings, today - timedelta(days=30), today - timedelta(days=1))
+            if b["status"] in ("CheckedIn", "Completed")]
+    dates = [today - timedelta(days=number) for number in range(1, 31)]
+    page = read_report()
+    rows = table(page, "hours")
+    assert [row[0] for row in rows] == [f"{hour}:00" for hour in range(8, 21)]
+
+    busiest = 0
+    for hour, row in zip(range(8, 21), rows):
+        for weekday in range(7):
+            minutes = sum(minutes_in_hour(b, hour) for b in used if b["start_time"].weekday() == weekday)
+            days = sum(date.weekday() == weekday for date in dates)
+            value = 100 * minutes / (rooms * days * 60)
+            busiest = max(busiest, value)
+            assert row[weekday + 1] == f"{value:.0f}", (hour, weekday)
+    assert f"{busiest:.0f}% of the room time is used" in text_of(page)
+
+
+def test_weekdays_outside_the_period_have_no_number(read_report, today):
+    """One single day fills one column. The others say nothing instead of 0%."""
+    day = today - timedelta(days=3)
+    for row in table(read_report(day, day), "hours"):
+        assert [text == "–" for text in row[1:]] == [number != day.weekday() for number in range(7)]
+
+
+def test_busiest_hours_follow_the_opening_hours(read_report, setting):
+    setting("open_time", "08:30")
+    setting("close_time", "20:15")
+    rows = table(read_report(), "hours")
+    assert (rows[0][0], rows[-1][0]) == ("8:00", "20:00")
+
+
+def test_most_used_rooms(read_report, today, bookings, admin_sql):
+    period = between(bookings, today - timedelta(days=30), today - timedelta(days=1))
+    rows = table(read_report(), "rooms")
+    minutes, expected = [], {}
+    for room in admin_sql("SELECT room_id, room_name, status FROM Room"):
+        mine = [b for b in period if b["room_id"] == room["room_id"]]
+        if room["status"] == "Active" or mine:
+            share = percent(used_minutes(mine), 30 * 780) if room["status"] == "Active" else "Not active"
+            minutes.append(used_minutes(mine))
+            expected[room["room_name"]] = (used_minutes(mine), share, str(len(mine)), str(count(mine, "NoShow")))
+
+    assert len(rows) == len(expected)
+    for name, _, share, booked, no_shows in rows:
+        place, room = name.split(". ")
+        used = expected[room][0]
+        assert (share, booked, no_shows) == expected[room][1:], room
+        assert int(place) == 1 + sum(other > used for other in minutes), room
+    places = [int(row[0].split(".")[0]) for row in rows]
+    assert places == sorted(places)
+
+
+def test_room_that_is_not_active_any_more(read_report, today, admin_sql):
+    """Its earlier bookings stay in the report, but it has no opening hours to compare with."""
+    room = admin_sql("SELECT room_id, room_name FROM Room WHERE status = 'Active' LIMIT 1")[0]
+    admin_sql("UPDATE Room SET status = 'Inactive' WHERE room_id = %s", (room["room_id"],))
+    try:
+        rows = {row[0].split(". ")[1]: row[2] for row in table(read_report(), "rooms")}
+        assert rows[room["room_name"]] == "Not active"
+    finally:
+        admin_sql("UPDATE Room SET status = 'Active' WHERE room_id = %s", (room["room_id"],))
+
+
+# ---------- All bookings so far ----------
+
+@pytest.fixture
+def past(admin_sql, bookings):
+    """Only the bookings that have started: the others can still change."""
+    now = admin_sql("SELECT NOW() AS now")[0]["now"]
+    return [b for b in bookings if b["start_time"] < now]
+
+
+def test_months(read_report, today, past):
+    months = {}
+    for booking in past:
+        months.setdefault(booking["start_time"].date().replace(day=1), []).append(booking)
+
+    expected, before, this_year = [], None, {}
+    first = min(months)
+    for month in sorted(months):
+        mine = months[month]
+        this_year[month.year] = this_year.get(month.year, 0) + len(mine)
+        star = "*" if month in (first, today.replace(day=1)) else ""
+        expected.append([f"{month:%b %Y}{star}", "", f"{len(mine):,}",
+                         "–" if before is None else f"{len(mine) - before:+,}",
+                         percent(count(mine, "NoShow"), len(mine)), f"{this_year[month.year]:,}"])
+        before = len(mine)
+    assert table(read_report(), "months") == expected[::-1][:12]
+
+
+def test_years(read_report, past):
+    expected = []
+    for year in sorted({b["start_time"].year for b in past}, reverse=True):
+        mine = [b for b in past if b["start_time"].year == year]
+        expected.append([str(year), f"{len(mine):,}", f"{used_minutes(mine) / 60:,.0f}",
+                         str(count(mine, "NoShow")), str(count(mine, "Cancelled"))])
+    assert table(read_report(), "years") == expected
+
+
+def test_people_with_the_most_penalties(read_report, admin_sql):
+    now = admin_sql("SELECT NOW() AS now")[0]["now"]
+    window = int(admin_sql("SELECT setting_value FROM System_Setting "
+                           "WHERE setting_key = 'ban_window_days'")[0]["setting_value"])
+    names = {u["user_id"]: u["full_name"] for u in admin_sql("SELECT user_id, full_name FROM `User`")}
+    last_ban = {}
+    for ban in admin_sql("SELECT user_id, end_date FROM Ban"):
+        last_ban[ban["user_id"]] = max(ban["end_date"], last_ban.get(ban["user_id"], ban["end_date"]))
+    dates = {}
+    for penalty in admin_sql("SELECT b.user_id, p.created_at FROM Penalty p JOIN Booking b USING (booking_id)"):
+        dates.setdefault(penalty["user_id"], []).append(penalty["created_at"])
+
+    expected = []
+    for user, given in dates.items():
+        ban_end = last_ban.get(user)
+        counted = sum(day >= now - timedelta(days=window) and (ban_end is None or day >= ban_end) for day in given)
+        place = 1 + sum(len(other) > len(given) for other in dates.values())
+        expected.append((place, names[user], str(len(given)),
+                         "Banned" if ban_end and ban_end > now else str(counted)))
+    expected = sorted(expected, key=lambda row: row[0])
+    rows = table(read_report(), "penalties")
+    assert len(rows) == min(10, len(expected))
+    shown = [(int(name.split(". ")[0]), name.split(". ")[1], total, counted) for name, total, counted in rows]
+    assert [row[0] for row in shown] == [row[0] for row in expected[:len(rows)]]
+    assert set(shown) <= set(expected)

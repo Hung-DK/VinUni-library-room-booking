@@ -71,7 +71,7 @@ Passwords are protected twice. The app turns a password into a scrypt hash, and 
 | `lib_admin` | `DB_ADMIN_PASSWORD` | Maintenance | Everything, on this database only |
 | `lib_member` | `DB_MEMBER_PASSWORD` | Login, registration, students and staff | Run the login, registration, search, booking and check-in procedures. Read bookings, bans, settings, amenities, rooms without `checkin_code`, and users without the password columns. Cannot change any table directly |
 | `lib_librarian` | `DB_LIBRARIAN_PASSWORD` | Logged-in librarians | Modify and cancel bookings and lift bans through the procedures. Read every table, except the password columns. Change rooms and amenities, setting values, and users' role and status |
-| `lib_report` | `DB_REPORT_PASSWORD` | Reports page | Read the four reporting views |
+| `lib_report` | `DB_REPORT_PASSWORD` | Reports page | Read the six reporting views, and nothing else |
 
 - Each account gets its rights from a MySQL role, for example `role_lib_member`.
 - The accounts can only connect from `localhost`, the computer MySQL runs on.

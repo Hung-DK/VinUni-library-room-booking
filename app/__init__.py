@@ -8,7 +8,7 @@ from flask import Flask, render_template, request
 from flask_wtf.csrf import CSRFProtect
 from werkzeug.exceptions import HTTPException
 
-from app import admin, auth, bookings, home
+from app import admin, auth, bookings, home, reports
 
 # The settings the app uses. DB_USER and DB_PASSWORD are left out on purpose:
 # that account is for setup only, so the app never even reads its password.
@@ -65,6 +65,7 @@ def create_app(env_file=None):
     app.register_blueprint(home.bp)
     app.register_blueprint(bookings.bp)
     app.register_blueprint(admin.bp)
+    app.register_blueprint(reports.bp)
     CSRFProtect(app)   # every POST needs the token from our own form
 
     app.after_request(add_security_headers)

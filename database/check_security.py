@@ -51,6 +51,9 @@ CHECKS = [
     ("lib_librarian", "CALL sp_create_booking(NULL, NULL, NULL, NULL, NULL, NULL)", False),
 
     ("lib_report", "SELECT * FROM vw_monthly_usage LIMIT 1", True),
+    ("lib_report", "SELECT * FROM vw_yearly_usage LIMIT 1", True),
+    ("lib_report", "SELECT * FROM vw_room_open_minutes LIMIT 1", True),
+    ("lib_report", "SELECT checkin_code FROM Room LIMIT 1", False),
     ("lib_report", "SELECT * FROM Booking LIMIT 1", False),
     ("lib_report", "CALL sp_search_rooms(NULL, NULL, NULL, NULL)", False),
     ("lib_report", "SELECT email FROM `User` LIMIT 1", False),

@@ -1,0 +1,206 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui %}
+{% block title %}Reports{% endblock %}
+
+{# One main number, with the same number for the days before #}
+{% macro tile(name, key, format) %}
+<div class="panel tile">
+  <dt>{{ name }}</dt>
+  <dd><strong>{{ format.format(totals[key]) }}</strong>
+    {% if before %}<span class="muted">{{ days | length }} days before: {{ format.format(before[key]) }}</span>{% endif %}</dd>
+</div>
+{% endmacro %}
+
+{# A small bar in a table: share is how much of the full width it fills, in % #}
+{% macro bar(share) %}
+<td class="bar" aria-hidden="true"><svg><rect width="{{ share }}%" height="100%" rx="2"/></svg></td>
+{% endmacro %}
+
+{% block content %}
+<h1>Reports</h1>
+<form class="panel mb-4">
+  <div class="row g-3 align-items-end">
+    <div class="col-lg-auto actions">
+      {% for name, start in presets.items() %}
+      <a class="btn {{ 'btn-primary' if last == yesterday and first == [start, earliest] | max else 'btn-outline-primary' }}"
+         href="{{ url_for('reports.index', **{'from': start, 'to': yesterday}) }}">{{ name }}</a>
+      {% endfor %}
+    </div>
+    <div class="col-6 col-lg">
+      <label class="form-label" for="from">From</label>
+      <input class="form-control" type="date" id="from" name="from" value="{{ first }}" min="{{ earliest }}" max="{{ today }}">
+    </div>
+    <div class="col-6 col-lg">
+      <label class="form-label" for="to">To</label>
+      <input class="form-control" type="date" id="to" name="to" value="{{ last }}" min="{{ earliest }}" max="{{ today }}">
+    </div>
+    <div class="col-lg-auto"><button class="btn btn-primary w-100">{{ ui.icon('search') }}Show</button></div>
+  </div>
+</form>
+
+<h2 class="mb-1">{{ first.strftime('%d %B %Y') }} to {{ last.strftime('%d %B %Y') }}: {{ days | length }}
+  day{{ '' if days | length == 1 else 's' }}</h2>
+<p>
+  {%- if first == earliest %}There are no bookings before {{ earliest.strftime('%d %B %Y') }}. {% endif %}
+  {%- if last == today %}Today is not over yet, so its numbers will still change.{% endif %}</p>
+
+<dl class="tiles">
+  {{ tile('Bookings', 'bookings', '{:,}') }}
+  {{ tile('Room time used', 'occupancy', '{:.1f}%') }}
+  {{ tile('No-shows', 'no_show_rate', '{:.1f}%') }}
+  {{ tile('Cancelled', 'cancel_rate', '{:.1f}%') }}
+</dl>
+
+<div class="row g-3 mb-3">
+  <div class="col-lg-6">
+    <div class="panel">
+      <h3>Bookings per day</h3>
+      <div class="chart"><canvas id="bookings-chart" role="img"
+        aria-label="Chart of the bookings per day. The table below has the same numbers."></canvas></div>
+    </div>
+  </div>
+  <div class="col-lg-6">
+    <div class="panel">
+      <h3>Room time used per day</h3>
+      <div class="chart"><canvas id="time-chart" role="img"
+        aria-label="Chart of the room time used per day. The table below has the same numbers."></canvas></div>
+    </div>
+  </div>
+</div>
+
+<details class="panel mb-3">
+  <summary>Show the numbers per day</summary>
+  <div class="table-responsive">
+    <table class="table numbers" id="days">
+      <thead><tr><th scope="col">Day</th><th scope="col">Bookings</th><th scope="col">Used</th>
+        <th scope="col">Cancelled</th><th scope="col">No-shows</th><th scope="col">Room time used</th></tr></thead>
+      <tbody>
+        {% for day in days %}
+        <tr><th scope="row">{{ day.usage_date.strftime('%a %d %b') }}</th><td>{{ day.bookings }}</td><td>{{ day.used }}</td>
+          <td>{{ day.cancelled }}</td><td>{{ day.no_shows }}</td><td>{{ '%.1f' | format(day.occupancy) }}%</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</details>
+
+<div class="row g-3 mb-5">
+  <div class="col-lg-6">
+    <div class="panel">
+      <h3>Busiest hours</h3>
+      <p class="muted">
+        {%- if busiest %}The busiest time is {{ busiest.weekday }} from {{ busiest.hour }}:00 to
+        {{ busiest.hour + 1 }}:00: {{ '%.0f' | format(busiest.value) }}% of the room time is used. {% endif -%}
+        All numbers are percentages.</p>
+      <table class="heat" id="hours">
+        <thead><tr><th scope="col">From</th>
+          {% for name in weekdays %}<th scope="col"><abbr title="{{ name }}">{{ name[:3] }}</abbr></th>{% endfor %}</tr></thead>
+        <tbody>
+          {% for hour, values in hours.items() %}
+          <tr><th scope="row">{{ hour }}:00</th>
+            {% for value in values %}
+            {% if value is none %}<td>–</td>
+            {% else %}{% set number = value | round | int %}<td class="heat-{{ [number // 10, 7] | min }}">{{ number }}</td>{% endif %}
+            {% endfor %}</tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+  <div class="col-lg-6">
+    <div class="panel">
+      <h3>Most used rooms</h3>
+      <div class="table-responsive">
+      <table class="table numbers" id="rooms">
+        <thead><tr><th scope="col">Room</th><td class="bar"></td><th scope="col">Time used</th>
+          <th scope="col">Bookings</th><th scope="col">No-shows</th></tr></thead>
+        <tbody>
+          {% for room in rooms %}
+          <tr><th scope="row"><span class="muted">{{ room.place }}.</span> {{ room.room_name }}</th>
+            {{ bar(room.occupancy) }}
+            <td>{% if room.open_minutes %}{{ '%.1f' | format(room.occupancy) }}%{% else %}Not active{% endif %}</td>
+            <td>{{ room.bookings }}</td><td>{{ room.no_shows }}</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<h2 class="mb-1">All bookings so far</h2>
+<p>These lists do not change with the dates you choose above.</p>
+<div class="row g-3 mb-5">
+  <div class="col-lg-6">
+    <div class="panel mb-3">
+      <h3>Months</h3>
+      <div class="table-responsive">
+      <table class="table numbers" id="months">
+        <thead><tr><th scope="col">Month</th><td class="bar"></td><th scope="col">Bookings</th>
+          <th scope="col">Change</th><th scope="col">No-shows</th><th scope="col">Since January</th></tr></thead>
+        <tbody>
+          {% set most = months | map(attribute='total_bookings') | max %}
+          {% for month in months %}
+          <tr><th scope="row">{{ month.first_day.strftime('%b %Y') }}{{ '*' if month.not_full }}</th>
+            {{ bar(100 * month.total_bookings / most) }}
+            <td>{{ '{:,}'.format(month.total_bookings) }}</td>
+            <td>{{ '–' if month.change_from_previous_month is none else '{:+,}'.format(month.change_from_previous_month) }}</td>
+            <td>{{ '%.1f' | format(month.no_show_pct) }}%</td><td>{{ '{:,}'.format(month.year_to_date_bookings) }}</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      </div>
+      <p class="muted mb-0">* Not a full month, so do not compare it with the others: the first booking was on
+        {{ earliest.strftime('%d %B %Y') }}, and this month is not over yet.</p>
+    </div>
+    <div class="panel">
+      <h3>Years</h3>
+      <div class="table-responsive">
+      <table class="table numbers" id="years">
+        <thead><tr><th scope="col">Year</th><th scope="col">Bookings</th><th scope="col">Hours used</th>
+          <th scope="col">No-shows</th><th scope="col">Cancelled</th></tr></thead>
+        <tbody>
+          {% for year in years %}
+          <tr><th scope="row">{{ year.usage_year }}</th><td>{{ '{:,}'.format(year.total_bookings) }}</td>
+            <td>{{ '{:,.0f}'.format(year.used_hours) }}</td><td>{{ year.no_shows }}</td><td>{{ year.cancellations }}</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      </div>
+    </div>
+  </div>
+  <div class="col-lg-6">
+    <div class="panel">
+      <h3>People with the most penalties</h3>
+      <div class="table-responsive">
+      <table class="table numbers" id="penalties">
+        <thead><tr><th scope="col">Name</th><th scope="col">All penalties</th><th scope="col">Count for a ban</th></tr></thead>
+        <tbody>
+          {% for person in penalties %}
+          <tr><th scope="row"><span class="muted">{{ person.penalty_rank }}.</span>
+              <a href="{{ url_for('admin.user', user_id=person.user_id) }}">{{ person.full_name }}</a></th>
+            <td>{{ person.total_penalties }}</td>
+            <td>{% if person.is_banned %}{{ ui.status('bad', 'alert', 'Banned') }}{% else %}{{ person.active_penalties }}{% endif %}</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<h2>How the numbers are counted</h2>
+<ul>
+  <li><strong>Used</strong> bookings are the ones with a check-in.</li>
+  <li><strong>Room time used</strong> is the booked time of used bookings, divided by the opening hours of all
+    active rooms. It always uses the rooms and opening hours of today.</li>
+  <li>The rates for <strong>no-shows</strong> and <strong>cancelled</strong> bookings are divided by all bookings,
+    including the cancelled ones.</li>
+  <li>A penalty <strong>counts for a ban</strong> if it is new enough and was given after the last ban.</li>
+</ul>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='vendor/chart.umd.js') }}"></script>
+<script src="{{ url_for('static', filename='reports.js') }}"></script>
+{% endblock %}

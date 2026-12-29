@@ -1,0 +1,172 @@
+"""The reports page: how much the rooms are used.
+
+The numbers come from the reporting views in views.sql. This page reads them
+as lib_report, a MySQL account that can read those views and nothing else.
+"""
+
+from datetime import date, datetime, timedelta
+
+from flask import Blueprint, render_template, request
+
+from app.auth import role_required
+from app.db import query
+from app.rooms import get_settings, mysql_now, to_minutes
+
+bp = Blueprint("reports", __name__, url_prefix="/admin/reports")
+
+WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
+
+
+@bp.before_request
+@role_required("Librarian")
+def librarians_only():
+    """Runs before every page in this file."""
+
+
+def report(sql, values=()):
+    return query(sql, values, account="report")
+
+
+# ---------- The period ----------
+
+def read_date(name):
+    """A date from the address, or None if it is missing or wrong."""
+    try:
+        return datetime.strptime(request.args.get(name, ""), "%Y-%m-%d").date()
+    except ValueError:
+        return None
+
+
+def read_period(today, earliest):
+    """The first and last day of the report: at most a year, and by default
+    the last 30 days. Today is only included if asked for, because it is not
+    over yet: its low numbers would look like a drop."""
+    last = max(min(read_date("to") or today - timedelta(days=1), today), earliest)
+    first = min(read_date("from") or last - timedelta(days=29), last)
+    return max(first, earliest, last - timedelta(days=365)), last
+
+
+# ---------- The numbers ----------
+
+def percent(part, whole):
+    return float(100 * part / whole) if whole else 0
+
+
+def read_days(first, last, open_minutes):
+    """One row per day. A day without any booking is not in the view, so it gets zeros."""
+    rows = {row["usage_date"]: row for row in report("""
+        SELECT usage_date, SUM(total_bookings) AS bookings, SUM(used_bookings) AS used,
+               SUM(cancellations) AS cancelled, SUM(no_shows) AS no_shows,
+               SUM(used_minutes) AS used_minutes
+        FROM vw_daily_room_usage WHERE usage_date BETWEEN %s AND %s
+        GROUP BY usage_date""", (first, last))}
+    nothing = {"bookings": 0, "used": 0, "cancelled": 0, "no_shows": 0, "used_minutes": 0}
+    dates = [first + timedelta(days=number) for number in range((last - first).days + 1)]
+    days = [{"usage_date": day, **rows.get(day, nothing)} for day in dates]
+    for day in days:
+        day["occupancy"] = percent(day["used_minutes"], open_minutes)
+    return days
+
+
+def add_up(days, open_minutes):
+    """The four main numbers for a list of days."""
+    bookings = sum(day["bookings"] for day in days)
+    return {"bookings": bookings,
+            "occupancy": percent(sum(day["used_minutes"] for day in days), open_minutes * len(days)),
+            "no_show_rate": percent(sum(day["no_shows"] for day in days), bookings),
+            "cancel_rate": percent(sum(day["cancelled"] for day in days), bookings)}
+
+
+def read_hours(days, rooms):
+    """How busy is each hour of the week? {hour: [Monday, ..., Sunday]} in percent.
+
+    A weekday that is not in the period gets None instead of a number.
+    """
+    used = {(row["weekday"], row["hour_of_day"]): row["used_minutes"] for row in report("""
+        SELECT WEEKDAY(usage_date) AS weekday, hour_of_day, SUM(used_minutes) AS used_minutes
+        FROM vw_hourly_usage WHERE usage_date BETWEEN %s AND %s
+        GROUP BY weekday, hour_of_day""", (days[0]["usage_date"], days[-1]["usage_date"]))}
+    settings = get_settings()
+    opens, closes = to_minutes(settings["open_time"]), to_minutes(settings["close_time"])
+    weekdays = [day["usage_date"].weekday() for day in days]
+    hours = {}
+    for hour in range(24):
+        # Less than 60 minutes if we open or close during this hour
+        open_minutes = min(60 * hour + 60, closes) - max(60 * hour, opens)
+        if open_minutes > 0:
+            hours[hour] = [percent(used.get((weekday, hour), 0),
+                                   rooms * weekdays.count(weekday) * open_minutes)
+                           if weekday in weekdays else None for weekday in range(7)]
+    return hours
+
+
+def find_busiest(hours):
+    """The busiest hour of the week, or None if no room was used."""
+    values = [(value, weekday, hour) for hour, row in hours.items()
+              for weekday, value in enumerate(row) if value]
+    if not values:
+        return None
+    value, weekday, hour = max(values)
+    return {"value": value, "weekday": WEEKDAYS[weekday], "hour": hour}
+
+
+def read_rooms(days):
+    """The active rooms, the most used first. A room that is not active any more
+    (open_minutes is 0) is in the list only if it had bookings in this period."""
+    rooms = report("""
+        SELECT r.room_name, r.open_minutes,
+               COALESCE(SUM(u.total_bookings), 0) AS bookings,
+               COALESCE(SUM(u.no_shows), 0) AS no_shows,
+               COALESCE(SUM(u.used_minutes), 0) AS used_minutes,
+               RANK() OVER (ORDER BY COALESCE(SUM(u.used_minutes), 0) DESC) AS place
+        FROM vw_room_open_minutes r
+        LEFT JOIN vw_daily_room_usage u ON u.room_id = r.room_id AND u.usage_date BETWEEN %s AND %s
+        GROUP BY r.room_id, r.room_name, r.open_minutes
+        HAVING r.open_minutes > 0 OR bookings > 0
+        ORDER BY place, r.room_name""", (days[0]["usage_date"], days[-1]["usage_date"]))
+    for room in rooms:
+        room["occupancy"] = percent(room["used_minutes"], room["open_minutes"] * len(days))
+    return rooms
+
+
+def read_months(today, earliest):
+    months = report("SELECT * FROM vw_monthly_usage ORDER BY usage_year DESC, usage_month DESC LIMIT 12")
+    for month in months:
+        month["first_day"] = date(month["usage_year"], month["usage_month"], 1)
+        # The current month, and the month in which the first booking was
+        month["not_full"] = month["first_day"] in (today.replace(day=1), earliest.replace(day=1))
+    return months
+
+
+@bp.route("/")
+def index():
+    today = mysql_now().date()
+    earliest = report("SELECT MIN(usage_date) AS day FROM vw_daily_room_usage")[0]["day"]
+    earliest = min(earliest or today, today)
+    first, last = read_period(today, earliest)
+
+    # The active rooms, and the minutes in one day in which they can be booked together
+    active = report("SELECT COUNT(*) AS rooms, COALESCE(SUM(open_minutes), 0) AS open_minutes "
+                    "FROM vw_room_open_minutes WHERE status = 'Active'")[0]
+    open_minutes = active["open_minutes"]
+    days = read_days(first, last, open_minutes)
+    hours = read_hours(days, active["rooms"])
+
+    # The same number of days just before, to compare with
+    length = timedelta(days=len(days))
+    before = None
+    if first - length >= earliest:
+        before = add_up(read_days(first - length, last - length, open_minutes), open_minutes)
+
+    yesterday = today - timedelta(days=1)
+    presets = {f"Last {number} days": yesterday - timedelta(days=number - 1) for number in (7, 30, 90)}
+    return render_template("reports.html", today=today, yesterday=yesterday, earliest=earliest,
+                           first=first, last=last, presets=presets, days=days,
+                           totals=add_up(days, open_minutes), before=before,
+                           hours=hours, weekdays=WEEKDAYS, busiest=find_busiest(hours),
+                           rooms=read_rooms(days),
+                           # The rest of the page is about all time, not about the chosen period
+                           months=read_months(today, earliest),
+                           years=report("SELECT * FROM vw_yearly_usage ORDER BY usage_year DESC"),
+                           penalties=report("SELECT * FROM vw_user_penalties "
+                                            "ORDER BY penalty_rank, full_name LIMIT 10"))
