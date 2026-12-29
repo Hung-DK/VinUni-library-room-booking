@@ -96,9 +96,11 @@ calendar.addEventListener("click", (event) => {
 for (const field of [dateField, startField, endField]) {
   field.addEventListener("change", showChoice);
 }
-window.addEventListener("pageshow", showChoice);
 
-roomField.addEventListener("change", async () => {
+// The room whose calendar is on the page. At first it is the one the server chose.
+let shownRoom = roomField.querySelector("[selected]")?.value ?? "";
+
+async function loadCalendar() {
   const room = roomField.value;
   let html = "";
   try {
@@ -110,6 +112,12 @@ roomField.addEventListener("change", async () => {
   }
   if (room === roomField.value) {
     calendar.innerHTML = html;
+    shownRoom = room;
     showChoice();
+    if (room && !html) say("The calendar of this room could not be loaded. Please reload the page.", true);
   }
-});
+}
+
+roomField.addEventListener("change", loadCalendar);
+// After Back, the browser puts the last chosen room back into the list
+window.addEventListener("pageshow", () => (roomField.value === shownRoom ? showChoice() : loadCalendar()));
