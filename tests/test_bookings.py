@@ -1,0 +1,397 @@
+"""Search, booking, editing, cancelling, check-in and check-out in the web app."""
+
+import re
+from concurrent.futures import ThreadPoolExecutor
+from datetime import timedelta
+
+import pytest
+from conftest import log_in, new_email, post
+
+LIBRARIAN = "librarian.demo@vinuni.edu.vn"
+
+
+@pytest.fixture
+def now(admin_sql):
+    return admin_sql("SELECT NOW() AS now")[0]["now"]
+
+
+@pytest.fixture
+def tomorrow(now):
+    return f"{now + timedelta(days=1):%Y-%m-%d}"
+
+
+@pytest.fixture
+def book(room, tomorrow):
+    """Send the booking form: by default this room, tomorrow from 10:00 to 11:00."""
+    def send(user, *members, url="/bookings/new", **changes):
+        form = {"room_id": room.id, "date": tomorrow, "start": "10:00", "end": "11:00",
+                "purpose": "Group project", "members": "\n".join(m.email for m in members)}
+        return post(user.client, url, {**form, **changes})
+    return send
+
+
+@pytest.fixture
+def soon(admin_sql, room, now):
+    """Insert a booking that starts at the next 15-minute mark."""
+    def insert(user, *members):
+        start = now.replace(second=0, microsecond=0) + timedelta(minutes=15 - now.minute % 15)
+        admin_sql("INSERT INTO Booking (user_id, room_id, start_time, end_time, purpose) "
+                  "VALUES (%s, %s, %s, %s, 'Starts soon')",
+                  (user.id, room.id, start, start + timedelta(minutes=15)))
+        booking_id = admin_sql("SELECT MAX(booking_id) AS id FROM Booking WHERE user_id = %s",
+                               (user.id,))[0]["id"]
+        for member in members:
+            admin_sql("INSERT INTO Booking_Member VALUES (%s, %s)", (booking_id, member.id))
+        return booking_id
+    return insert
+
+
+@pytest.fixture
+def bookings_of(admin_sql):
+    def read(user):
+        return admin_sql("SELECT * FROM Booking WHERE user_id = %s ORDER BY booking_id", (user.id,))
+    return read
+
+
+def search_url(date, start="10:00", end="11:00", people=2, more=""):
+    return f"/search?date={date}&start={start}&end={end}&people={people}{more}"
+
+
+# ---------- Search ----------
+
+def test_search_to_booking_in_three_steps(make_user, room, tomorrow, book, bookings_of):
+    user, friend = make_user(), make_user()
+    results = user.client.get(search_url(tomorrow)).text                                  # 1
+    link = f"/bookings/new?room_id={room.id}&date={tomorrow}&start=10:00&end=11:00"
+    assert room.name in results and link.replace("&", "&amp;") in results
+    form = user.client.get(link).text                                                     # 2
+    assert f'value="{room.id}" selected' in form and "<option selected>10:00" in form
+    assert book(user, friend).location == "/bookings"                                     # 3
+
+    page = user.client.get("/bookings").text
+    assert "Your room is booked" in page and room.name in page and "Group project" in page
+    assert len(bookings_of(user)) == 1
+
+
+def test_booked_room_is_not_offered_until_it_is_cancelled(make_user, room, tomorrow, book, bookings_of):
+    user, friend = make_user(), make_user()
+    book(user, friend)
+    assert room.name not in user.client.get(search_url(tomorrow, "10:45", "11:45")).text
+    assert room.name in user.client.get(search_url(tomorrow, "11:00", "12:00")).text
+    assert room.name in user.client.get(search_url(tomorrow, "09:00", "10:00")).text
+    post(user.client, f"/bookings/{bookings_of(user)[0]['booking_id']}/cancel")
+    assert room.name in user.client.get(search_url(tomorrow)).text
+
+
+def test_search_filters(make_user, room, tomorrow, admin_sql):
+    client = make_user().client
+    assert room.name in client.get(search_url(tomorrow, people=4)).text
+    assert room.name not in client.get(search_url(tomorrow, people=5)).text
+    first, second = [row["amenity_id"] for row in
+                     admin_sql("SELECT amenity_id FROM Amenity ORDER BY amenity_id LIMIT 2")]
+    admin_sql("INSERT INTO Room_Amenity VALUES (%s, %s)", (room.id, first))
+    assert room.name in client.get(search_url(tomorrow, more=f"&amenity={first}")).text
+    assert room.name not in client.get(search_url(tomorrow, more=f"&amenity={first}&amenity={second}")).text
+
+
+def test_search_sorting(make_user, room, tomorrow):
+    client = make_user().client
+
+    def sizes(sort):
+        page = client.get(search_url(tomorrow, more=f"&sort={sort}")).text
+        return [int(size) for size in re.findall(r"up to (\d+) people", page)]
+
+    assert sizes("capacity") == sorted(sizes("room_name")) != sizes("room_name")
+    assert sizes("checkin_code") == sizes("room_name")      # not in the allowed list
+
+
+@pytest.mark.parametrize("day, start, end, message", [
+    (1, "11:00", "10:00", "end time must be after"),
+    (1, "10:00", "10:00", "end time must be after"),
+    (-1, "10:00", "11:00", "cannot start in the past"),
+    (9, "10:00", "11:00", "too far ahead"),
+    (1, "10:00", "12:15", "longer than allowed"),
+    (1, "07:45", "09:00", "outside opening hours"),
+    (1, "20:00", "21:15", "outside opening hours"),
+    (1, "", "11:00", "Please choose a date"),
+    (1, "25:00", "26:00", "Please choose a date"),
+])
+def test_search_refuses_times_that_cannot_be_booked(make_user, now, day, start, end, message):
+    page = make_user().client.get(search_url(f"{now + timedelta(days=day):%Y-%m-%d}", start, end))
+    assert page.status_code == 200 and message in page.text and "free room" not in page.text
+
+
+@pytest.mark.parametrize("more", [
+    "&amenity=1 OR 1=1", "&amenity='", "&people=x", "&people=", "&sort=room_name;DROP TABLE Room"])
+def test_odd_search_values_do_no_harm(make_user, tomorrow, more):
+    assert make_user().client.get(search_url(tomorrow, more=more)).status_code == 200
+
+
+def test_first_visit_suggests_a_time(make_user):
+    page = make_user().client.get("/search").text
+    assert "free room" not in page and "alert-danger" not in page and page.count("option selected") == 2
+
+
+# ---------- Booking ----------
+
+@pytest.mark.parametrize("changes, message", [
+    ({"purpose": ""}, "enter the purpose"),
+    ({"purpose": "   "}, "enter the purpose"),
+    ({"purpose": "\t\r\n"}, "enter the purpose"),
+    ({"members": ""}, "group is too small"),
+    ({"members": "nobody@vinuni.edu.vn"}, "Not registered: nobody@vinuni.edu.vn"),
+    ({"members": "' OR 1=1 -- "}, "Not registered"),
+    ({"start": "10:05"}, "15-minute mark"),
+    ({"end": "10:50"}, "15-minute mark"),
+    ({"end": "09:00"}, "end time must be after"),
+    ({"end": "12:15"}, "longer than allowed"),
+    ({"room_id": ""}, "not available for booking"),
+    ({"room_id": "x"}, "not available for booking"),
+    ({"date": ""}, "Please choose a date"),
+])
+def test_booking_refused_with_a_clear_message(make_user, book, bookings_of, changes, message):
+    user, friend = make_user(), make_user()
+    response = book(user, friend, **changes)
+    assert response.status_code == 200 and message in response.text
+    assert bookings_of(user) == []
+
+
+def test_wrong_groups_are_refused(make_user, book):
+    user, friend, *others = [make_user() for _ in range(5)]
+    assert "without the creator" in book(user, user).text
+    assert "without the creator" in book(user, friend, friend).text
+    assert "larger than the room" in book(user, friend, *others).text
+
+
+def test_refused_form_keeps_what_was_typed(make_user, book, room, tomorrow):
+    page = book(make_user(), purpose="Thesis & slides", members="nobody@vinuni.edu.vn", start="10:15").text
+    assert 'value="Thesis &amp; slides"' in page and ">nobody@vinuni.edu.vn</textarea>" in page
+    assert f'value="{room.id}" selected' in page and "<option selected>10:15" in page and tomorrow in page
+
+
+def test_members_can_be_separated_in_any_way(make_user, book, bookings_of):
+    user, one, two = make_user(), make_user(), make_user()
+    assert book(user, members=f"  {one.email.upper()},\r\n\r\n {two.email} ").location == "/bookings"
+    assert len(bookings_of(user)) == 1
+
+
+def test_double_booking_is_refused(make_user, book, bookings_of):
+    user, other, friend = make_user(), make_user(), make_user()
+    book(user, friend)
+    assert "already booked at this time" in book(other, friend, start="10:30", end="11:30").text
+    assert bookings_of(other) == []
+
+
+def test_ten_people_book_one_room_at_once(make_user, book, admin_sql, room):
+    users, friend = [make_user() for _ in range(10)], make_user()
+    with ThreadPoolExecutor(10) as pool:
+        replies = list(pool.map(lambda user: book(user, friend), users))
+    assert sum(reply.status_code == 302 for reply in replies) == 1
+    assert sum("already booked at this time" in reply.text for reply in replies) == 9
+    assert admin_sql("SELECT COUNT(*) AS n FROM Booking WHERE room_id = %s", (room.id,))[0]["n"] == 1
+
+
+def test_daily_limit_follows_the_setting(make_user, book, setting):
+    user, friend = make_user(), make_user()
+    setting("max_bookings_per_day", "1")
+    assert book(user, friend).status_code == 302
+    assert "daily booking limit" in book(user, friend, start="14:00", end="15:00").text
+    setting("max_bookings_per_day", "2")
+    assert book(user, friend, start="14:00", end="15:00").status_code == 302
+
+
+def test_user_id_in_the_form_is_ignored(make_user, book, bookings_of):
+    user, victim, friend = make_user(), make_user(), make_user()
+    book(user, friend, user_id=victim.id)
+    assert len(bookings_of(user)) == 1 and bookings_of(victim) == []
+
+
+def test_text_from_users_is_escaped(make_user, book):
+    user, friend = make_user(), make_user()
+    book(user, friend, purpose="<script>alert(1)</script>")
+    for page in (user.client.get("/bookings").text, book(user, purpose="x", members="<b>x</b>").text):
+        assert "<script>alert(1)" not in page and "<b>x</b>" not in page
+
+
+# ---------- Editing and cancelling ----------
+
+def test_edit(make_user, book, bookings_of, admin_sql):
+    user, friend, other = make_user(), make_user(), make_user()
+    book(user, friend)
+    booking_id = bookings_of(user)[0]["booking_id"]
+    page = user.client.get(f"/bookings/{booking_id}/edit").text
+    assert "<option selected>10:00" in page and friend.email in page and 'value="Group project"' in page
+
+    reply = book(user, other, url=f"/bookings/{booking_id}/edit", start="10:15", end="12:00", purpose="New plan")
+    assert reply.location == "/bookings"
+    booking, = bookings_of(user)
+    assert (f"{booking['start_time']:%H:%M}", f"{booking['end_time']:%H:%M}", booking["purpose"]) == \
+        ("10:15", "12:00", "New plan")
+    members = admin_sql("SELECT user_id FROM Booking_Member WHERE booking_id = %s", (booking_id,))
+    assert [row["user_id"] for row in members] == [other.id]
+
+
+def test_edit_form_lists_everyone_in_a_big_group(make_user, soon, admin_sql):
+    user = make_user()
+    booking_id = soon(user)
+    admin_sql("INSERT INTO Booking_Member SELECT %s, user_id FROM `User` "
+              "WHERE role = 'Student' AND user_id <> %s ORDER BY user_id LIMIT 80", (booking_id, user.id))
+    page = user.client.get(f"/bookings/{booking_id}/edit").text
+    assert page.split('id="members"')[1].split("</textarea>")[0].count("@vinuni.edu.vn") == 80
+
+
+def test_refused_edit_changes_nothing(make_user, book, bookings_of):
+    user, other, friend = make_user(), make_user(), make_user()
+    book(user, friend)
+    book(other, friend, start="14:00", end="15:00")
+    before = bookings_of(user)
+    reply = book(user, friend, url=f"/bookings/{before[0]['booking_id']}/edit", start="14:30", end="15:30")
+    assert "already booked at this time" in reply.text and bookings_of(user) == before
+
+
+def test_only_the_creator_can_change_a_booking(make_user, book, bookings_of):
+    user, member, stranger = make_user(), make_user(), make_user()
+    book(user, member)
+    booking_id = bookings_of(user)[0]["booking_id"]
+    before = bookings_of(user)
+    for other in (member, stranger):
+        assert other.client.get(f"/bookings/{booking_id}/edit").status_code == 404
+        assert other.client.get(f"/bookings/{booking_id}/cancel").status_code == 404
+        assert book(other, user, url=f"/bookings/{booking_id}/edit", start="16:00", end="17:00").status_code == 404
+        assert post(other.client, f"/bookings/{booking_id}/cancel").status_code == 404
+    assert bookings_of(user) == before
+    assert f"/bookings/{booking_id}/edit" in user.client.get("/bookings").text
+    page = member.client.get("/bookings").text      # sees it, but gets no buttons
+    assert "Group project" in page and f"/bookings/{booking_id}/" not in page
+    assert "Group project" not in stranger.client.get("/bookings").text
+
+
+def test_early_cancel_has_no_penalty(make_user, book, bookings_of, admin_sql):
+    user, friend = make_user(), make_user()
+    book(user, friend)
+    booking_id = bookings_of(user)[0]["booking_id"]
+    assert "you get a penalty" not in user.client.get(f"/bookings/{booking_id}/cancel").text
+    assert bookings_of(user)[0]["status"] == "Confirmed"    # opening the page cancels nothing
+    post(user.client, f"/bookings/{booking_id}/cancel")
+    assert bookings_of(user)[0]["status"] == "Cancelled"
+    assert admin_sql("SELECT * FROM Penalty WHERE booking_id = %s", (booking_id,)) == []
+
+
+def test_late_cancel_warns_and_gives_a_penalty(make_user, soon, admin_sql):
+    user, friend = make_user(), make_user()
+    booking_id = soon(user, friend)
+    assert "you get a penalty" in user.client.get(f"/bookings/{booking_id}/cancel").text
+    post(user.client, f"/bookings/{booking_id}/cancel")
+    assert admin_sql("SELECT reason FROM Penalty WHERE booking_id = %s", (booking_id,))[0]["reason"] == "LateCancel"
+
+
+def test_banned_user_sees_why_and_cannot_book(make_user, soon, book):
+    user, friend = make_user(), make_user()
+    for _ in range(3):
+        post(user.client, f"/bookings/{soon(user, friend)}/cancel")
+    for page in ("/search", "/bookings"):
+        assert "You cannot book rooms until" in user.client.get(page).text
+        assert "You cannot book rooms until" not in friend.client.get(page).text
+    assert "banned from booking" in book(user, friend).text
+    assert book(friend, user).status_code == 302        # can still be a member
+
+
+def test_booking_that_has_started_cannot_be_changed(make_user, soon, book, admin_sql, bookings_of, setting):
+    setting("noshow_grace_minutes", "60")   # so the event does not close it during the test
+    user, friend = make_user(), make_user()
+    booking_id = soon(user, friend)
+    admin_sql("UPDATE Booking SET start_time = start_time - INTERVAL 15 MINUTE WHERE booking_id = %s", (booking_id,))
+    assert f"/bookings/{booking_id}/" not in user.client.get("/bookings").text
+    assert "Only upcoming bookings" in book(user, friend, url=f"/bookings/{booking_id}/edit").text
+    reply = post(user.client, f"/bookings/{booking_id}/cancel")
+    assert "Only upcoming bookings" in user.client.get(reply.location).text
+    assert bookings_of(user)[0]["status"] == "Confirmed"
+
+
+# ---------- Check in and out ----------
+
+@pytest.fixture
+def checkin_open(setting):
+    """The next 15-minute mark is at most 15 minutes away, so check-in is open."""
+    setting("checkin_open_minutes", "15")
+
+
+def test_member_checks_in_and_out(make_user, soon, room, checkin_open, bookings_of, admin_sql):
+    user, member = make_user(), make_user()
+    booking_id = soon(user, member)
+    page = member.client.get(f"/checkin/{room.code}").text
+    assert f'value="{room.code}"' in page
+    assert bookings_of(user)[0]["status"] == "Confirmed"    # opening the QR link changes nothing
+
+    assert post(member.client, "/checkin", {"code": f" {room.code.lower()} "}).location == "/bookings"
+    assert f"checked in to {room.name}" in member.client.get("/bookings").text
+    assert bookings_of(user)[0]["status"] == "CheckedIn"
+    assert admin_sql("SELECT checked_in_by FROM CheckIn WHERE booking_id = %s",
+                     (booking_id,))[0]["checked_in_by"] == member.id
+
+    assert post(user.client, "/checkout", {"code": room.code}).location == "/bookings"
+    assert "checked out of" in user.client.get("/bookings").text
+    assert bookings_of(user)[0]["status"] == "Completed"
+
+
+def test_check_in_refused(make_user, soon, room, checkin_open, bookings_of):
+    user, friend, stranger = make_user(), make_user(), make_user()
+    soon(user, friend)
+    for who, code in ((stranger, room.code), (user, "WRONG"), (user, ""), (user, "' OR '1'='1")):
+        reply = post(who.client, "/checkin", {"code": code[:10]})
+        assert reply.status_code == 200 and "no booking to check in to" in reply.text
+    assert "no booking to check out of" in post(user.client, "/checkout", {"code": room.code}).text
+    assert bookings_of(user)[0]["status"] == "Confirmed"
+
+
+def test_too_early_to_check_in(make_user, book, room):
+    user, friend = make_user(), make_user()
+    book(user, friend)
+    assert "no booking to check in to" in post(user.client, "/checkin", {"code": room.code}).text
+
+
+def test_qr_link_works_after_login(client):
+    reply = client.get("/checkin/ABC123")
+    assert reply.location == "/login?next=/checkin/ABC123"
+    assert log_in(client, "student.demo@vinuni.edu.vn", url=reply.location).location == "/checkin/ABC123"
+
+
+# ---------- Access ----------
+
+PAGES = ["/search", "/bookings", "/bookings/new", "/bookings/1/edit", "/bookings/1/cancel",
+         "/checkin", "/checkin/ABC123"]
+FORMS = ["/bookings/new", "/bookings/1/edit", "/bookings/1/cancel", "/checkin", "/checkout"]
+
+
+def test_librarians_cannot_use_booking_pages(client):
+    log_in(client, LIBRARIAN)
+    assert [client.get(url).status_code for url in PAGES] == [403] * len(PAGES)
+    assert [post(client, url).status_code for url in FORMS] == [403] * len(FORMS)
+
+
+def test_booking_pages_need_a_login(client):
+    assert all(client.get(url).location.startswith("/login") for url in PAGES)
+
+
+def test_booking_forms_need_a_csrf_token(make_user):
+    client = make_user().client
+    assert [client.post(url).status_code for url in FORMS] == [400] * len(FORMS)
+
+
+def test_home_page_shows_free_rooms(make_user, room, admin_sql):
+    client = make_user().client
+    assert room.name in client.get("/").text
+    admin_sql("UPDATE Room SET status = 'Inactive' WHERE room_id = %s", (room.id,))
+    assert room.name not in client.get("/").text
+
+
+def test_new_user_books_a_room(client, make_user, room, tomorrow):
+    """The whole path with a real registration and login."""
+    email, friend = new_email(), make_user()
+    post(client, "/register", {"full_name": "New Student", "email": email,
+                               "password": "vinuni123", "password_again": "vinuni123"})
+    log_in(client, email)
+    reply = post(client, "/bookings/new", {"room_id": room.id, "date": tomorrow, "start": "10:00",
+                                           "end": "11:00", "purpose": "Study", "members": friend.email})
+    assert reply.location == "/bookings"
+    assert "Booked by New Student" in friend.client.get("/bookings").text.replace("\n", " ").replace("  ", " ")

@@ -27,12 +27,12 @@ def new_user(client):
 
 # ---------- Login ----------
 
-@pytest.mark.parametrize("email, role", [
-    (STUDENT, "Student"), (STAFF, "Staff"), (LIBRARIAN, "Librarian")])
-def test_demo_accounts_log_in(client, email, role):
+@pytest.mark.parametrize("email, name", [
+    (STUDENT, "Demo Student (Student)"), (STAFF, "Demo Staff (Staff)"),
+    (LIBRARIAN, "Demo Librarian (Librarian)")])
+def test_demo_accounts_log_in(client, email, name):
     assert log_in(client, email).location == "/"
-    page = client.get("/").text
-    assert email in page and f"({role})" in page
+    assert name in client.get("/").text
 
 
 @pytest.mark.parametrize("email, password", [
@@ -179,6 +179,13 @@ def test_browser_keeps_no_copy_of_pages(client):
     log_in(client, STUDENT)
     assert client.get("/").headers["Cache-Control"] == "no-store"
     assert client.get("/static/style.css").headers["Cache-Control"] != "no-store"
+
+
+def test_only_our_own_scripts_may_run(client):
+    headers = client.get("/login").headers
+    assert "default-src 'self'" in headers["Content-Security-Policy"]
+    assert "frame-ancestors 'none'" in headers["Content-Security-Policy"]
+    assert headers["X-Content-Type-Options"] == "nosniff"
 
 
 def test_unknown_page(client):
