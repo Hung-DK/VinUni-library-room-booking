@@ -75,8 +75,10 @@ def main():
     env = dotenv_values(ENV_FILE, interpolate=False)
     connections = {}
     for name in ("admin", "member", "librarian", "report"):
+        # use_pure=True: on some computers the driver's other mode reports a
+        # refused statement as error 2006 instead of 1142, 1143 or 1370
         connections[f"lib_{name}"] = mysql.connector.connect(
-            host=env["DB_HOST"], database=env["DB_NAME"],
+            host=env["DB_HOST"], database=env["DB_NAME"], use_pure=True,
             user=f"lib_{name}", password=env[f"DB_{name.upper()}_PASSWORD"])
 
     failures = 0

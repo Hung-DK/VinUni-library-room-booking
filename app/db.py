@@ -1,0 +1,67 @@
+"""The only file that connects to MySQL."""
+
+import mysql.connector
+from flask import current_app, g
+
+# What to show when a CHECK constraint refuses a value (error 3819)
+CHECK_MESSAGES = {
+    "chk_user_email": "Please use your VinUni email address (@vinuni.edu.vn).",
+}
+
+
+def connect(account):
+    """Connect as lib_member, lib_librarian or lib_report (see security.sql)."""
+    config = current_app.config
+    return mysql.connector.connect(
+        host=config["DB_HOST"], database=config["DB_NAME"],
+        user=f"lib_{account}", password=config[f"DB_{account.upper()}_PASSWORD"],
+        autocommit=True, time_zone="+07:00")
+
+
+def current_account():
+    """The MySQL account that fits the logged-in user."""
+    is_librarian = g.user is not None and g.user["role"] == "Librarian"
+    return "librarian" if is_librarian else "member"
+
+
+def run(connection, sql, values=()):
+    """Run one prepared statement and return its rows as dictionaries."""
+    cursor = connection.cursor(prepared=True, dictionary=True)
+    try:
+        cursor.execute(sql, values)
+        rows = cursor.fetchall() if cursor.with_rows else []
+        while cursor.nextset():    # a CALL also returns a final status result
+            pass
+        return rows
+    finally:
+        cursor.close()
+
+
+def query(sql, values=(), account=None):
+    """Run one statement on its own connection.
+
+    A new connection takes about 3 ms. Reusing one is not safe: in one of the
+    driver's two modes, the statement after sp_create_booking fails.
+    """
+    connection = connect(account or current_account())
+    try:
+        return run(connection, sql, values)
+    finally:
+        connection.close()
+
+
+def user_message(error):
+    """Turn a MySQL error into text for the user.
+
+    Any other error is raised again, so it is logged and the user sees the
+    general error page.
+    """
+    if error.errno == 1644:     # a rule in a stored procedure
+        return error.msg
+    if error.errno == 3819:     # a CHECK constraint
+        for constraint, text in CHECK_MESSAGES.items():
+            if constraint in error.msg:
+                return text
+    if error.errno == 1406:     # longer than the column
+        return "One of the values is too long."
+    raise error

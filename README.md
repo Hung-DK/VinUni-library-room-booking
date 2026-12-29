@@ -140,6 +140,25 @@ Rules are based on the official [VinUni Library Policies for Users](https://poli
 
 ---
 
+## ▶️ Run the App
+
+Set up the database first (see [database/README.md](database/README.md)) and fill in every value in `.env`. Then run this in Git Bash from the repository root:
+
+```bash
+.venv/Scripts/python run.py   # macOS / Linux: .venv/bin/python run.py
+```
+
+Open http://localhost:5001 and log in with a [demo account](database/README.md#regenerate-the-sample-data).
+
+To run the tests, copy `.env` to `test.env`, change `DB_NAME` to `library_test`, then run:
+
+```bash
+ENV_FILE=test.env ./database/reset_db.sh
+.venv/Scripts/python -m pytest   # macOS / Linux: .venv/bin/python -m pytest
+```
+
+---
+
 ## 👥 Team Members and Roles
 
 | Member | Role | Main Responsibilities |

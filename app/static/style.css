@@ -1,0 +1,23 @@
+/* Our own styles. Everything else comes from Bootstrap. */
+body {
+  background: #f4f6f9;
+}
+
+.site-nav {
+  background: #1f3a5f;
+}
+
+.btn-primary {
+  --bs-btn-bg: #1f3a5f;
+  --bs-btn-border-color: #1f3a5f;
+  --bs-btn-hover-bg: #16294a;
+  --bs-btn-hover-border-color: #16294a;
+  --bs-btn-active-bg: #16294a;
+  --bs-btn-active-border-color: #16294a;
+}
+
+/* Login and registration */
+.form-card {
+  max-width: 26rem;
+  margin: 1rem auto;
+}
