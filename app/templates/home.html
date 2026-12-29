@@ -25,18 +25,18 @@
 {% endblock %}
 
 {% block content %}
+{# home.js puts a new copy of this part and of the room list here every minute #}
+<div id="next-booking">
 {% if next_booking %}
 <h2>Your next booking</h2>
 {% call parts.booking_card(next_booking) %}
 <div class="actions mt-3">
-  {% if next_booking.is_today %}
-  <a class="btn btn-primary" href="{{ url_for('bookings.checkin') }}">{{ ui.icon('scan') }}
-    {{ 'Check out' if next_booking.status == 'CheckedIn' else 'Check in' }}</a>
-  {% endif %}
+  {{ parts.checkin_button(next_booking) }}
   <a class="btn btn-outline-primary" href="{{ url_for('bookings.index') }}">All my bookings</a>
 </div>
 {% endcall %}
 {% endif %}
+</div>
 
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mt-4 mb-3">
   <h2 class="mb-0" id="day">Rooms today, {{ choices.now.strftime('%d %B') }}</h2>
@@ -44,7 +44,6 @@
 </div>
 {{ parts.cannot_book(ban_end, made, choices.first_date, settings) }}
 
-{# home.js puts a new copy of this part here every minute #}
 <div id="room-list">
 <div class="d-flex flex-wrap justify-content-between align-items-end gap-2 mb-3">
   {% if plan.now is none %}

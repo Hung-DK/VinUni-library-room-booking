@@ -389,10 +389,11 @@ def cancel(booking_id):
 def my_bookings():
     """The bookings the user created or is a member of, oldest first.
 
-    checkin_opens and checkin_closes are the times that sp_check_in uses.
+    checkin_opens and checkin_closes are the times that sp_check_in uses. can_check_in
+    only decides if a page shows the button: the procedure checks the time again.
     """
     user_id = g.user["user_id"]
-    return query("""
+    bookings = query("""
         SELECT b.booking_id, r.room_name, r.floor, b.start_time, b.end_time, b.purpose, b.status,
                c.full_name AS creator, b.user_id = %s AS is_creator,
                (SELECT GROUP_CONCAT(u.full_name ORDER BY u.full_name SEPARATOR ', ')
@@ -406,7 +407,8 @@ def my_bookings():
                b.start_time + INTERVAL
                    (SELECT setting_value FROM System_Setting
                     WHERE setting_key = 'noshow_grace_minutes') MINUTE AS checkin_closes,
-               b.status IN ('Confirmed', 'CheckedIn') AND b.end_time > NOW() AS is_current
+               b.status IN ('Confirmed', 'CheckedIn') AND b.end_time > NOW() AS is_current,
+               NOW() AS now
         FROM (SELECT booking_id FROM Booking WHERE user_id = %s
               UNION
               SELECT booking_id FROM Booking_Member WHERE user_id = %s) AS mine
@@ -414,6 +416,10 @@ def my_bookings():
         JOIN Room r ON r.room_id = b.room_id
         JOIN `User` c ON c.user_id = b.user_id
         ORDER BY b.start_time""", (user_id, user_id, user_id))
+    for booking in bookings:
+        booking["can_check_in"] = (booking["status"] == "Confirmed" and
+                                   booking["checkin_opens"] <= booking["now"] < booking["checkin_closes"])
+    return bookings
 
 
 def next_booking():

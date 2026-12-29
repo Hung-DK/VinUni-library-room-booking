@@ -346,6 +346,8 @@ def test_the_refreshed_part_has_everything_that_changes(make_user, room, open_al
     assert room.name in after and 'class="now"' in after and 'class="now"' not in before
     # home.js compares this text with the new page, to notice that a new day has begun
     assert page.count('id="day"') == 1 and "home.js" in page
+    # It is there even without a booking, or home.js could not show a new one
+    assert page.count('<div id="next-booking">') == (address == "/")
 
 
 def test_home_says_which_day_it_shows(make_user, now, open_all_day):

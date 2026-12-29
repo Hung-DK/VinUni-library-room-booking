@@ -67,6 +67,14 @@
 {{ ui.status(*looks[status]) }}
 {% endmacro %}
 
+{# Check in or out, only while it is possible. The card says from when on it is. #}
+{% macro checkin_button(booking) %}
+{% if booking.can_check_in or booking.status == 'CheckedIn' %}
+<a class="btn btn-primary" href="{{ url_for('bookings.checkin') }}">{{ ui.icon('scan') }}
+  {{ 'Check in' if booking.can_check_in else 'Check out' }}</a>
+{% endif %}
+{% endmacro %}
+
 {# One booking. The caller can add buttons below it. #}
 {% macro booking_card(booking) %}
 <div class="panel booking">

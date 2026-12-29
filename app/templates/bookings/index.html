@@ -19,12 +19,8 @@
 {% endif %}
 {% for booking in current %}
 {% call parts.booking_card(booking) %}
-{% if booking.is_today or booking.can_change %}
 <div class="actions mt-3">
-  {% if booking.is_today %}
-  <a class="btn btn-primary" href="{{ url_for('bookings.checkin') }}">{{ ui.icon('scan') }}
-    {{ 'Check out' if booking.status == 'CheckedIn' else 'Check in' }}</a>
-  {% endif %}
+  {{ parts.checkin_button(booking) }}
   {% if booking.can_change and booking.is_creator %}
   <a class="btn btn-outline-primary" href="{{ url_for('bookings.edit', booking_id=booking.booking_id) }}">Edit</a>
   <a class="btn btn-outline-danger" href="{{ url_for('bookings.cancel', booking_id=booking.booking_id) }}">Cancel</a>
@@ -34,7 +30,6 @@
     {{- ui.icon('calendar') }}Add to calendar</a>
   {% endif %}
 </div>
-{% endif %}
 {% endcall %}
 {% endfor %}
 

@@ -87,6 +87,24 @@ def test_check_in_times_are_the_ones_mysql_accepts(app, admin_sql, make_user, ro
         [False, True, True, False]
 
 
+def test_the_button_is_there_when_check_in_is_open(make_user, add_booking, now, setting, admin_sql):
+    user, friend = make_user(), make_user()
+    start = now.replace(minute=now.minute // 15 * 15, second=0) + timedelta(minutes=30)     # 15 to 30 minutes from now
+    if f"{start:%H:%M}" == "23:45":
+        start += timedelta(minutes=15)      # a booking ends on the day on which it starts
+    booking_id = add_booking(user, friend, start=start, end=start + timedelta(minutes=15))
+
+    def buttons():
+        return [re.findall(r"(Check in|Check out)</a>", person.client.get(address).text)
+                for person in (user, friend) for address in ("/", "/bookings")]
+    setting("checkin_open_minutes", "0")
+    assert buttons() == [[]] * 4
+    setting("checkin_open_minutes", "60")
+    assert buttons() == [["Check in"]] * 4
+    admin_sql("UPDATE Booking SET status = 'CheckedIn' WHERE booking_id = %s", (booking_id,))
+    assert buttons() == [["Check out"]] * 4
+
+
 def test_other_bookings_show_no_check_in_times(make_user, add_booking, add_booking_now, now):
     user = make_user()
     add_booking(user)                                       # another day
