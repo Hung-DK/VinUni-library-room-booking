@@ -73,6 +73,7 @@ GRANT EXECUTE ON PROCEDURE sp_modify_booking TO role_lib_member;
 GRANT EXECUTE ON PROCEDURE sp_cancel_booking TO role_lib_member;
 GRANT EXECUTE ON PROCEDURE sp_check_in       TO role_lib_member;
 GRANT EXECUTE ON PROCEDURE sp_check_out      TO role_lib_member;
+GRANT EXECUTE ON FUNCTION  fn_bookings_made  TO role_lib_member;
 
 GRANT SELECT ON Booking            TO role_lib_member;
 GRANT SELECT ON Booking_Member     TO role_lib_member;

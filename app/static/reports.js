@@ -57,7 +57,7 @@ new Chart("time-chart", {
       x: dayAxis,
       y: {
         min: 0,
-        max: 100,
+        suggestedMax: 100,      // more is possible for older days, if the opening hours get shorter
         ticks: { stepSize: 25, callback: (value) => `${value}%` },
         grid: { color: colour("--grid") },
         border: { display: false },

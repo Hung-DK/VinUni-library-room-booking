@@ -69,13 +69,14 @@ Passwords are protected twice. The app turns a password into a scrypt hash, and 
 | Account | Password in `.env` | Used for | May do |
 |---|---|---|---|
 | `lib_admin` | `DB_ADMIN_PASSWORD` | Maintenance | Everything, on this database only |
-| `lib_member` | `DB_MEMBER_PASSWORD` | Login, registration, students and staff | Run the login, registration, search, booking and check-in procedures. Read bookings, bans, settings, amenities, rooms without `checkin_code`, and users without the password columns. Cannot change any table directly |
+| `lib_member` | `DB_MEMBER_PASSWORD` | Login, registration, students and staff | Run the login, registration, search, booking and check-in procedures, and count the bookings of a user. Read bookings, bans, settings, amenities, rooms without `checkin_code`, and users without the password columns. Cannot change any table directly |
 | `lib_librarian` | `DB_LIBRARIAN_PASSWORD` | Logged-in librarians | Modify and cancel bookings and lift bans through the procedures. Read every table, except the password columns. Change rooms and amenities, setting values, and users' role and status |
 | `lib_report` | `DB_REPORT_PASSWORD` | Reports page | Read the six reporting views, and nothing else |
 
 - Each account gets its rights from a MySQL role, for example `role_lib_member`.
 - The accounts can only connect from `localhost`, the computer MySQL runs on.
 - If you add a procedure or view that the app uses, also grant it in `security.sql`. Otherwise the app gets error 1370 (procedure) or 1142 (view).
+- After changing a view or procedure, load it with `reset_db.sh`, not as `lib_admin`. A view uses the rights of the account that created it, and a view created by `lib_admin` fails with error 1356.
 - Accounts belong to the whole MySQL server, so rebuilding or dropping a database does not remove them. To change a password, edit `.env` and run `reset_db.sh`.
 - Running `security.sql` again adds rights but never takes any away. If you delete a `GRANT` from it, drop the role first (for example `DROP ROLE role_lib_member;`), then rebuild every database that uses it.
 
@@ -106,6 +107,7 @@ The application changes bookings only through these, and uses them to search for
 - The *acting user* is the creator or a librarian.
 - `sp_lift_ban` ends the user's current ban now. It raises error 1644 if the user is not banned, or if the first id is not an active librarian.
 - `sp_search_rooms` and the booking procedures check the time with the same procedure, `sp_check_booking_time`.
+- The booking procedures and the booking page count a user's bookings with the same function, `fn_bookings_made` (user, first day, number of days, booking to leave out), so the page always agrees with the daily and weekly limits. Cancelled bookings do not count.
 - A broken rule raises error 1644 (SQLSTATE 45000) with a message that can be shown to the user. Times that are not on a 15-minute mark, an end before the start, or a blank purpose raise error 3819 from the `CHECK` constraints.
 - `sp_register_user` always creates an active Student. An email that is already registered raises error 1644, and one outside `@vinuni.edu.vn` raises error 3819.
 - `sp_get_login` returns no row for an unknown email. With the wrong key, `password_hash` is NULL or unreadable: treat it as a failed login. It does not check the password or the status, so the app must check the password and refuse inactive users.

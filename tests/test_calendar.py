@@ -95,11 +95,12 @@ def test_first_and_last_possible_start(app, student, room, now, clock):
     now = now.replace(hour=hour, minute=minute, second=second)
     with app.test_request_context():
         g.user = {"user_id": student.id, "role": "Student"}
-        days = week_plan(room.id, get_settings(), now)["days"]
+        days = week_plan(room.id, get_settings(), now, made=[])["days"]
     for day in days:
+        midnight = day["date"].replace(hour=0, minute=0, second=0)
         blocks = [(block["kind"], block["start"], block["end"], block["text"]) for block in day["blocks"]]
         for start in range(480, 1260, 15):
-            moment = day["date"] + timedelta(minutes=start)
+            moment = midnight + timedelta(minutes=start)
             # In the second in which it is 08:00:00, a start at 08:00 is just not over yet
             possible = now < moment <= now + timedelta(days=7)
             assert is_free(blocks, start, start + 15) == possible, moment
@@ -141,9 +142,9 @@ def test_shows_my_bookings_in_every_room_and_no_names(make_user, room, busy_room
         assert secret not in page
 
 
-def test_cancelled_and_finished_bookings_are_free(student, room, admin_sql, tomorrow_at):
+def test_cancelled_and_finished_bookings_are_free(make_user, student, room, admin_sql, tomorrow_at):
     for hour, status in ((9, "Cancelled"), (11, "Completed"), (13, "NoShow")):
-        add_booking(admin_sql, student, room, tomorrow_at(hour), status=status)
+        add_booking(admin_sql, make_user(), room, tomorrow_at(hour), status=status)
     page = student.client.get(f"/rooms/calendar?room={room.id}").text
     assert read_calendar(page)[f"{tomorrow_at(0):%Y-%m-%d}"] == []
 
@@ -157,6 +158,37 @@ def test_the_booking_that_is_changed_counts_as_free(student, room, admin_sql, to
     assert f'data-booking="{booking_id}"' in page       # calendar.js sends it for the other rooms
     page = student.client.get(f"/rooms/calendar?room={room.id}&leave_out={booking_id}").text
     assert [block[1] for block in read_calendar(page)[date]] == [720]
+
+
+def test_days_on_which_no_booking_is_left(make_user, room, admin_sql, setting, now, tomorrow_at):
+    """The limits are 2 bookings a day and 4 a week, from Monday to Sunday."""
+    setting("max_advance_days", "14")
+    user, member = make_user(), make_user()
+
+    def crossed_out(user, more=""):
+        """{date: reason} for the days without a booking left."""
+        page = user.client.get(f"/rooms/calendar?room={room.id}{more}").text
+        found = {date: blocks[0] for date, blocks in read_calendar(page).items()
+                 if "limit" in [block[0] for block in blocks]}
+        assert page.count("no-booking-left") == len(found)
+        assert all(block[:3] == ("limit", 480, 1260) for block in found.values())      # the whole day
+        return {date: block[3] for date, block in found.items()}
+
+    first = add_booking(admin_sql, user, room, tomorrow_at(9), members=[member])
+    assert crossed_out(user) == {}
+    add_booking(admin_sql, user, room, tomorrow_at(11))
+    assert crossed_out(user) == {f"{tomorrow_at(0):%Y-%m-%d}": "You have no booking left on this day"}
+    assert crossed_out(user, f"&leave_out={first}") == {}       # so it can still move on this day
+    assert crossed_out(member) == {}        # only the person who books uses up a booking
+    assert crossed_out(make_user("Librarian")) == {}
+
+    add_booking(admin_sql, user, room, tomorrow_at(13))
+    add_booking(admin_sql, user, room, tomorrow_at(15))
+    days = [now + timedelta(days=number) for number in range(15)]
+    same_week = [f"{day:%Y-%m-%d}" for day in days if day.isocalendar()[:2] == tomorrow_at(0).isocalendar()[:2]]
+    assert crossed_out(user) == dict.fromkeys(same_week, "You have no booking left in this week")
+    # The booking page suggests a day in another week
+    assert chosen(user.client.get(f"/bookings/new?room_id={room.id}").text)[0] not in same_week
 
 
 def test_who_may_see_the_calendar(app, make_user, room):
@@ -193,6 +225,14 @@ def test_suggests_an_hour_on_the_chosen_date(student, room, admin_sql, tomorrow_
     add_booking(admin_sql, student, room, tomorrow_at(8))
     date = f"{tomorrow_at(0):%Y-%m-%d}"
     assert chosen(student.client.get(f"/bookings/new?room_id={room.id}&date={date}").text) == (date, "09:00", "10:00")
+
+
+def test_suggests_no_hour_in_which_i_am_in_another_room(make_user, room, busy_room, admin_sql, tomorrow_at):
+    creator, member = make_user(), make_user()
+    add_booking(admin_sql, creator, room, tomorrow_at(8), hours=5, members=[member])
+    for user in (creator, member):
+        page = user.client.get(f"/bookings/new?room_id={busy_room}&date={tomorrow_at(0):%Y-%m-%d}").text
+        assert chosen(page)[1] >= "13:00"
 
 
 def test_a_closed_room_is_not_offered(student, room, admin_sql, tomorrow_at):

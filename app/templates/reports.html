@@ -7,7 +7,8 @@
 <div class="panel tile">
   <dt>{{ name }}</dt>
   <dd><strong>{{ format.format(totals[key]) }}</strong>
-    {% if before %}<span class="muted">{{ days | length }} days before: {{ format.format(before[key]) }}</span>{% endif %}</dd>
+    {% if before %}<span class="muted">The {{ 'day' if days | length == 1 else days | length ~ ' days' }} before:
+      {{ format.format(before[key]) }}</span>{% endif %}</dd>
 </div>
 {% endmacro %}
 
@@ -42,7 +43,8 @@
   day{{ '' if days | length == 1 else 's' }}</h2>
 <p>
   {%- if first == earliest %}There are no bookings before {{ earliest.strftime('%d %B %Y') }}. {% endif %}
-  {%- if last == today %}Today is not over yet, so its numbers will still change.{% endif %}</p>
+  {%- if last == today %}Today is not over yet. Bookings of today that are still to come are counted, but not in the
+  charts.{% endif %}</p>
 
 <dl class="tiles">
   {{ tile('Bookings', 'bookings', '{:,}') }}
@@ -150,8 +152,8 @@
         </tbody>
       </table>
       </div>
-      <p class="muted mb-0">* Not a full month, so do not compare it with the others: the first booking was on
-        {{ earliest.strftime('%d %B %Y') }}, and this month is not over yet.</p>
+      <p class="muted mb-0">* Not a full month: the first booking was on {{ earliest.strftime('%d %B %Y') }}, and this
+        month is not over yet. &ldquo;Change&rdquo; compares only full months.</p>
     </div>
     <div class="panel">
       <h3>Years</h3>
@@ -161,12 +163,13 @@
           <th scope="col">No-shows</th><th scope="col">Cancelled</th></tr></thead>
         <tbody>
           {% for year in years %}
-          <tr><th scope="row">{{ year.usage_year }}</th><td>{{ '{:,}'.format(year.total_bookings) }}</td>
+          <tr><th scope="row">{{ year.usage_year }}{{ '*' if year.not_full }}</th><td>{{ '{:,}'.format(year.total_bookings) }}</td>
             <td>{{ '{:,.0f}'.format(year.used_hours) }}</td><td>{{ year.no_shows }}</td><td>{{ year.cancellations }}</td></tr>
           {% endfor %}
         </tbody>
       </table>
       </div>
+      <p class="muted mb-0">* Not a full year</p>
     </div>
   </div>
   <div class="col-lg-6">
@@ -176,7 +179,7 @@
       <table class="table numbers" id="penalties">
         <thead><tr><th scope="col">Name</th><th scope="col">All penalties</th><th scope="col">Count for a ban</th></tr></thead>
         <tbody>
-          {% for person in penalties %}
+          {% for person in penalties[:10] %}
           <tr><th scope="row"><span class="muted">{{ person.penalty_rank }}.</span>
               <a href="{{ url_for('admin.user', user_id=person.user_id) }}">{{ person.full_name }}</a></th>
             <td>{{ person.total_penalties }}</td>
@@ -185,6 +188,9 @@
         </tbody>
       </table>
       </div>
+      {% if penalties | length > 10 and penalties[10].total_penalties == penalties[9].total_penalties %}
+      <p class="muted mb-0">More people have {{ penalties[10].total_penalties }} penalties.</p>
+      {% endif %}
     </div>
   </div>
 </div>
@@ -193,7 +199,8 @@
 <ul>
   <li><strong>Used</strong> bookings are the ones with a check-in.</li>
   <li><strong>Room time used</strong> is the booked time of used bookings, divided by the opening hours of all
-    active rooms. It always uses the rooms and opening hours of today.</li>
+    active rooms. It always uses the rooms and opening hours of today, so the percentages of earlier days change if you
+    close a room or change the opening hours.</li>
   <li>The rates for <strong>no-shows</strong> and <strong>cancelled</strong> bookings are divided by all bookings,
     including the cancelled ones.</li>
   <li>A penalty <strong>counts for a ban</strong> if it is new enough and was given after the last ban.</li>

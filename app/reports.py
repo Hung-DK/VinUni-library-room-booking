@@ -40,10 +40,15 @@ def read_date(name):
 def read_period(today, earliest):
     """The first and last day of the report: at most a year, and by default
     the last 30 days. Today is only included if asked for, because it is not
-    over yet: its low numbers would look like a drop."""
-    last = max(min(read_date("to") or today - timedelta(days=1), today), earliest)
-    first = min(read_date("from") or last - timedelta(days=29), last)
-    return max(first, earliest, last - timedelta(days=365)), last
+    over yet: its low numbers would look like a drop. earliest is the day of
+    the first booking."""
+    last = read_date("to") or today - timedelta(days=1)
+    last = min(last, today)             # not in the future
+    last = max(last, earliest)          # not before the first booking
+    first = read_date("from") or last - timedelta(days=29)
+    first = min(first, last)            # not after the last day
+    first = max(first, earliest, last - timedelta(days=365))
+    return first, last
 
 
 # ---------- The numbers ----------
@@ -53,13 +58,18 @@ def percent(part, whole):
 
 
 def read_days(first, last, open_minutes):
-    """One row per day. A day without any booking is not in the view, so it gets zeros."""
+    """One row per day. A day without any booking is not in the view, so it gets zeros.
+
+    The used minutes are only those in active rooms, because open_minutes is also
+    about active rooms. The other numbers are about all bookings.
+    """
     rows = {row["usage_date"]: row for row in report("""
-        SELECT usage_date, SUM(total_bookings) AS bookings, SUM(used_bookings) AS used,
-               SUM(cancellations) AS cancelled, SUM(no_shows) AS no_shows,
-               SUM(used_minutes) AS used_minutes
-        FROM vw_daily_room_usage WHERE usage_date BETWEEN %s AND %s
-        GROUP BY usage_date""", (first, last))}
+        SELECT u.usage_date, SUM(u.total_bookings) AS bookings, SUM(u.used_bookings) AS used,
+               SUM(u.cancellations) AS cancelled, SUM(u.no_shows) AS no_shows,
+               SUM(IF(r.status = 'Active', u.used_minutes, 0)) AS used_minutes
+        FROM vw_daily_room_usage u JOIN vw_room_open_minutes r ON r.room_id = u.room_id
+        WHERE u.usage_date BETWEEN %s AND %s
+        GROUP BY u.usage_date""", (first, last))}
     nothing = {"bookings": 0, "used": 0, "cancelled": 0, "no_shows": 0, "used_minutes": 0}
     dates = [first + timedelta(days=number) for number in range((last - first).days + 1)]
     days = [{"usage_date": day, **rows.get(day, nothing)} for day in dates]
@@ -80,7 +90,8 @@ def add_up(days, open_minutes):
 def read_hours(days, rooms):
     """How busy is each hour of the week? {hour: [Monday, ..., Sunday]} in percent.
 
-    A weekday that is not in the period gets None instead of a number.
+    100 means that all active rooms were used during the whole hour. A weekday
+    that is not in the period gets None instead of a number.
     """
     used = {(row["weekday"], row["hour_of_day"]): row["used_minutes"] for row in report("""
         SELECT WEEKDAY(usage_date) AS weekday, hour_of_day, SUM(used_minutes) AS used_minutes
@@ -90,13 +101,11 @@ def read_hours(days, rooms):
     opens, closes = to_minutes(settings["open_time"]), to_minutes(settings["close_time"])
     weekdays = [day["usage_date"].weekday() for day in days]
     hours = {}
-    for hour in range(24):
-        # Less than 60 minutes if we open or close during this hour
-        open_minutes = min(60 * hour + 60, closes) - max(60 * hour, opens)
-        if open_minutes > 0:
-            hours[hour] = [percent(used.get((weekday, hour), 0),
-                                   rooms * weekdays.count(weekday) * open_minutes)
-                           if weekday in weekdays else None for weekday in range(7)]
+    for hour in range(opens // 60, (closes + 59) // 60):      # until 21:00 and until 20:15 both end with hour 20
+        hours[hour] = []
+        for weekday in range(7):
+            minutes = 60 * rooms * weekdays.count(weekday)      # for example of all Mondays from 8:00 to 9:00
+            hours[hour].append(percent(used.get((weekday, hour), 0), minutes) if minutes else None)
     return hours
 
 
@@ -112,7 +121,7 @@ def find_busiest(hours):
 
 def read_rooms(days):
     """The active rooms, the most used first. A room that is not active any more
-    (open_minutes is 0) is in the list only if it had bookings in this period."""
+    is in the list only if it had bookings in this period."""
     rooms = report("""
         SELECT r.room_name, r.open_minutes,
                COALESCE(SUM(u.total_bookings), 0) AS bookings,
@@ -121,8 +130,8 @@ def read_rooms(days):
                RANK() OVER (ORDER BY COALESCE(SUM(u.used_minutes), 0) DESC) AS place
         FROM vw_room_open_minutes r
         LEFT JOIN vw_daily_room_usage u ON u.room_id = r.room_id AND u.usage_date BETWEEN %s AND %s
+        WHERE r.status = 'Active' OR u.room_id IS NOT NULL
         GROUP BY r.room_id, r.room_name, r.open_minutes
-        HAVING r.open_minutes > 0 OR bookings > 0
         ORDER BY place, r.room_name""", (days[0]["usage_date"], days[-1]["usage_date"]))
     for room in rooms:
         room["occupancy"] = percent(room["used_minutes"], room["open_minutes"] * len(days))
@@ -130,12 +139,25 @@ def read_rooms(days):
 
 
 def read_months(today, earliest):
+    """The last 12 months. A month is not full if it is not over yet, or if the
+    first booking (on the day "earliest") was after its first day."""
     months = report("SELECT * FROM vw_monthly_usage ORDER BY usage_year DESC, usage_month DESC LIMIT 12")
     for month in months:
-        month["first_day"] = date(month["usage_year"], month["usage_month"], 1)
-        # The current month, and the month in which the first booking was
-        month["not_full"] = month["first_day"] in (today.replace(day=1), earliest.replace(day=1))
+        first_day = date(month["usage_year"], month["usage_month"], 1)
+        month["first_day"] = first_day
+        month["not_full"] = first_day < earliest or first_day == today.replace(day=1)
+        # Only two full months can be compared
+        month_before = (first_day - timedelta(days=1)).replace(day=1)
+        if month["not_full"] or month_before < earliest:
+            month["change_from_previous_month"] = None
     return months
+
+
+def read_years(today, earliest):
+    years = report("SELECT * FROM vw_yearly_usage ORDER BY usage_year DESC")
+    for year in years:
+        year["not_full"] = date(year["usage_year"], 1, 1) < earliest or year["usage_year"] == today.year
+    return years
 
 
 @bp.route("/")
@@ -167,6 +189,7 @@ def index():
                            rooms=read_rooms(days),
                            # The rest of the page is about all time, not about the chosen period
                            months=read_months(today, earliest),
-                           years=report("SELECT * FROM vw_yearly_usage ORDER BY usage_year DESC"),
+                           years=read_years(today, earliest),
+                           # The page shows 10 people. The 11th tells if the list ends in a tie.
                            penalties=report("SELECT * FROM vw_user_penalties "
-                                            "ORDER BY penalty_rank, full_name LIMIT 10"))
+                                            "ORDER BY penalty_rank, full_name LIMIT 11"))

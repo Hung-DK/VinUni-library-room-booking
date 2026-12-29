@@ -70,7 +70,8 @@ SELECT room_id, room_name, status,
           0) AS open_minutes
 FROM Room;
 
--- Minutes of use in each hour of the day, for the busiest-hours chart.
+-- Minutes of use of the active rooms in each hour of the day, for the
+-- busiest-hours table.
 CREATE VIEW vw_hourly_usage AS
 WITH RECURSIVE hours (h) AS (
     SELECT 0 UNION ALL SELECT h + 1 FROM hours WHERE h < 23
@@ -84,6 +85,7 @@ SELECT DATE(b.start_time) AS usage_date,
              LEAST(b.end_time,
                    TIMESTAMP(DATE(b.start_time)) + INTERVAL hours.h + 1 HOUR))) AS used_minutes
 FROM Booking b
+JOIN Room r ON r.room_id = b.room_id AND r.status = 'Active'
 JOIN hours ON b.start_time < TIMESTAMP(DATE(b.start_time)) + INTERVAL hours.h + 1 HOUR
           AND b.end_time   > TIMESTAMP(DATE(b.start_time)) + INTERVAL hours.h HOUR
 WHERE b.status IN ('CheckedIn', 'Completed')

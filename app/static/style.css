@@ -286,7 +286,7 @@ footer {
   background: var(--free-soft);
 }
 
-.day-bar .past, .day-bar .later { fill: var(--busy-soft); }
+.day-bar .past, .day-bar .later, .day-bar .limit { fill: var(--busy-soft); }
 .day-bar .busy { fill: var(--busy); }
 .day-bar .chosen { fill: var(--navy); }
 .day-bar .hour { stroke: #fff; stroke-opacity: 0.6; }
@@ -338,7 +338,8 @@ footer {
 
 .week-name strong { display: block; color: var(--navy); font-size: 1rem; }
 .week-bar { cursor: pointer; }
-.week-bar .past, .week-bar .later, .week-bar .busy { cursor: not-allowed; }
+.week-name.no-booking-left strong { color: var(--muted); text-decoration: line-through; }
+.week-bar .limit, .week-bar .past, .week-bar .later, .week-bar .busy { cursor: not-allowed; }
 .week-bar .mine { fill: var(--sky); stroke: var(--blue); }
 .week-bar .conflict { fill: var(--red); }
 .week-bar text { fill: var(--navy); font-size: 0.75rem; font-weight: 600; text-anchor: middle; dominant-baseline: central; }
@@ -367,6 +368,7 @@ footer {
 
 .key-free { background: var(--free-soft); outline: 1px solid var(--free); }
 .key-busy { background: var(--busy); }
+.key-closed { background: var(--busy-soft); outline: 1px solid var(--muted); }
 .key-chosen { background: var(--navy); }
 .key-mine { background: var(--sky); outline: 1px solid var(--blue); }
 .key-now { width: 3px; background: var(--red); }
@@ -525,6 +527,8 @@ footer {
 
 .facts li + li { margin-top: 0.9rem; }
 .facts .icon { margin-top: 0.2rem; color: var(--blue); }
+.facts .status { vertical-align: middle; }
+.facts .status .icon { margin: 0; color: inherit; }
 
 /* A choice to switch on and off. An amenity is a hidden checkbox, and this is its
    label. A person to add to a booking is a real button with aria-pressed. */

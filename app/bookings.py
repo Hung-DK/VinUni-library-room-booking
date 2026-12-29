@@ -15,7 +15,8 @@ from werkzeug.datastructures import CombinedMultiDict, MultiDict
 from app import ics
 from app.auth import role_required
 from app.db import query, user_message
-from app.rooms import day_plan, get_settings, mysql_now, to_minutes, week_plan
+from app.rooms import (bookable_days, bookings_made, day_plan, get_settings,
+                       mysql_now, to_minutes, week_plan)
 
 bp = Blueprint("bookings", __name__)
 
@@ -61,15 +62,14 @@ def next_hour(choices):
 
 
 def first_free_hour(week, times, date=None):
-    """Suggest the first hour in which this room is free, on this date if there
-    is one. None if there is no such hour."""
+    """Suggest the first hour in which this room is free and the user has no other
+    booking, on this date if there is one. None if there is no such hour."""
     for day in week["days"]:
         if date and date != f"{day['date']:%Y-%m-%d}":
             continue
-        taken = [block for block in day["blocks"] if block["kind"] != "mine"]
         for start, end in zip(times, times[4:]):      # 4 steps of 15 minutes later
             if all(block["end"] <= to_minutes(start) or block["start"] >= to_minutes(end)
-                   for block in taken):
+                   for block in day["blocks"]):
                 return {"date": f"{day['date']:%Y-%m-%d}", "start": start, "end": end}
     return None
 
@@ -211,15 +211,17 @@ def show_booking_form(title, values, booking=None, back_url=None):
     rooms = query("SELECT room_id, room_name, floor, capacity FROM Room "
                   "WHERE status = 'Active' OR room_id = %s ORDER BY room_name",
                   (booking["room_id"] if booking else 0,))
+    leave_out = booking["booking_id"] if booking else 0
+    made = bookings_made(bookable_days(settings, now), leave_out)
     room_id, week, suggestion = values.get("room_id", type=int), None, None
     if room_id in [room["room_id"] for room in rooms]:
-        week = week_plan(room_id, settings, now, booking["booking_id"] if booking else 0)
+        week = week_plan(room_id, settings, now, made, leave_out)
         suggestion = first_free_hour(week, choices["times"], values.get("date"))
     # Suggest a time for what the link or form did not fill in
     values = CombinedMultiDict([values, MultiDict(suggestion or next_hour(choices))])
     return render_template("bookings/form.html", title=title, values=values, rooms=rooms, week=week,
                            settings=settings, choices=choices, booking=booking, back_url=back_url,
-                           people=booked_with_before())
+                           people=booked_with_before(), made=made)
 
 
 def booking_values(booking):

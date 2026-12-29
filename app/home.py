@@ -1,23 +1,13 @@
 """The home page: which rooms are free now and for how long, or on another day."""
 
-from datetime import timedelta
-
 from flask import Blueprint, g, render_template, request
 
 from app.auth import login_required
 from app.bookings import form_choices, my_bookings, next_hour
 from app.db import query
-from app.rooms import day_plan, get_settings, mysql_now, to_minutes
+from app.rooms import bookable_days, day_plan, get_settings, mysql_now, to_minutes
 
 bp = Blueprint("home", __name__)
-
-
-def bookable_days(choices):
-    """Every day the forms offer: now, and then the start of each next day."""
-    days = [choices["now"]]
-    while f"{days[-1]:%Y-%m-%d}" < choices["last_date"]:
-        days.append(days[-1].replace(hour=0, minute=0, second=0) + timedelta(days=1))
-    return days
 
 
 def free_minutes(bookings, settings):
@@ -36,7 +26,7 @@ def free_minutes(bookings, settings):
 def index():
     settings, now = get_settings(), mysql_now()
     choices = form_choices(settings, now)
-    days = bookable_days(choices)
+    days = bookable_days(settings, now)
     # Anything in the address that is not one of these days means today
     day = next((day for day in days if f"{day:%Y-%m-%d}" == request.args.get("day")), now)
 

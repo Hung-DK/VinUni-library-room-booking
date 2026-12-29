@@ -37,6 +37,8 @@ CHECKS = [
     ("lib_member", "UPDATE Booking SET status = 'Completed' WHERE 1 = 0", False),
     ("lib_member", "DELETE FROM Ban WHERE 1 = 0", False),
     ("lib_member", "CALL sp_lift_ban(NULL, NULL)", False),
+    ("lib_member", "SELECT fn_bookings_made(1, CURDATE(), 7, 0)", True),
+    ("lib_member", "SELECT fn_setting('open_time')", False),
 
     ("lib_librarian", "SELECT checkin_code FROM Room LIMIT 1", True),
     ("lib_librarian", "UPDATE Room SET capacity = 10 WHERE 1 = 0", True),
@@ -56,6 +58,7 @@ CHECKS = [
     ("lib_report", "SELECT checkin_code FROM Room LIMIT 1", False),
     ("lib_report", "SELECT * FROM Booking LIMIT 1", False),
     ("lib_report", "CALL sp_search_rooms(NULL, NULL, NULL, NULL)", False),
+    ("lib_report", "SELECT fn_bookings_made(1, CURDATE(), 7, 0)", False),
     ("lib_report", "SELECT email FROM `User` LIMIT 1", False),
 
     ("lib_admin", "UPDATE Booking SET status = 'Cancelled' WHERE 1 = 0", True),

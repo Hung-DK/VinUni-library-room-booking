@@ -135,7 +135,7 @@ Rules are based on the official [VinUni Library Policies for Users](https://poli
 |---|---|
 | Database | **MySQL 26.7.0** |
 | Backend | **Python 3 + Flask** (`mysql-connector-python`) |
-| Frontend | **HTML, CSS, Jinja2 templates** (optionally Bootstrap) |
+| Frontend | **HTML, CSS, Jinja2 templates**, Bootstrap 5 (CSS only), plain JavaScript, Chart.js for the reports |
 | Tools | MySQL Workbench 26.7.0, Git & GitHub |
 
 ---
@@ -189,21 +189,35 @@ All members share responsibility for testing, documentation and the final presen
 
 ---
 
-## 📁 Planned Repository Structure
+## 📁 Repository Structure
 
 ```
 ├── README.md
-├── docs/              # ERD, schema design, reports
+├── run.py                # starts the app
+├── requirements.txt
+├── .env.example          # copy to .env and fill in
+├── docs/                 # ERD, schema design, notes for the report
 ├── database/
-│   ├── schema.sql     # tables and constraints
-│   ├── generate_seed.py # writes seed.sql
-│   ├── seed.sql       # sample data (generated)
-│   ├── check_seed.sql # checks the sample data against the rules
-│   ├── procedures.sql # stored procedures, triggers, events
-│   └── views.sql      # views and indexes
-├── app/               # Flask application
-│   ├── templates/     # HTML templates
-│   ├── static/        # CSS
-│   └── app.py
-└── requirements.txt
+│   ├── schema.sql        # tables and constraints
+│   ├── generate_seed.py  # writes seed.sql
+│   ├── seed.sql          # sample data (generated)
+│   ├── procedures.sql    # stored procedures, triggers, event
+│   ├── views.sql         # views and indexes
+│   ├── security.sql      # MySQL accounts and what each one may do
+│   ├── reset_db.sh       # rebuilds the database from these files
+│   ├── check_seed.sql    # checks the sample data against the rules
+│   └── check_security.py # checks what each account may do
+├── app/                  # Flask application
+│   ├── __init__.py       # settings, security headers, error pages
+│   ├── db.py             # the only file that connects to MySQL
+│   ├── auth.py           # register, log in, who may open a page
+│   ├── home.py           # which rooms are free now, or on another day
+│   ├── rooms.py          # the day bars and the week calendar
+│   ├── bookings.py       # search, book, edit, cancel, check in
+│   ├── ics.py            # a booking as a calendar file
+│   ├── admin.py          # librarian pages
+│   ├── reports.py        # reports page
+│   ├── templates/        # HTML templates
+│   └── static/           # CSS, JavaScript, icons and pictures
+└── tests/                # tests of the app, run with pytest
 ```

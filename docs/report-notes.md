@@ -125,7 +125,7 @@ Found and fixed while checking: menu words broke in the middle on a tablet, and 
 
 ### Limitations to mention
 - The logo and photo belong to VinUniversity. Ask before using the app outside the course.
-- The page does not update by itself. Reload it to see new bookings.
+- Only the list of rooms on the home page updates by itself, once a minute.
 
 ## Phase 4: librarian pages
 
@@ -183,21 +183,38 @@ A whole number with 30 digits in an address, for example `/bookings/999...9/edit
 
 ### How it works
 - The page reads the views with its own MySQL account, `lib_report`. This account can read the six views and nothing else: not the tables, not the password hashes.
-- **Room time used** is the booked time of used bookings divided by the opening hours of all active rooms. It uses the rooms and opening hours of today.
+- **Room time used** is the booked time of used bookings divided by the opening hours. Both numbers are only about active rooms, and it uses the rooms and opening hours of today.
 - **No-show rate** is the number of no-shows divided by all bookings, including cancelled ones.
 - The default period is the last 30 full days. Today is not included, because its low numbers would look like a drop.
 - A day without bookings is not in the view. The page adds it with zeros, otherwise the chart would hide it.
 - The charts read their numbers from the table on the same page, so a chart and its table can never disagree.
-- The first and the current month are marked, because they are not full months and cannot be compared with the others.
+- The first and the current month are marked, because they are not full months. "Change" compares only two full months that follow each other.
 
 ### Decisions
 - There are two charts instead of one with two scales. Two scales in one chart can make unrelated lines look connected.
 - We did not make a view for the room ranking. A view cannot take the dates that the librarian chooses, so the page ranks the rooms in its own query on top of two views.
 - Blue means used, grey means cancelled and red means no-show. A program checked that color-blind people can tell the blue and the red apart, and every number is also written as text.
 
+### Test results
+Measured on 29 Dec 2026, on MySQL 26.7.0 on Hieu's Mac.
+
+| Check | Result |
+|---|---|
+| Every number on the page calculated a second time in Python (`tests/test_reports.py`) | 30 of 30 tests passed, also with 5 closed rooms, other opening hours and bookings from more than a year ago |
+| Ten different periods calculated again by a separate program | 0 differences |
+| 1,089 odd pairs of dates in the address, for example the end before the start | No error page |
+| What the account `lib_report` can read | Exactly the six views |
+| Bugs added on purpose | The first tests missed 20 of 35. They were extended, and then caught 24 of 24 |
+| Time for the longest period | About 0.15 seconds |
+
+### Found and fixed while testing
+- After a room was closed, "Room time used" was too high: its old bookings still counted, but its opening hours did not. With 5 closed rooms, the page showed 52.5% instead of 36.2%.
+- "Change" compared the current month, which is not over yet, with a full month.
+- The list of people with the most penalties ended at place 10 without saying that more people have the same number.
+
 ### Limitations to mention
 - If the opening hours or the number of active rooms change, the room time of older days is calculated with the new values. Exact history would need a table with the old values.
-- The sample data covers only two months, so there is one year and two full comparisons at most.
+- The sample data covers 60 days. At the demo in January, December is the only full month in it, so the "Change" column (`LAG()`) shows no number. With `DAYS_PAST = 100` in `generate_seed.py` it does: tried in a temporary database, 7,956 bookings, all 16 data checks passed.
 
 ## Calendar and time savers
 
@@ -207,6 +224,7 @@ A whole number with 30 digits in an address, for example `/bookings/999...9/edit
 - `app/rooms.py` reads all of this in one query. The page draws it as SVG with percentages, like the day bars. `app/static/calendar.js` only draws the chosen time and reads the taps.
 - If the user chooses another room, the script loads only the calendar of that room, not the whole page.
 - Names and purposes of other people's bookings are never sent to the browser.
+- A day is crossed out if the user has no booking left on it. The page and the booking rule count with the same database function, `fn_bookings_made`, so they always agree.
 - The calendar only shows information. The stored procedure still decides, because somebody else can book in the meantime.
 - Keyboard and screen reader users use the normal date and time fields. Each day has its booked times as text.
 
@@ -216,6 +234,13 @@ A whole number with 30 digits in an address, for example `/bookings/999...9/edit
 | Other times if a search finds nothing | Asks `sp_search_rooms` again for times up to 3 hours earlier and later and for the next 7 days, and shows up to five that have a free room. No booking rule is repeated in Python: a time that the procedure refuses is left out |
 | Suggested hour | The booking page starts with the first hour in which the chosen room is free |
 | "To" follows "From" | Changing the start keeps the length of the booking |
+| Bookings left | The booking page says how many bookings the user has made in each week, for example "1 of 4" |
+| People you booked with before | Buttons add or remove the email addresses of up to 8 people, the most frequent first. They are only people whom the user added before, so the page never shows an address that the user did not know |
+| Home page for other days | One button for each day that can be booked shows all rooms on that day |
+| Home page stays up to date | Every minute, `home.js` loads the page again in the background and replaces only the list of rooms. It does nothing while the tab is hidden |
+| My bookings | Shows from when to when to check in. "Add to calendar" makes a file (.ics) for a calendar app, with a reminder when check-in opens. "Book again" fills in the form with the same room, people and time on the next same weekday |
+
+These features need no new table. The scripts are plain JavaScript without a library, and every page also works without them.
 
 ### Test results
 | Check | Result |
@@ -223,5 +248,18 @@ A whole number with 30 digits in an address, for example `/bookings/999...9/edit
 | Calendar compared with the search procedure, for every quarter of an hour of a whole week | 392 of 392 times agree |
 | First and last possible start, at 8 different clock times, for example one second after opening | Correct |
 | Search with nothing to suggest (the slowest case, 32 calls) | 0.17 to 0.34 seconds, on a busy computer |
+| Bookings counted by the function and by Python, for more than 100 people and 3 weeks | 0 differences |
+| Ten requests at the same time from a user who may make 2 more bookings | Exactly 2 accepted |
+| Check-in times on the card compared with `sp_check_in`, one second around both ends | The same answers |
+| Calendar file | Read correctly by the calendar software of macOS |
+| Time for a page | Home 31 ms, home for another day 36 ms, My bookings 23 ms, calendar file 16 ms |
+| Bugs added on purpose in the home page, search, cards and people buttons | The tests caught all 62 |
 
-Found and fixed while testing: during the first minute after a quarter of an hour, the page still offered the time that had just passed.
+### Found and fixed while testing
+- During the first minute after a quarter of an hour, the page still offered the time that had just passed.
+- The suggested hour could be at the same time as the user's own booking in another room.
+- Some Windows computers send `.js` files with the wrong type. With our security headers, the browser would then refuse all scripts. The app now sets the types itself.
+
+### Limitations to mention
+- The calendar file is a copy. If the booking changes, the event in the calendar app does not.
+- Two people who fill in the form at the same time both see the room as free. The procedure accepts only the first one.
