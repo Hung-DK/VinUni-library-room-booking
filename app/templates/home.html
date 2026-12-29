@@ -58,6 +58,8 @@
   {% endfor %}
 </nav>
 
+{# home.js puts a new copy of this part here every minute #}
+<div id="room-list">
 <div class="d-flex flex-wrap justify-content-between align-items-end gap-2 mb-3">
   {% if not is_today %}
   <p class="mb-0">{{ rooms | selectattr('free_minutes') | list | length }}
@@ -105,4 +107,9 @@
 {% else %}
 <p class="panel">There are no rooms yet.</p>
 {% endfor %}
+</div>
+{% endblock %}
+
+{% block scripts %}
+{% if is_today %}<script src="{{ url_for('static', filename='home.js') }}"></script>{% endif %}
 {% endblock %}

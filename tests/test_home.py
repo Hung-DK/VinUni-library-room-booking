@@ -123,3 +123,27 @@ def test_search_form_starts_with_the_day(make_user, tomorrow):
     page = home(make_user(), f"{tomorrow:%Y-%m-%d}")
     assert f'name="date" value="{tomorrow:%Y-%m-%d}"' in page
     assert re.findall(r"<option selected>(.*?)<", page) == ["08:00", "09:00"]
+
+
+# ---------- The list that refreshes itself ----------
+
+def test_only_today_refreshes_itself(make_user, tomorrow):
+    """home.js swaps the element room-list. Another day does not change by itself."""
+    user = make_user()
+    assert "home.js" in home(user) and "home.js" not in home(user, f"{tomorrow:%Y-%m-%d}")
+    assert "home.js" not in user.client.get("/search").text
+
+
+def test_the_refreshed_part_has_everything_that_changes(make_user, room, setting):
+    setting("open_time", "00:00")
+    setting("close_time", "23:59")
+    before, after = home(make_user()).split('<div id="room-list">')
+    assert "rooms are free right now" in after and "Free until closing" in row_of(room, after)
+    assert 'class="now"' in after and 'class="now"' not in before
+    # home.js compares this date with the new page, to notice that a new day has begun
+    assert before.count('id="day"') == 1
+
+
+def test_the_login_page_has_no_room_list(client):
+    """So home.js changes nothing if the user logged out in another tab."""
+    assert "room-list" not in client.get("/", follow_redirects=True).text
