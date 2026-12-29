@@ -10,7 +10,6 @@
 {% if current %}
 <p>Check in from {{ settings.checkin_open_minutes }} minutes before the start. Without a check-in, the room is
   released {{ settings.noshow_grace_minutes }} minutes after the start and the person who booked gets a penalty.</p>
-<p>&ldquo;Add to calendar&rdquo; makes a copy. If you change or cancel the booking, please change the copy too.</p>
 {% else %}
 <div class="panel panel-sky">
   <p>You have no upcoming bookings.</p>
@@ -32,6 +31,9 @@
 </div>
 {% endcall %}
 {% endfor %}
+{% if current %}
+<p class="muted">&ldquo;Add to calendar&rdquo; makes a copy. If you change or cancel the booking, please change the copy too.</p>
+{% endif %}
 
 {% if past %}
 <h2 class="mt-5">Past and cancelled</h2>
