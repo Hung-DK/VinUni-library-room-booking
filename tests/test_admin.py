@@ -108,8 +108,48 @@ def test_booking_list_shows_today_first(make_user, librarian, room, now, insert_
     insert_booking(user, purpose="From tomorrow")
     page = librarian.client.get(f"/admin/?room={room.id}").text
     assert "From today" in page and "From tomorrow" not in page
-    page = librarian.client.get(f"/admin/?room={room.id}&date=").text
+    page = librarian.client.get(f"/admin/?room={room.id}&from=&to=").text
     assert page.index("From tomorrow") < page.index("From today")
+
+
+def test_bookings_of_a_period(make_user, librarian, room, now, insert_booking):
+    """Both days belong to the period, from their first to their last minute."""
+    user = make_user()
+    days = [(now + timedelta(days=100 + number)).replace(minute=0, second=0, microsecond=0) for number in range(6)]
+    insert_booking(user, start=days[1].replace(hour=23, minute=45), purpose="On day 1")
+    insert_booking(user, start=days[2].replace(hour=0), purpose="On day 2")
+    insert_booking(user, start=days[3].replace(hour=12), purpose="On day 3")
+    insert_booking(user, start=days[4].replace(hour=23, minute=45), purpose="On day 4")
+    insert_booking(user, start=days[5].replace(hour=0), purpose="On day 5")
+
+    def found(first, last):
+        page = librarian.client.get("/admin/", query_string={
+            "room": room.id, "from": first and f"{first:%Y-%m-%d}", "to": last and f"{last:%Y-%m-%d}"}).text
+        return "".join(re.findall(r"On day (\d)", page)), html.unescape(re.search(r"<h2>(.*?)</h2>", page)[1])
+
+    name = [f"{day:%d %B %Y}" for day in days]
+    assert found(days[2], days[4]) == ("234", f"{name[2]} to {name[4]}: 3 bookings")
+    assert found(days[4], days[2]) == found(days[2], days[4]), "the wrong way round is the same period"
+    assert found(days[3], days[3]) == ("3", f"{days[3]:%A} {name[3]}: 1 booking")
+    assert found(days[4], "") == ("45", f"From {name[4]}: 2 bookings")
+    assert found("", days[2]) == ("21", f"Until {name[2]}: 2 bookings"), "without a first day, the newest is on top"
+    assert found("", "") == ("54321", "All days: 5 bookings")
+
+
+def test_quick_periods_keep_the_other_filters(make_user, librarian, room, now, insert_booking):
+    user = make_user()
+    for days in (-8, -7, -1, 0, 6, 7):
+        insert_booking(user, start=(now + timedelta(days=days)).replace(hour=9, minute=0, second=0, microsecond=0),
+                       purpose=f"In {days} days.")
+    address = f"/admin/?room={room.id}&status=Confirmed&person={user.email}"
+    for name, found in [("Today", [0]), ("Next 7 days", [0, 6]), ("Last 7 days", [-7, -1]),
+                        ("All days", [7, 6, 0, -1, -7, -8])]:
+        page = librarian.client.get(address).text
+        address = html.unescape(re.search(rf'href="([^"]*)">{name}</a>', page)[1])
+        page = librarian.client.get(address).text
+        assert re.findall(r"In (-?\d+) days\.", page) == [str(number) for number in found], name
+        assert re.findall(r'btn-primary"\s+href="[^"]*">([^<]*)</a>', page) == [name]
+        assert f'value="{user.email}"' in page and f'value="{room.id}" selected' in page
 
 
 def test_booking_filters(make_user, librarian, room, insert_booking):
@@ -119,8 +159,8 @@ def test_booking_filters(make_user, librarian, room, insert_booking):
     for filters, found in [("", True), ("&status=Confirmed", True), ("&status=Cancelled", False),
                            (f"&person={user.email}", True), (f"&person={user.email[:17].upper()}", True),
                            ("&person=somebody.else", False), (f"&room={room.id}", True), ("&room=1", False)]:
-        page = librarian.client.get(f"/admin/?date=&person={user.email}{filters}" if "person" not in filters
-                                    else f"/admin/?date={filters}").text
+        page = librarian.client.get(f"/admin/?from=&to=&person={user.email}{filters}" if "person" not in filters
+                                    else f"/admin/?from=&to={filters}").text
         assert (link in page) == found, filters
 
 
@@ -130,7 +170,11 @@ def test_empty_booking_list_offers_all_days(make_user, librarian, room, insert_b
     assert "No bookings match these filters on this day." in page
     link = re.search(r'href="([^"]*)"[^>]*>Look at all days', page)[1]
     assert "From tomorrow" in librarian.client.get(html.unescape(link)).text
-    page = librarian.client.get(f"/admin/?room={room.id}&date=&person=nobody").text
+    page = librarian.client.get(f"/admin/?room={room.id}&to=").text     # from today on
+    assert "From tomorrow" in page
+    page = librarian.client.get(f"/admin/?room={room.id}&from=2020-01-01&to=2020-01-31").text
+    assert "No bookings match these filters in this period." in page and "Look at all days" in page
+    page = librarian.client.get(f"/admin/?room={room.id}&from=&to=&person=nobody").text
     assert "No bookings match these filters." in page and "Look at all days" not in page
 
 
@@ -138,16 +182,16 @@ def test_booking_list_has_pages_that_keep_the_filters(make_user, librarian, room
     user = make_user()
     for number in range(30):
         insert_booking(user, start=now.replace(minute=0, second=0, microsecond=0) + timedelta(days=100 + number))
-    first = librarian.client.get(f"/admin/?date=&room={room.id}").text
-    assert first.count("/admin/bookings/") == 25 and "30\n    bookings" in first and "Page 1 of 2" in first
-    link = html.unescape(re.search(r'href="(/admin/\?page=2[^"]*)"', first).group(1))
+    first = librarian.client.get(f"/admin/?from=&to=&room={room.id}").text
+    assert first.count("/admin/bookings/") == 25 and "30 bookings" in first and "Page 1 of 2" in first
+    link = html.unescape(re.search(r'href="(/admin/\?page=2[^"]*)">Next<', first).group(1))
     second = librarian.client.get(link).text
-    assert second.count("/admin/bookings/") == 5 and "Page 2 of 2" in second and "Next" not in second
+    assert second.count("/admin/bookings/") == 5 and "Page 2 of 2" in second and ">Next<" not in second
 
 
 @pytest.mark.parametrize("text", ODD_TEXTS)
 def test_odd_filters_are_harmless(librarian, text):
-    for address, names in [("/admin/", ("date", "room", "status", "person", "page")),
+    for address, names in [("/admin/", ("from", "to", "room", "status", "person", "page")),
                            ("/admin/rooms", ("name", "status", "sort", "page")),
                            ("/admin/users", ("person", "role", "status", "page"))]:
         for name in names:
@@ -156,7 +200,8 @@ def test_odd_filters_are_harmless(librarian, text):
 
 
 def test_far_away_dates_and_unknown_ids(librarian):
-    assert librarian.client.get("/admin/?date=9999-12-31").status_code == 200
+    for days in ("from=9999-12-31", "to=9999-12-31", "from=0001-01-01&to=0001-01-01"):
+        assert librarian.client.get(f"/admin/?{days}").status_code == 200, days
     for page in ("bookings", "rooms", "users"):
         for number in (0, 999_999_999, int("9" * 30)):
             assert librarian.client.get(f"/admin/{page}/{number}").status_code == 404, (page, number)

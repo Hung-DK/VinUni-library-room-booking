@@ -7,7 +7,7 @@
 {% if room and room.upcoming %}
 <div class="alert alert-warning">{{ ui.icon('alert') }}<span>This room has {{ room.upcoming }} upcoming
   booking{{ '' if room.upcoming == 1 else 's' }}. They stay as they are if you make the room inactive or smaller.
-  <a href="{{ url_for('admin.index', date='', room=room.room_id, status='Confirmed') }}">See the bookings</a></span></div>
+  <a href="{{ url_for('admin.index', room=room.room_id, status='Confirmed', **{'from': '', 'to': ''}) }}">See the bookings</a></span></div>
 {% endif %}
 <form method="post" class="panel">
   {{ ui.csrf() }}

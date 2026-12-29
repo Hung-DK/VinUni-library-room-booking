@@ -68,7 +68,7 @@
                     end=place and place.end.strftime('%H:%M')) }}">{{ room.room_name }}</a>
       {% else %}
       <a class="stretched-link" aria-label="Bookings of {{ room.room_name }}"
-         href="{{ url_for('admin.index', room=room.room_id, date=date) }}">{{ room.room_name }}</a>
+         href="{{ url_for('admin.index', room=room.room_id, **{'from': date, 'to': date}) }}">{{ room.room_name }}</a>
       {% endif %}
       {% if not time %}<br>{% endif %}<span class="muted">{{ room.capacity }} people</span>
       {% if time %}<br>until {{ 'closing' if room.until == closes else room.until.strftime('%H:%M') }}{% endif %}

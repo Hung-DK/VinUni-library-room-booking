@@ -5,10 +5,20 @@
 {% block content %}
 <h1>Bookings</h1>
 <form class="panel mb-4">
+  <div class="actions mb-3">
+    {% for name, (start, end) in presets.items() %}
+    <a class="btn {{ 'btn-primary' if (filters['from'], filters.to) == (start, end) else 'btn-outline-primary' }}"
+       href="{{ url_for('admin.index', **dict(filters, **{'from': start, 'to': end})) }}">{{ name }}</a>
+    {% endfor %}
+  </div>
   <div class="row g-3 align-items-end">
-    <div class="col-sm-6 col-lg">
-      <label class="form-label" for="date">Date</label>
-      <input class="form-control" type="date" id="date" name="date" value="{{ filters.date if day }}">
+    <div class="col-6 col-lg">
+      <label class="form-label" for="from">From</label>
+      <input class="form-control" type="date" id="from" name="from" value="{{ filters['from'] }}">
+    </div>
+    <div class="col-6 col-lg">
+      <label class="form-label" for="to">To</label>
+      <input class="form-control" type="date" id="to" name="to" value="{{ filters.to }}">
     </div>
     <div class="col-5 col-sm-6 col-lg">
       <label class="form-label" for="room">Room</label>
@@ -28,21 +38,20 @@
   </div>
 </form>
 
-<div class="list-top">
-  <h2>{{ day.strftime('%A %d %B %Y') if day else 'All days' }}: {{ page.total }}
-    booking{{ '' if page.total == 1 else 's' }}</h2>
-  {% if day %}
-  <a href="{{ url_for('admin.index', date='', room=filters.room, status=filters.status, person=filters.person) }}">Show all days</a>
-  {% else %}
-  <a href="{{ url_for('admin.index', room=filters.room, status=filters.status, person=filters.person) }}">Show today</a>
-  {% endif %}
-</div>
+{% set one_day = first and first == last %}
+<h2>
+  {%- if one_day %}{{ first.strftime('%A %d %B %Y') }}
+  {%- elif first and last %}{{ first.strftime('%d %B %Y') }} to {{ last.strftime('%d %B %Y') }}
+  {%- elif first %}From {{ first.strftime('%d %B %Y') }}
+  {%- elif last %}Until {{ last.strftime('%d %B %Y') }}
+  {%- else %}All days
+  {%- endif %}: {{ '{:,}'.format(page.total) }} booking{{ '' if page.total == 1 else 's' }}</h2>
 {% if bookings %}
 <ul class="rows">
   {% for booking in bookings %}
   <li>
     <div class="when"><strong>{{ booking.start_time.strftime('%H:%M') }} to {{ booking.end_time.strftime('%H:%M') }}</strong>
-      {% if not day %}<br><span class="muted">{{ booking.start_time.strftime('%a %d %b %Y') }}</span>{% endif %}</div>
+      {% if not one_day %}<br><span class="muted">{{ booking.start_time.strftime('%a %d %b %Y') }}</span>{% endif %}</div>
     <div class="main"><strong>{{ booking.room_name }}</strong>, {{ booking.creator }}<br>
       <span class="muted">{{ booking.purpose }}</span></div>
     {{ parts.status_badge(booking.status) }}
@@ -54,10 +63,11 @@
 {{ ui.pager(page, 'admin.index', filters) }}
 {% else %}
 <div class="panel panel-sky">
-  <p class="{{ 'mb-0' if not day }}">No bookings match these filters{{ ' on this day' if day }}.</p>
-  {% if day %}
-  <a class="btn btn-outline-primary" href="{{ url_for('admin.index', date='', room=filters.room, status=filters.status,
-      person=filters.person) }}">Look at all days</a>
+  {% if first or last %}
+  <p>No bookings match these filters {{ 'on this day' if one_day else 'in this period' }}.</p>
+  <a class="btn btn-outline-primary" href="{{ url_for('admin.index', **dict(filters, **{'from': '', 'to': ''})) }}">Look at all days</a>
+  {% else %}
+  <p class="mb-0">No bookings match these filters.</p>
   {% endif %}
 </div>
 {% endif %}

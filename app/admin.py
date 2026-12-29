@@ -73,26 +73,32 @@ def read_page(sql, conditions, order):
 
 # ---------- Bookings ----------
 
-def read_day(text):
-    """The start and end of the day in a filter, or None for every day."""
+def read_day(name, default):
+    """A day from the address, or None if the field is empty: then there is no limit."""
+    if name not in request.args:
+        return default
     try:
-        day = datetime.strptime(text, "%Y-%m-%d")
-        return day, day + timedelta(days=1)
-    except (ValueError, OverflowError):     # OverflowError: after the year 9999
+        return datetime.strptime(request.args[name], "%Y-%m-%d").date()
+    except ValueError:
         return None
 
 
 @bp.route("/")
 def index():
-    """All bookings. Without a date in the address, it shows today."""
-    filters = {"date": request.args.get("date", f"{mysql_now():%Y-%m-%d}"),
+    """The bookings of a period. Without dates in the address, it shows today."""
+    today = mysql_now().date()
+    first, last = read_day("from", today), read_day("to", today)
+    if first and last and first > last:
+        first, last = last, first
+    filters = {"from": first or "", "to": last or "",
                "room": request.args.get("room", type=int),
                "status": request.args.get("status", ""),
                "person": request.args.get("person", "").strip()}
-    day = read_day(filters["date"])
     conditions = []
-    if day:
-        conditions.append(("b.start_time >= %s AND b.start_time < %s", day))
+    if first:
+        conditions.append(("b.start_time >= %s", (first,)))
+    if last:        # all of the last day, so until the next one begins
+        conditions.append(("b.start_time < %s + INTERVAL 1 DAY", (last,)))
     if filters["room"]:
         conditions.append(("b.room_id = %s", (filters["room"],)))
     if filters["status"] in BOOKING_STATUSES:
@@ -107,10 +113,14 @@ def index():
         FROM Booking b
         JOIN Room r ON r.room_id = b.room_id
         JOIN `User` c ON c.user_id = b.user_id""",
-        conditions, "b.start_time, r.room_name" if day else "b.start_time DESC, r.room_name")
+        conditions, "b.start_time, r.room_name" if first else "b.start_time DESC, r.room_name")
     rooms = query("SELECT room_id, room_name FROM Room ORDER BY room_name")
+    # The same days as on the reports page: "Last 7 days" ends yesterday
+    presets = {"Today": (today, today), "Next 7 days": (today, today + timedelta(days=6)),
+               "Last 7 days": (today - timedelta(days=7), today - timedelta(days=1)), "All days": ("", "")}
     return render_template("admin/bookings.html", bookings=bookings, page=page, filters=filters,
-                           day=day[0] if day else None, rooms=rooms, statuses=BOOKING_STATUSES)
+                           first=first, last=last, presets=presets, rooms=rooms,
+                           statuses=BOOKING_STATUSES)
 
 
 @bp.route("/bookings/<int:booking_id>")

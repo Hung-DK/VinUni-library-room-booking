@@ -35,7 +35,18 @@ if (showPassword) {
   showPassword.form.addEventListener("submit", () => show(false));
 }
 
-// "From" and "To" on the search form and the booking form
+// "From" and "To" dates of the librarians. If a period would end before it starts, the other
+// date moves along. A year before 2000 is one that somebody is still typing.
+const firstDay = document.querySelector("#from");
+const lastDay = document.querySelector("#to");
+firstDay?.addEventListener("change", () => {
+  if (lastDay.value > "2000" && lastDay.value < firstDay.value) lastDay.value = firstDay.value;
+});
+lastDay?.addEventListener("change", () => {
+  if (lastDay.value > "2000" && lastDay.value < firstDay.value) firstDay.value = lastDay.value;
+});
+
+// "From" and "To" times on the search form and the booking form
 const startField = document.querySelector("#start");
 const endField = document.querySelector("#end");
 const longest = Number(endField?.dataset.longest);      // the longest booking that is allowed, in minutes

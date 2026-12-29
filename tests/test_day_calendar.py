@@ -315,7 +315,7 @@ def test_librarians_see_the_bookings_of_a_room(make_user, room, day):
     user, date = make_user("Librarian"), f"{day:%Y-%m-%d}"
     for time in ("", "14:00"):
         page = calendar(user, day, time)
-        assert link_of(room.name, page) == f"/admin/?room={room.id}&date={date}"
+        assert link_of(room.name, page) == f"/admin/?room={room.id}&from={date}&to={date}"
         assert "/bookings/new" not in page and "Tap a room to see its bookings." in page
     assert re.search(r'<a href="/" aria-current="page">', page), "the calendar belongs to Today in their menu"
 
