@@ -1,5 +1,6 @@
 """Generate database/seed.sql: fake data that obeys the booking rules.
 
+Only the rooms are real: they come from discussion-rooms.csv.
 Covers every table except System_Setting, whose defaults are in schema.sql.
 Bookings are produced by simulating the library one day at a time. Members,
 check-ins, penalties, bans and log rows come from the same simulation, so
@@ -9,6 +10,7 @@ Run from the repository root:
     .venv/bin/python database/generate_seed.py
 """
 
+import csv
 import random
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -57,6 +59,8 @@ CHECKOUT_RATE = 0.7           # the rest leave without checking out
 DEMO_PASSWORD = "vinuni123"
 EMAIL_DOMAIN = "vinuni.edu.vn"
 OUTPUT = Path(__file__).with_name("seed.sql")
+# The library's rooms, one per line: name, floor, people, TV screens, boards
+ROOM_LIST = Path(__file__).with_name("discussion-rooms.csv")
 
 # Table and column names, as in schema.sql. If the schema renames
 # them, change them here; rows are written in this column order.
@@ -95,13 +99,8 @@ GIVEN_NAMES = ["An", "Binh", "Chau", "Dung", "Giang", "Ha", "Hai", "Hieu", "Hoa"
                "Nhi", "Phuc", "Phuong", "Quan", "Quynh", "Son", "Tam", "Thao",
                "Trang", "Tuan", "Viet", "Vy", "Yen", "Duy", "Khoa", "Huong"]
 
-# (capacity, how many)
-ROOM_SPECS = [(4, 10), (6, 4), (8, 4), (10, 2)]
-INACTIVE_ROOMS = 2
-
-# (amenity, chance a room has it)
-AMENITIES = [("Power outlets", 1.0), ("Whiteboard", 0.9), ("TV screen", 0.6),
-             ("Projector", 0.3), ("Video conferencing", 0.25), ("Desk lamp", 0.1)]
+# The equipment in the room list, see make_room_amenities
+AMENITIES = ["TV screen", "Whiteboard", "Second whiteboard"]
 
 PURPOSES = ["Group project meeting", "Exam revision", "Thesis writing",
             "Presentation practice", "Assignment discussion", "Group study",
@@ -156,28 +155,28 @@ def make_users(rng):
 
 
 def make_rooms(rng):
+    """The rooms of the library. Only the check-in code and the popularity are made up."""
+    with open(ROOM_LIST, encoding="utf-8-sig", newline="") as f:
+        lines = list(csv.reader(f))[1:]     # the first line has the headings
     rooms, used_codes = [], set()
-    capacities = [cap for cap, count in ROOM_SPECS for _ in range(count)]
-    for i, cap in enumerate(capacities):
+    for room_id, (name, floor, capacity, screens, boards) in enumerate(lines, start=1):
         code = ""
         while not code or code in used_codes:
             code = "".join(rng.choices("ABCDEFGHJKLMNPQRSTUVWXYZ23456789", k=6))
         used_codes.add(code)
-        floor = 2 + i // 7
-        rooms.append({"id": i + 1, "name": f"Room {floor}.{i % 7 + 1:02d}", "floor": floor,
-                      "capacity": cap, "code": code, "status": "Active",
+        rooms.append({"id": room_id, "name": name, "floor": int(floor), "capacity": int(capacity),
+                      "screens": int(screens), "boards": int(boards), "code": code,
                       "popularity": rng.uniform(0.6, 1.4)})
-    for room in rng.sample(rooms, INACTIVE_ROOMS):
-        room["status"] = "Inactive"
     return rooms
 
 
-def make_room_amenities(rng, rooms):
+def make_room_amenities(rooms):
+    """Pairs of room id and amenity id. The table has no column for a number,
+    so a room with two boards has a "Whiteboard" and a "Second whiteboard"."""
     pairs = []
     for room in rooms:
-        for amenity_id, (_, p) in enumerate(AMENITIES, start=1):
-            if rng.random() < p:
-                pairs.append((room["id"], amenity_id))
+        has = [room["screens"] >= 1, room["boards"] >= 1, room["boards"] >= 2]
+        pairs += [(room["id"], amenity_id) for amenity_id, yes in enumerate(has, start=1) if yes]
     return pairs
 
 
@@ -259,7 +258,6 @@ def status_at(now, outcome, start, end, cancel_at, checkin_at, checkout_at):
 def simulate_bookings(rng, users, rooms, now):
     bookers = [u for u in users if u["status"] == "Active" and u["role"] != "Librarian"]
     weights = [u["activity"] for u in bookers]
-    active_rooms = [r for r in rooms if r["status"] == "Active"]
     today = now.replace(hour=0, minute=0)
     latest_start = now + timedelta(days=MAX_ADVANCE_DAYS)
     bookings = []
@@ -267,7 +265,7 @@ def simulate_bookings(rng, users, rooms, now):
     for offset in range(-DAYS_PAST, DAYS_FUTURE + 1):
         day = today + timedelta(days=offset)
         day_factor = WEEKEND_FACTOR if day.weekday() >= 5 else 1.0
-        slots = [s for room in active_rooms for s in room_timeline(rng, room, day, day_factor)]
+        slots = [s for room in rooms for s in room_timeline(rng, room, day, day_factor)]
         slots.sort(key=lambda s: (s[0], s[2]["id"]))
 
         for start, end, room in slots:
@@ -362,9 +360,8 @@ def write_sql(path, now, users, rooms, room_amenities, bookings):
         # The empty password_iv is a placeholder: ENCRYPT_PASSWORDS sets the real one.
         "`User`": [(u["id"], u["name"], u["email"], u["password_hash"], "", u["role"], u["status"])
                    for u in users],
-        "Room": [(r["id"], r["name"], r["floor"], r["capacity"], r["code"], r["status"])
-                 for r in rooms],
-        "Amenity": [(i, name) for i, (name, _) in enumerate(AMENITIES, start=1)],
+        "Room": [(r["id"], r["name"], r["floor"], r["capacity"], r["code"], "Active") for r in rooms],
+        "Amenity": list(enumerate(AMENITIES, start=1)),
         "Room_Amenity": room_amenities,
         "Booking": [(b["id"], b["user_id"], b["room_id"], b["start"], b["end"],
                      b["purpose"], b["status"], b["created_at"]) for b in bookings],
@@ -395,7 +392,7 @@ def main():
     now = datetime.now().replace(second=0, microsecond=0)
     users = make_users(rng)
     rooms = make_rooms(rng)
-    room_amenities = make_room_amenities(rng, rooms)
+    room_amenities = make_room_amenities(rooms)
     bookings = simulate_bookings(rng, users, rooms, now)
     write_sql(OUTPUT, now, users, rooms, room_amenities, bookings)
 
