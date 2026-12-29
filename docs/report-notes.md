@@ -183,21 +183,38 @@ A whole number with 30 digits in an address, for example `/bookings/999...9/edit
 
 ### How it works
 - The page reads the views with its own MySQL account, `lib_report`. This account can read the six views and nothing else: not the tables, not the password hashes.
-- **Room time used** is the booked time of used bookings divided by the opening hours of all active rooms. It uses the rooms and opening hours of today.
+- **Room time used** is the booked time of used bookings divided by the opening hours. Both numbers are only about active rooms, and it uses the rooms and opening hours of today.
 - **No-show rate** is the number of no-shows divided by all bookings, including cancelled ones.
 - The default period is the last 30 full days. Today is not included, because its low numbers would look like a drop.
 - A day without bookings is not in the view. The page adds it with zeros, otherwise the chart would hide it.
 - The charts read their numbers from the table on the same page, so a chart and its table can never disagree.
-- The first and the current month are marked, because they are not full months and cannot be compared with the others.
+- The first and the current month are marked, because they are not full months. "Change" compares only two full months that follow each other.
 
 ### Decisions
 - There are two charts instead of one with two scales. Two scales in one chart can make unrelated lines look connected.
 - We did not make a view for the room ranking. A view cannot take the dates that the librarian chooses, so the page ranks the rooms in its own query on top of two views.
 - Blue means used, grey means cancelled and red means no-show. A program checked that color-blind people can tell the blue and the red apart, and every number is also written as text.
 
+### Test results
+Measured on 29 Dec 2026, on MySQL 26.7.0 on Hieu's Mac.
+
+| Check | Result |
+|---|---|
+| Every number on the page calculated a second time in Python (`tests/test_reports.py`) | 30 of 30 tests passed, also with 5 closed rooms, other opening hours and bookings from more than a year ago |
+| Ten different periods calculated again by a separate program | 0 differences |
+| 1,089 odd pairs of dates in the address, for example the end before the start | No error page |
+| What the account `lib_report` can read | Exactly the six views |
+| Bugs added on purpose | The first tests missed 20 of 35. They were extended, and then caught 24 of 24 |
+| Time for the longest period | About 0.15 seconds |
+
+### Found and fixed while testing
+- After a room was closed, "Room time used" was too high: its old bookings still counted, but its opening hours did not. With 5 closed rooms, the page showed 52.5% instead of 36.2%.
+- "Change" compared the current month, which is not over yet, with a full month.
+- The list of people with the most penalties ended at place 10 without saying that more people have the same number.
+
 ### Limitations to mention
 - If the opening hours or the number of active rooms change, the room time of older days is calculated with the new values. Exact history would need a table with the old values.
-- The sample data covers only two months, so there is one year and two full comparisons at most.
+- The sample data covers 60 days. At the demo in January, December is the only full month in it, so the "Change" column (`LAG()`) shows no number. With `DAYS_PAST = 100` in `generate_seed.py` it does: tried in a temporary database, 7,956 bookings, all 16 data checks passed.
 
 ## Calendar and time savers
 
