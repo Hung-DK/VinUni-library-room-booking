@@ -525,6 +525,8 @@ footer {
 
 .facts li + li { margin-top: 0.9rem; }
 .facts .icon { margin-top: 0.2rem; color: var(--blue); }
+.facts .status { vertical-align: middle; }
+.facts .status .icon { margin: 0; color: inherit; }
 
 /* A choice to switch on and off. An amenity is a hidden checkbox, and this is its
    label. A person to add to a booking is a real button with aria-pressed. */

@@ -245,9 +245,13 @@ def show_booking_form(title, values, booking=None, back_url=None):
         suggestion = first_free_hour(week, choices["times"], values.get("date"))
     # Suggest a time for what the link or form did not fill in
     values = CombinedMultiDict([values, MultiDict(suggestion or next_hour(choices))])
+    made = []       # how much of the limits is used. Librarians have no limits.
+    if g.user["role"] != "Librarian":
+        days = [now + timedelta(days=number) for number in range(int(settings["max_advance_days"]) + 1)]
+        made = bookings_made(days, booking["booking_id"] if booking else 0)
     return render_template("bookings/form.html", title=title, values=values, rooms=rooms, week=week,
                            settings=settings, choices=choices, booking=booking, back_url=back_url,
-                           people=booked_with_before())
+                           people=booked_with_before(), made=made)
 
 
 def booking_values(booking):

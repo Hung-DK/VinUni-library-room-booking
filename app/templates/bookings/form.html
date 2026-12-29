@@ -6,6 +6,17 @@
 {% set for_librarian = g.user.role == 'Librarian' %}
 <h1>{{ title }}</h1>
 {% if for_librarian %}<p>Booked by {{ booking.creator }} ({{ booking.creator_email }}).</p>{% endif %}
+{# Say it before the form is filled in, if the chosen day will be refused #}
+{% for day in made if day.day | string == values.date and (day.day_full or day.week_full) %}
+<div class="alert alert-warning">{{ ui.icon('alert') }}<span>
+  {% if day.week_full %}
+  You cannot book another room in the week of {{ day.monday.strftime('%d %b') }} to {{ day.sunday.strftime('%d %b') }}:
+  the limit is {{ settings.max_bookings_per_week }} a week, and you have made {{ day.in_week }}.
+  {% else %}
+  You cannot book another room on {{ day.day.strftime('%A %d %B') }}:
+  the limit is {{ settings.max_bookings_per_day }} a day, and you have made {{ day.in_day }}.
+  {% endif %}</span></div>
+{% endfor %}
 <div class="row g-4">
   <div class="col-lg-8">
     <form method="post" class="panel">
@@ -82,14 +93,21 @@
         limits of the person who booked. This person does not get a message, so please tell them.</p>
       {% else %}
       <ul class="facts">
+        <li>{{ ui.icon('calendar') }}<div>
+          {% for week in made | unique(attribute='monday') %}
+          <p class="mb-2"><span class="muted">
+            {{- 'This week, ' if loop.index == 1 }}{{ 'Next week, ' if loop.index == 2 }}
+            {{- week.monday.strftime('%d %b') }} to {{ week.sunday.strftime('%d %b') }}</span><br>
+            <strong>{{ week.in_week }} of {{ settings.max_bookings_per_week }} bookings made</strong>
+            {% if week.week_full %}{{ ui.status('bad', 'alert', 'Full') }}{% endif %}</p>
+          {% endfor %}
+          At most {{ settings.max_bookings_per_day }} a day.{{ ' This booking is not counted.' if booking }}</div></li>
         <li>{{ ui.icon('scan') }}<span>Check in at the room within {{ settings.noshow_grace_minutes }} minutes of the
           start. Otherwise the room is released and you get a penalty.</span></li>
         <li>{{ ui.icon('cross') }}<span>Plans changed? Cancel at least {{ settings.late_cancel_minutes }} minutes
           before the start to avoid a penalty.</span></li>
         <li>{{ ui.icon('alert') }}<span>{{ settings.ban_threshold }} penalties in {{ settings.ban_window_days }} days
           stop you from booking for {{ settings.ban_days }} days.</span></li>
-        <li>{{ ui.icon('calendar') }}<span>You can make {{ settings.max_bookings_per_day }} bookings a day and
-          {{ settings.max_bookings_per_week }} a week.</span></li>
       </ul>
       {% endif %}
     </div>

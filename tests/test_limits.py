@@ -1,11 +1,13 @@
 """The daily and the weekly booking limit, and the page that shows how much of them is used."""
 
+import html
+import re
 import uuid
 from concurrent.futures import ThreadPoolExecutor
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 import pytest
-from conftest import post
+from conftest import log_in, post
 from flask import g
 
 from app.bookings import bookings_made
@@ -177,3 +179,101 @@ def test_full_is_exactly_what_the_rule_refuses(make_user, book, room, limits, no
             else:
                 assert reply.status_code == 302, (day, hour)
     assert refused >= 6
+
+
+# ---------- What the booking page shows ----------
+
+def text_of(part):
+    return " ".join(html.unescape(re.sub(r"<[^>]+>", " ", part)).split())
+
+
+def box(page):
+    """The first line of "Good to know": how much of the limits is used."""
+    return text_of(page.split("Good to know</h2>")[1].split("</li>")[0])
+
+
+def warnings(page):
+    return [text_of(part) for part in re.findall(r'<div class="alert alert-warning">(.*?)</div>', page, re.S)]
+
+
+def dates(monday):
+    return f"{monday:%d %b} to {monday + timedelta(days=6):%d %b}"
+
+
+def test_page_shows_this_week_and_next_week(make_user, insert, monday):
+    user, friend = make_user(), make_user()
+    insert(user, monday)
+    insert(user, monday + timedelta(days=1))
+    insert(user, monday + timedelta(days=2), status="Cancelled")
+    insert(friend, monday + timedelta(days=3), members=[user])
+    insert(user, monday + timedelta(days=7))
+    assert box(user.client.get("/bookings/new").text) == (
+        f"This week, {dates(monday)} 2 of 4 bookings made "
+        f"Next week, {dates(monday + timedelta(days=7))} 1 of 4 bookings made At most 2 a day.")
+
+
+def test_full_week_is_easy_to_notice(make_user, insert, monday, now):
+    """In words, and at the top of the page if the chosen day is in that week."""
+    user = make_user()
+    for number in range(4):
+        insert(user, monday + timedelta(days=number))
+    page = user.client.get(f"/bookings/new?date={now:%Y-%m-%d}").text
+    assert f"This week, {dates(monday)} 4 of 4 bookings made Full" in box(page)
+    assert warnings(page) == [f"You cannot book another room in the week of {dates(monday)}: "
+                              "the limit is 4 a week, and you have made 4."]
+    page = user.client.get(f"/bookings/new?date={monday + timedelta(days=7)}").text
+    assert "Full" in box(page) and warnings(page) == []
+
+
+def test_full_day_is_named(make_user, insert, now):
+    user, day = make_user(), now.date() + timedelta(days=1)
+    insert(user, day)
+    assert warnings(user.client.get(f"/bookings/new?date={day}").text) == []
+    insert(user, day, "12:00")
+    assert warnings(user.client.get(f"/bookings/new?date={day}").text) == [
+        f"You cannot book another room on {day:%A %d %B}: the limit is 2 a day, and you have made 2."]
+
+
+def test_booking_being_edited_does_not_count(make_user, insert, now):
+    user, day = make_user(), now.date() + timedelta(days=1)
+    insert(user, day, "09:00")
+    booking_id = insert(user, day, "12:00", status="Confirmed")
+    page = user.client.get(f"/bookings/{booking_id}/edit").text
+    assert " 1 of 4 bookings made" in box(page) and "This booking is not counted." in box(page)
+    assert warnings(page) == []
+
+
+def test_page_follows_the_settings(make_user, insert, monday, now, setting):
+    user = make_user()
+    insert(user, monday)
+    setting("max_bookings_per_day", "1")
+    setting("max_bookings_per_week", "1")
+    setting("max_advance_days", "0")        # only today, so only this week
+    assert box(user.client.get("/bookings/new").text) == \
+        f"This week, {dates(monday)} 1 of 1 bookings made Full At most 1 a day."
+    setting("max_advance_days", "30")
+    last = now.date() + timedelta(days=30)
+    page = user.client.get("/bookings/new").text
+    assert box(page).count("bookings made") == (last - monday).days // 7 + 1
+    assert f"made {dates(last - timedelta(days=last.weekday()))} 0 of 1 bookings made At most" in box(page)
+
+
+@pytest.mark.parametrize("clock, this_week, next_week", [
+    ("2027-01-03 20:50", "28 Dec to 03 Jan 2 of 4", "04 Jan to 10 Jan 1 of 4"),       # Sunday evening
+    ("2027-01-04 00:00", "04 Jan to 10 Jan 1 of 4", "11 Jan to 17 Jan 0 of 4"),       # a minute into Monday
+    ("2026-12-28 07:00", "28 Dec to 03 Jan 2 of 4", "04 Jan to 10 Jan 1 of 4"),
+])
+def test_week_that_crosses_the_new_year(make_user, insert, monkeypatch, clock, this_week, next_week):
+    user = make_user()
+    for day in ("2026-12-31", "2027-01-01", "2027-01-04"):
+        insert(user, day)
+    monkeypatch.setattr("app.bookings.mysql_now", lambda: datetime.strptime(clock, "%Y-%m-%d %H:%M"))
+    assert box(user.client.get("/bookings/new").text) == \
+        f"This week, {this_week} bookings made Next week, {next_week} bookings made At most 2 a day."
+
+
+def test_librarian_still_sees_the_general_text(client, make_user, insert, now):
+    booking_id = insert(make_user(), now.date() + timedelta(days=1), status="Confirmed")
+    log_in(client, "librarian.demo@vinuni.edu.vn")
+    page = client.get(f"/admin/bookings/{booking_id}/edit").text
+    assert "limits of the person who booked" in text_of(page) and "bookings made" not in page
