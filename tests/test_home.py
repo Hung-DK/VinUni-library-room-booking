@@ -120,11 +120,15 @@ def test_bookings_outside_the_opening_hours(make_user, room, book, tomorrow):
 
 # ---------- The links and the search form ----------
 
-def test_booking_link_takes_the_day_along(make_user, room, now, tomorrow):
+def test_booking_link_takes_the_day_along(make_user, room, book, tomorrow):
+    """The booking page then suggests the first free hour of that day."""
+    book("08:00", "09:30")
     user, day = make_user(), f"{tomorrow:%Y-%m-%d}"
-    link = f"/bookings/new?room_id={room.id}&date={day}&start=08:00&end=09:00"
+    link = f"/bookings/new?room_id={room.id}&date={day}"
     assert f'href="{link}"' in row_of(room, home(user, day))
-    assert f'name="date" value="{day}"' in user.client.get(link).text
+    page = user.client.get(link).text
+    assert f'name="date" value="{day}"' in page
+    assert re.findall(r"<option selected>(.*?)<", page) == ["09:30", "10:30"]
     assert f'href="/bookings/new?room_id={room.id}"' in row_of(room, home(user))
 
 
