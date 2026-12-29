@@ -179,7 +179,7 @@ def test_days_on_which_no_booking_is_left(make_user, room, admin_sql, setting, n
     first = add_booking(admin_sql, user, room, tomorrow_at(9), members=[member])
     assert crossed_out(user) == {}
     add_booking(admin_sql, user, room, tomorrow_at(11))
-    assert crossed_out(user) == {f"{tomorrow_at(0):%Y-%m-%d}": "You have no booking left on this day"}
+    assert crossed_out(user) == {f"{tomorrow_at(0):%Y-%m-%d}": "You have used all your bookings for this day"}
     assert crossed_out(user, f"&leave_out={first}") == {}       # so it can still move on this day
     assert crossed_out(member) == {}        # only the person who books uses up a booking
     assert crossed_out(make_user("Librarian")) == {}
@@ -188,7 +188,7 @@ def test_days_on_which_no_booking_is_left(make_user, room, admin_sql, setting, n
     add_booking(admin_sql, user, room, tomorrow_at(15))
     days = [now + timedelta(days=number) for number in range(15)]
     same_week = [f"{day:%Y-%m-%d}" for day in days if day.isocalendar()[:2] == tomorrow_at(0).isocalendar()[:2]]
-    assert crossed_out(user) == dict.fromkeys(same_week, "You have no booking left in this week")
+    assert crossed_out(user) == dict.fromkeys(same_week, "You have used all your bookings for this week")
     # The booking page suggests a day in another week
     assert chosen(user.client.get(f"/bookings/new?room_id={room.id}").text)[0] not in same_week
 

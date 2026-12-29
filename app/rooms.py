@@ -132,7 +132,7 @@ def week_plan(room_id, settings, now, made, leave_out=0):
     # times, so that they are drawn on top of it. For a librarian, made is empty.
     for day, limits in zip(days, made):
         if limits["day_full"] or limits["week_full"]:
-            text = "You have no booking left " + ("in this week" if limits["week_full"] else "on this day")
+            text = f"You have used all your bookings for this {'week' if limits['week_full'] else 'day'}"
             day["blocks"].append(block("limit", opens, closes, text))
 
     # A booking can start between now and the same time on the last day. "later"

@@ -117,7 +117,8 @@
             <strong>{{ week.in_week }} of {{ settings.max_bookings_per_week }} bookings made</strong>
             {% if week.week_full %}{{ ui.status('bad', 'alert', 'Full') }}{% endif %}</p>
           {% endfor %}
-          At most {{ settings.max_bookings_per_day }} a day.{{ ' This booking is not counted.' if booking }}</div></li>
+          At most {{ settings.max_bookings_per_day }} a day. Bookings you only joined do not count.
+          {{- ' This booking does not count either.' if booking }}</div></li>
         <li>{{ ui.icon('scan') }}<span>Check in at the room within {{ settings.noshow_grace_minutes }} minutes of the
           start. Otherwise the room is released and you get a penalty.</span></li>
         <li>{{ ui.icon('cross') }}<span>Plans changed? Cancel at least {{ settings.late_cancel_minutes }} minutes

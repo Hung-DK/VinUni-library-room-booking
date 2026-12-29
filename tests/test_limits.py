@@ -186,6 +186,9 @@ def test_full_is_exactly_what_the_rule_refuses(make_user, book, room, limits, no
 # Three pages warn about the chosen day, before the user fills in the booking form
 HOME, SEARCH, FORM = "/?day={}", "/search?date={}&start=10:00&end=11:00&people=2", "/bookings/new?date={}"
 
+JOINED = "Bookings you only joined do not count."
+
+
 def text_of(part):
     return " ".join(html.unescape(re.sub(r"<[^>]+>", " ", part)).split())
 
@@ -212,7 +215,7 @@ def test_page_shows_this_week_and_next_week(make_user, insert, monday):
     insert(user, monday + timedelta(days=7))
     assert box(user.client.get("/bookings/new").text) == (
         f"This week, {dates(monday)} 2 of 4 bookings made "
-        f"Next week, {dates(monday + timedelta(days=7))} 1 of 4 bookings made At most 2 a day.")
+        f"Next week, {dates(monday + timedelta(days=7))} 1 of 4 bookings made At most 2 a day. {JOINED}")
 
 
 @pytest.mark.parametrize("address", [HOME, SEARCH, FORM])
@@ -268,7 +271,7 @@ def test_booking_being_edited_does_not_count(make_user, insert, now):
     insert(user, day, "09:00")
     booking_id = insert(user, day, "12:00", status="Confirmed")
     page = user.client.get(f"/bookings/{booking_id}/edit").text
-    assert " 1 of 4 bookings made" in box(page) and "This booking is not counted." in box(page)
+    assert " 1 of 4 bookings made" in box(page) and "This booking does not count either." in box(page)
     assert warnings(page) == []
 
 
@@ -279,7 +282,7 @@ def test_page_follows_the_settings(make_user, insert, monday, now, setting):
     setting("max_bookings_per_week", "1")
     setting("max_advance_days", "0")        # only today, so only this week
     assert box(user.client.get("/bookings/new").text) == \
-        f"This week, {dates(monday)} 1 of 1 bookings made Full At most 1 a day."
+        f"This week, {dates(monday)} 1 of 1 bookings made Full At most 1 a day. {JOINED}"
     setting("max_advance_days", "30")
     last = now.date() + timedelta(days=30)
     page = user.client.get("/bookings/new").text
@@ -298,7 +301,7 @@ def test_week_that_crosses_the_new_year(make_user, insert, monkeypatch, clock, t
         insert(user, day)
     monkeypatch.setattr("app.bookings.mysql_now", lambda: datetime.strptime(clock, "%Y-%m-%d %H:%M"))
     assert box(user.client.get("/bookings/new").text) == \
-        f"This week, {this_week} bookings made Next week, {next_week} bookings made At most 2 a day."
+        f"This week, {this_week} bookings made Next week, {next_week} bookings made At most 2 a day. {JOINED}"
 
 
 def test_librarian_still_sees_the_general_text(client, make_user, insert, now):

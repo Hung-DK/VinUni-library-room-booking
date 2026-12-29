@@ -114,7 +114,7 @@ def member_ids(emails):
                  "LEFT JOIN `User` u ON u.email = j.email", (json.dumps(emails),))
     unknown = [row["email"] for row in rows if row["user_id"] is None]
     if unknown:
-        raise FormError(f"Not registered: {', '.join(unknown)}")
+        raise FormError(f"Not registered: {', '.join(unknown)}. Please check the spelling.")
     return [row["user_id"] for row in rows]
 
 
