@@ -76,6 +76,7 @@ Passwords are protected twice. The app turns a password into a scrypt hash, and 
 - Each account gets its rights from a MySQL role, for example `role_lib_member`.
 - The accounts can only connect from `localhost`, the computer MySQL runs on.
 - If you add a procedure or view that the app uses, also grant it in `security.sql`. Otherwise the app gets error 1370 (procedure) or 1142 (view).
+- After changing a view or procedure, load it with `reset_db.sh`, not as `lib_admin`. A view uses the rights of the account that created it, and a view created by `lib_admin` fails with error 1356.
 - Accounts belong to the whole MySQL server, so rebuilding or dropping a database does not remove them. To change a password, edit `.env` and run `reset_db.sh`.
 - Running `security.sql` again adds rights but never takes any away. If you delete a `GRANT` from it, drop the role first (for example `DROP ROLE role_lib_member;`), then rebuild every database that uses it.
 
