@@ -298,3 +298,33 @@ The tests check what the server sends, but they do not run the scripts in the br
 - The calendar file is a copy. If the booking changes, the event in the calendar app does not.
 - One person can book two rooms for the same time. No rule in the README forbids it. The calendar only warns about it.
 - Two people who fill in the form at the same time both see the room as free. The procedure accepts only the first one.
+
+## The real rooms
+
+The sample data has the library's 19 real group discussion rooms. `generate_seed.py` reads them from `database/discussion-rooms.csv`. Only the rooms are real: users, bookings, check-in codes, and which rooms are popular are invented.
+
+### Compared with the library's website
+The [room booking page](https://library.vinuni.edu.vn/room-booking/) (read on 29 Dec 2026) lists the same 19 rooms: A102 to A114 on floor 1 and A212 to A217 on floor 2. For 11 of them it gives another size. The app uses the list.
+
+| Room | People in our list | Seats on the website |
+|---|---|---|
+| A104, A105, A110, A112 | 5 | 4 |
+| A111 | 8 | 4 |
+| A212, A213, A214, A215 | 3 | 4 |
+| A216, A217 | 4 | 6 |
+
+The website also names a flipchart in most rooms on floor 1 and a whiteboard in the rooms on floor 2. Our list only counts boards, and the app calls them all "Whiteboard".
+
+### Decision: a second board is an amenity of its own
+A107 and A113 have two boards. `Room_Amenity` only says that a room has something, not how many. We added the amenity "Second whiteboard", so the tables stay as they are, and a group that needs two boards can search for it. The other way is a column `quantity` in `Room_Amenity`. It is the better choice if the library wants to count its equipment.
+
+### Test results, 29 Dec 2026
+| Check | Result |
+|---|---|
+| All app tests | 332 of 332 passed, in both driver modes |
+| `check_seed.sql` on the new data | 16 rules, 0 problems |
+| `check_security.py` | 37 of 37 passed |
+
+One new test compares every room in the database with the list. It fails if somebody changes the list and forgets to run the generator.
+
+Ten tests book a room for a few minutes from now. Late in the evening such a booking would end on the next day, and the constraint `chk_booking_same_day` refuses it. These tests are now skipped at that time and say why. The 332 were run with a clock that is 7 hours behind.
