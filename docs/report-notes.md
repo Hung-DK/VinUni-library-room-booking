@@ -26,7 +26,7 @@ Results are only listed if they were measured. Please repeat them on the final v
 | Weak setup | The app refuses to start if a key is empty or still the example value |
 
 ### Test results
-Measured on 29 Dec 2026, on MySQL 26.7.0 on Hieu's Mac, in a temporary database.
+Measured on 29 Dec 2026, on MySQL 26.7.0 on Hieu's Mac. The bugs added on purpose were tried in a temporary database only.
 
 | Check | Result |
 |---|---|
