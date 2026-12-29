@@ -11,6 +11,7 @@ from datetime import date, timedelta
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
+from conftest import ROOT
 
 
 @pytest.fixture
@@ -49,10 +50,18 @@ def older_bookings(request, admin_sql, room):
 
 
 @pytest.fixture
-def bookings(admin_sql):
-    """All bookings. is_open: is the room still active?"""
-    return admin_sql("SELECT b.booking_id, b.user_id, b.room_id, b.start_time, b.end_time, b.status, "
-                     "r.status = 'Active' AS is_open FROM Booking b JOIN Room r ON r.room_id = b.room_id")
+def bookings(admin_sql, room, today):
+    """All bookings, and one more: somebody checked in yesterday, but not out. The sample
+    data has such bookings only for today. is_open: is the room still active?"""
+    yesterday = today - timedelta(days=1)
+    admin_sql("INSERT INTO Booking (user_id, room_id, start_time, end_time, purpose, status) "
+              "SELECT MIN(user_id), %s, TIMESTAMP(%s, '08:00'), TIMESTAMP(%s, '20:00'), 'All day', 'CheckedIn' "
+              "FROM `User`", (room.id, yesterday, yesterday))
+    yield admin_sql("SELECT b.booking_id, b.user_id, b.room_id, b.start_time, b.end_time, b.status, "
+                    "r.status = 'Active' AS is_open FROM Booking b JOIN Room r ON r.room_id = b.room_id")
+    admin_sql("DELETE FROM Booking_Log WHERE booking_id IN "
+              "(SELECT booking_id FROM Booking WHERE room_id = %s)", (room.id,))
+    admin_sql("DELETE FROM Booking WHERE room_id = %s", (room.id,))
 
 
 @pytest.fixture
@@ -217,10 +226,13 @@ def test_comparison_needs_enough_earlier_bookings(read_report, bookings):
 
 
 def test_charts_use_the_table_on_the_page(read_report):
-    """reports.js reads its numbers from these columns, so their order matters."""
+    """reports.js reads its numbers from the columns of the table per day."""
     page = read_report()
     names = re.findall(r'<th scope="col">(.*?)</th>', page.split('id="days"')[1].split("</thead>")[0])
-    assert names == ["Day", "Bookings", "Used", "Cancelled", "No-shows", "Room time used"]
+    script = (ROOT / "app/static/reports.js").read_text(encoding="utf-8")
+    lines = re.findall(r'label: "([^"]+)",\s+data: column\((\d)\)', script)
+    assert [label for label, _ in lines] == ["Used", "Cancelled", "No-shows", "Room time used"]
+    assert [label for label, _ in lines] == [names[int(number)] for _, number in lines]
     for chart in ("bookings-chart", "time-chart"):
         assert f'id="{chart}"' in page
     assert "vendor/chart.umd.js" in page and "reports.js" in page
