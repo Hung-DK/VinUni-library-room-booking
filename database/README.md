@@ -13,6 +13,7 @@ How to build the local database and load sample data.
 | `check_security.py` | Checks what each MySQL account may and may not do. |
 | `reset_db.sh` | Drops the database, recreates it and loads the files above in order. |
 | `generate_seed.py` | Writes `seed.sql`. |
+| `discussion-rooms.csv` | The library's 19 group discussion rooms: name, floor, people, TV screens, boards. `generate_seed.py` reads it. |
 
 ## Setup (once)
 
@@ -120,15 +121,16 @@ The application changes bookings only through these, and uses them to search for
 ./database/reset_db.sh
 ```
 
-Settings such as the number of users, the date range and the no-show rate are at the top of `generate_seed.py`. Table and column names are in the `COLUMNS` dictionary just below them: update it if `schema.sql` renames anything.
+Settings such as the number of users, the date range and the no-show rate are at the top of `generate_seed.py`. To change the rooms, edit `discussion-rooms.csv` and run both commands again. Table and column names are in the `COLUMNS` dictionary just below them: update it if `schema.sql` renames anything.
 
 **Demo accounts** (all users share the password `vinuni123`):
 `student.demo@vinuni.edu.vn`, `staff.demo@vinuni.edu.vn`, `librarian.demo@vinuni.edu.vn`.
 
 ### What the data looks like
-- 300 users (mostly students, some staff, 5 librarians; a few inactive), 20 rooms with 4 to 10 seats (2 inactive), 6 amenities.
+- 300 users (mostly students, some staff, 5 librarians; a few inactive), all invented.
+- 19 rooms, the real group discussion rooms of the library: 13 on floor 1 and 6 on floor 2, for 3 to 10 people. Each has a TV screen and a whiteboard. A107 and A113 have two boards, so they also have the amenity "Second whiteboard".
 - About 5,000 bookings: the past 60 days plus the next 7.
-- Every booking follows the rules: no overlapping bookings in a room, at most 2 hours, at most 2 bookings per user per day and 4 per week (Monday to Sunday), 08:00–21:00 only, on 15-minute marks, booked at most 7 days ahead, never by a banned user, an inactive user or a librarian, never in an inactive room.
+- Every booking follows the rules: no overlapping bookings in a room, at most 2 hours, at most 2 bookings per user per day and 4 per week (Monday to Sunday), 08:00–21:00 only, on 15-minute marks, booked at most 7 days ahead, never by a banned user, an inactive user or a librarian.
 - Statuses match the time: past bookings are Completed, NoShow or Cancelled; bookings happening now can be CheckedIn; future ones are Confirmed or Cancelled.
 - Every booking has a creator and at least one member, and fits the room.
 - Check-ins, penalties, bans and log rows come from the same simulation, so they match the booking statuses.
