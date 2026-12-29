@@ -20,3 +20,22 @@ window.addEventListener("pageshow", () => {
 
 // The Print button on the QR code page.
 document.querySelector("[data-print]")?.addEventListener("click", () => window.print());
+
+// When "From" changes, "To" moves along, so that a booking keeps its length.
+const startField = document.querySelector("#start");
+const endField = document.querySelector("#end");
+let steps = 0;      // between "From" and "To", in the list of times
+
+function rememberLength() {
+  steps = endField.selectedIndex - startField.selectedIndex;
+}
+
+if (startField) {
+  window.addEventListener("pageshow", rememberLength);
+  endField.addEventListener("change", rememberLength);
+  startField.addEventListener("change", () => {
+    if (steps > 0) {
+      endField.selectedIndex = Math.min(startField.selectedIndex + steps, endField.options.length - 1);
+    }
+  });
+}
