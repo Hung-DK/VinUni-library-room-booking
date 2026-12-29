@@ -21,21 +21,41 @@ window.addEventListener("pageshow", () => {
 // The Print button on the QR code page.
 document.querySelector("[data-print]")?.addEventListener("click", () => window.print());
 
-// When "From" changes, "To" moves along, so that a booking keeps its length.
+// "From" and "To" on the search form and the booking form
 const startField = document.querySelector("#start");
 const endField = document.querySelector("#end");
-let steps = 0;      // between "From" and "To", in the list of times
+const longest = Number(endField?.dataset.longest);      // the longest booking that is allowed, in minutes
+let wantedLength = 60;
+
+const toMinutes = (time) => 60 * Number(time.slice(0, 2)) + Number(time.slice(3));    // "08:30" becomes 510
+
+// The last time in the "To" list that is not after this minute of the day
+function lastEnd(minute) {
+  const times = [...endField.options].map((option) => option.value);
+  return times.findLast((time) => toMinutes(time) <= minute);
+}
+
+// The "To" list offers only times after "From", up to the longest booking that is allowed
+function limitEnd() {
+  for (const option of endField.options) {
+    const length = toMinutes(option.value) - toMinutes(startField.value);
+    const fits = length > 0 && length <= longest;
+    option.hidden = option.disabled = !fits && !option.selected;    // iPhones ignore hidden
+  }
+}
 
 function rememberLength() {
-  steps = endField.selectedIndex - startField.selectedIndex;
+  const length = toMinutes(endField.value) - toMinutes(startField.value);
+  if (length > 0) wantedLength = Math.min(length, longest);
+  limitEnd();
 }
 
 if (startField) {
   window.addEventListener("pageshow", rememberLength);
   endField.addEventListener("change", rememberLength);
+  // When "From" changes, "To" moves along, so that a booking keeps its length
   startField.addEventListener("change", () => {
-    if (steps > 0) {
-      endField.selectedIndex = Math.min(startField.selectedIndex + steps, endField.options.length - 1);
-    }
+    endField.value = lastEnd(toMinutes(startField.value) + wantedLength);
+    limitEnd();
   });
 }

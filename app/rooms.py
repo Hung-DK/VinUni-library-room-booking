@@ -22,6 +22,17 @@ def to_minutes(text):
     return int(hours) * 60 + int(minutes)
 
 
+def minutes_of(moment):
+    """The same for a datetime."""
+    return moment.hour * 60 + moment.minute
+
+
+def percent(minute, settings):
+    """Where this minute is on the way from opening time (0) to closing time (100)."""
+    opens, closes = to_minutes(settings["open_time"]), to_minutes(settings["close_time"])
+    return round(100 * (minute - opens) / max(closes - opens, 1), 2)
+
+
 def mysql_now():
     return query("SELECT NOW() AS now")[0]["now"]
 
@@ -40,14 +51,9 @@ def day_plan(day, settings, now, chosen=None):
     A bar goes from opening time (0%) to closing time (100%). chosen is the
     (start, end) the user searched for.
     """
-    opens, closes = to_minutes(settings["open_time"]), to_minutes(settings["close_time"])
-
-    def percent(minutes):
-        return round(100 * (minutes - opens) / max(closes - opens, 1), 2)
-
     def block(start, end):
-        left = percent(start.hour * 60 + start.minute)
-        return {"left": left, "width": round(percent(end.hour * 60 + end.minute) - left, 2),
+        left = percent(minutes_of(start), settings)
+        return {"left": left, "width": round(percent(minutes_of(end), settings) - left, 2),
                 "start": start, "end": end}
 
     first = day.replace(hour=0, minute=0, second=0, microsecond=0)
@@ -58,11 +64,11 @@ def day_plan(day, settings, now, chosen=None):
                      (first, first + timedelta(days=1))):
         busy.setdefault(row["room_id"], []).append(block(row["start_time"], row["end_time"]))
 
-    now_percent = percent(now.hour * 60 + now.minute)
-    is_open = now.date() == day.date() and 0 <= now_percent < 100
+    opens, closes = to_minutes(settings["open_time"]), to_minutes(settings["close_time"])
+    is_open = now.date() == day.date() and opens <= minutes_of(now) < closes
     return {"busy": busy, "chosen": block(*chosen) if chosen else None,
-            "now": now_percent if is_open else None,
-            "hours": [(percent(60 * hour), f"{hour}:00") for hour in range(24)
+            "now": percent(minutes_of(now), settings) if is_open else None,
+            "hours": [(percent(60 * hour, settings), f"{hour}:00") for hour in range(24)
                       if opens <= 60 * hour < closes and hour % 2 == 0]}
 
 
@@ -107,20 +113,23 @@ def week_plan(room_id, settings, now, made, leave_out=0):
     """
     opens, closes = to_minutes(settings["open_time"]), to_minutes(settings["close_time"])
 
-    def percent(minutes):
-        return round(100 * (minutes - opens) / max(closes - opens, 1), 2)
-
     def block(kind, start, end, text):
         """A coloured part of a day. kind is its CSS class; start and end are
         minutes since midnight."""
+        top = percent(start, settings)
         return {"kind": kind, "start": start, "end": end, "text": text,
-                "top": percent(start), "height": round(percent(end) - percent(start), 2)}
+                "top": top, "height": round(percent(end, settings) - top, 2)}
 
     first = now.replace(hour=0, minute=0, second=0, microsecond=0)
     days = [{"date": day, "blocks": []} for day in bookable_days(settings, now)]
 
-    # Days on which the user has no booking left. This block comes first, so that
-    # the booked times are drawn on top of it.
+    # A closed room is only shown if someone edits a booking that was made before
+    if query("SELECT status FROM Room WHERE room_id = %s", (room_id,))[0]["status"] != "Active":
+        for day in days:
+            day["blocks"].append(block("limit", opens, closes, "This room cannot be booked at the moment"))
+
+    # Days on which the user has no booking left. This block comes before the booked
+    # times, so that they are drawn on top of it. For a librarian, made is empty.
     for day, limits in zip(days, made):
         if limits["day_full"] or limits["week_full"]:
             text = "You have no booking left " + ("in this week" if limits["week_full"] else "on this day")
@@ -128,7 +137,7 @@ def week_plan(room_id, settings, now, made, leave_out=0):
 
     # A booking can start between now and the same time on the last day. "later"
     # is about the start only: a booking may begin before it and end inside it.
-    minute = now.hour * 60 + now.minute
+    minute = minutes_of(now)
     if minute >= opens:       # + 1, because the current minute has already begun
         days[0]["blocks"].append(block("past", opens, minute + 1, f"Times before {now:%H:%M} are over"))
     if minute < closes:
@@ -151,11 +160,11 @@ def week_plan(room_id, settings, now, made, leave_out=0):
         text = f"Your booking in {row['room_name']}, {text}" if row["is_mine"] else f"Booked {text}"
         kind = ("busy " if row["room_id"] == room_id else "") + ("mine" if row["is_mine"] else "")
         days[(start - first).days]["blocks"].append(
-            block(kind, start.hour * 60 + start.minute, end.hour * 60 + end.minute, text))
+            block(kind, minutes_of(start), minutes_of(end), text))
 
     return {"days": days, "opens": opens, "closes": closes,
-            "now": percent(minute) if opens <= minute < closes else None,
-            "hours": [(percent(60 * hour), f"{hour}:00") for hour in range(25)
+            "now": percent(minute, settings) if opens <= minute < closes else None,
+            "hours": [(percent(60 * hour, settings), f"{hour}:00") for hour in range(25)
                       if opens <= 60 * hour <= closes]}
 
 
@@ -165,8 +174,11 @@ def calendar():
     """Only the calendar, not a whole page. calendar.js puts it into the
     booking form when the user chooses another room."""
     room_id = request.args.get("room", type=int)
+    leave_out = request.args.get("leave_out", 0, type=int)
     if not query("SELECT room_id FROM Room WHERE room_id = %s", (room_id,)):
         abort(404)
-    settings, now, leave_out = get_settings(), mysql_now(), request.args.get("leave_out", 0, type=int)
+    if leave_out and not query("SELECT booking_id FROM Booking WHERE booking_id = %s", (leave_out,)):
+        abort(404)
+    settings, now = get_settings(), mysql_now()
     made = bookings_made(bookable_days(settings, now), leave_out)
     return render_template("bookings/_week.html", week=week_plan(room_id, settings, now, made, leave_out))

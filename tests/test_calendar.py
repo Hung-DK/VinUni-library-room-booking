@@ -8,7 +8,8 @@ import mysql.connector
 import pytest
 from flask import g
 
-from app.rooms import get_settings, week_plan
+from app.bookings import first_free_hour, form_choices
+from app.rooms import get_settings, to_minutes, week_plan
 
 
 @pytest.fixture
@@ -43,7 +44,8 @@ def minutes(moment):
 
 
 def is_free(blocks, start, end):
-    """The same decision as in calendar.js. The times are in minutes."""
+    """The decision of calendar.js, written again in Python, without the user's own bookings
+    in other rooms. These tests do not run calendar.js. The times are in minutes."""
     return not any(begin < start if kind == "later" else begin < end and stop > start
                    for kind, begin, stop, _ in blocks if kind != "mine")
 
@@ -204,6 +206,8 @@ def test_unknown_rooms(student):
     for value in ("", "abc", "0", "999999999", "99999999999999999999"):
         assert student.client.get(f"/rooms/calendar?room={value}").status_code == 404
     assert student.client.get("/rooms/calendar?room=1&leave_out=abc").status_code == 200
+    for value in ("999999999", "99999999999999999999", "-1"):
+        assert student.client.get(f"/rooms/calendar?room=1&leave_out={value}").status_code == 404
 
 
 # ---------- The suggested time ----------
@@ -221,10 +225,57 @@ def test_suggests_an_hour_in_which_the_room_is_free(student, admin_sql):
         assert row["room_id"] in [room["room_id"] for room in rooms]
 
 
+def test_suggests_a_shorter_time_if_one_hour_is_not_allowed(student, room, setting):
+    setting("max_duration_minutes", "45")
+    for address in ("/search", "/bookings/new", f"/bookings/new?room_id={room.id}"):
+        page = student.client.get(address).text
+        _, start, end = chosen(page)
+        assert 0 < to_minutes(end) - to_minutes(start) <= 45, address
+        assert 'data-longest="45"' in page      # app.js offers no later end
+
+
+def test_a_time_that_is_no_longer_offered_keeps_the_list_in_order(student, room, setting, admin_sql, tomorrow_at):
+    """calendar.js takes the first time in the list that fits, so the order matters."""
+    booking_id = add_booking(admin_sql, student, room, tomorrow_at(18))
+    setting("close_time", "17:00")
+    page = student.client.get(f"/bookings/{booking_id}/edit").text
+    assert chosen(page)[1:] == ("18:00", "19:00")
+    for name in ("start", "end"):
+        times = re.findall(r"<option[^>]*>([\d:]+)</option>", page.split(f'name="{name}"')[1].split("</select>")[0])
+        assert times == sorted(set(times)) and len(times) == 38     # 08:00 to 17:00, and the old time
+
+
 def test_suggests_an_hour_on_the_chosen_date(student, room, admin_sql, tomorrow_at):
-    add_booking(admin_sql, student, room, tomorrow_at(8))
-    date = f"{tomorrow_at(0):%Y-%m-%d}"
+    """The day after tomorrow: in the evening, tomorrow is suggested without a date too."""
+    add_booking(admin_sql, student, room, tomorrow_at(24 + 8))
+    date = f"{tomorrow_at(24):%Y-%m-%d}"
     assert chosen(student.client.get(f"/bookings/new?room_id={room.id}&date={date}").text) == (date, "09:00", "10:00")
+
+
+def test_says_that_today_has_no_free_hour(student, room, admin_sql, tomorrow_at):
+    """The link on the home page has no date for today. The form then shows a later day."""
+    add_booking(admin_sql, student, room, tomorrow_at(8 - 24), hours=13)        # today from 8:00 to 21:00
+    message, address = "This room has no free hour for you today.", f"/bookings/new?room_id={room.id}"
+    page = student.client.get(address).text
+    assert message in page and chosen(page)[0] >= f"{tomorrow_at(0):%Y-%m-%d}"
+    assert message not in student.client.get(f"{address}&date={tomorrow_at(0):%Y-%m-%d}").text
+    assert message not in student.client.get("/bookings/new").text
+
+
+@pytest.mark.parametrize("clock, booked_until, first", [
+    ("08:20", "08:00", "08:00"), ("08:59", "08:00", "08:00"), ("14:05", "13:30", "13:30")])
+def test_suggests_an_hour_on_the_last_day(app, student, room, admin_sql, now, clock, booked_until, first):
+    """On this day only the start must be before the time it is now. The end can be later."""
+    now = now.replace(hour=int(clock[:2]), minute=int(clock[3:]))
+    opens = now.replace(hour=8, minute=0, second=0) + timedelta(days=7)
+    if booked_until > "08:00":
+        add_booking(admin_sql, student, room, opens, hours=to_minutes(booked_until) / 60 - 8)
+    with app.test_request_context():
+        g.user = {"user_id": student.id, "role": "Student"}
+        settings = get_settings()
+        week = week_plan(room.id, settings, now, made=[])
+    suggestion = first_free_hour(week, form_choices(settings, now), f"{opens:%Y-%m-%d}")
+    assert suggestion["start"] == first and to_minutes(suggestion["end"]) == to_minutes(first) + 60
 
 
 def test_suggests_no_hour_in_which_i_am_in_another_room(make_user, room, busy_room, admin_sql, tomorrow_at):
@@ -240,6 +291,7 @@ def test_a_closed_room_is_not_offered(student, room, admin_sql, tomorrow_at):
     admin_sql("UPDATE Room SET status = 'Inactive' WHERE room_id = %s", (room.id,))
     page = student.client.get(f"/bookings/new?room_id={room.id}").text
     assert room.name not in page and 'class="week"' not in page
-    # But a booking that already exists there can still be opened
+    # A booking that already exists there can still be opened. The calendar then
+    # says on every day why this room is refused.
     page = student.client.get(f"/bookings/{booking_id}/edit").text
-    assert room.name in page and 'class="week"' in page
+    assert room.name in page and page.count("This room cannot be booked at the moment</title>") == 8

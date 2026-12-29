@@ -47,8 +47,12 @@ def form_choices(settings, now):
     times = [f"{minute // 60:02}:{minute % 60:02}" for minute in
              range(to_minutes(settings["open_time"]), to_minutes(settings["close_time"]) + 1, 15)]
     last_day = now + timedelta(days=int(settings["max_advance_days"]))
+    longest = int(settings["max_duration_minutes"])
     return {"times": times, "now": now, "first_date": f"{now:%Y-%m-%d}",
-            "last_date": f"{last_day:%Y-%m-%d}"}
+            "last_date": f"{last_day:%Y-%m-%d}", "longest": longest,
+            # How long a time that we suggest is, in steps of 15 minutes:
+            # one hour, or less if one hour is not allowed
+            "steps": min(longest, 60) // 15}
 
 
 def next_hour(choices):
@@ -57,19 +61,27 @@ def next_hour(choices):
     later_today = [time for time in times[:-1] if time > f"{now:%H:%M}"]
     date = now if later_today else now + timedelta(days=1)
     start = later_today[0] if later_today else times[0]
-    end = times[min(times.index(start) + 4, len(times) - 1)]
+    end = times[min(times.index(start) + choices["steps"], len(times) - 1)]
     return {"date": f"{date:%Y-%m-%d}", "start": start, "end": end}
 
 
-def first_free_hour(week, times, date=None):
+def in_the_way(block, start, end):
+    """Does this block of the week calendar stop a booking? For "later" only the
+    start of the booking counts, see week_plan() in rooms.py."""
+    if block["kind"] == "later":
+        return block["start"] < start
+    return block["start"] < end and block["end"] > start
+
+
+def first_free_hour(week, choices, date=None):
     """Suggest the first hour in which this room is free and the user has no other
     booking, on this date if there is one. None if there is no such hour."""
+    times, steps = choices["times"], choices["steps"]
     for day in week["days"]:
         if date and date != f"{day['date']:%Y-%m-%d}":
             continue
-        for start, end in zip(times, times[4:]):      # 4 steps of 15 minutes later
-            if all(block["end"] <= to_minutes(start) or block["start"] >= to_minutes(end)
-                   for block in day["blocks"]):
+        for start, end in zip(times, times[steps:]):
+            if not any(in_the_way(block, to_minutes(start), to_minutes(end)) for block in day["blocks"]):
                 return {"date": f"{day['date']:%Y-%m-%d}", "start": start, "end": end}
     return None
 
@@ -160,7 +172,7 @@ def search():
     if sort not in SORT_COLUMNS:
         sort = "room_name"
 
-    rooms = plan = None    # None: no search yet. An empty list: nothing found.
+    rooms = plan = problem = None    # rooms is None: no search yet. An empty list: nothing found.
     nearest = []
     if "date" in request.args:
         try:
@@ -171,14 +183,14 @@ def search():
             plan = day_plan(start, settings, now, chosen=(start, end))
             if not rooms:
                 nearest = nearest_times(*wanted)
-        except FormError as problem:
-            flash(str(problem), "danger")
+        except FormError as error:
+            problem = str(error)
         except mysql.connector.Error as error:
-            flash(user_message(error), "danger")
+            problem = user_message(error)
 
     amenities = query("SELECT amenity_id, amenity_name FROM Amenity ORDER BY amenity_name")
     return render_template("bookings/search.html", choices=choices, values=values, rooms=rooms, plan=plan,
-                           nearest=nearest, amenities=amenities, amenity_ids=amenity_ids, sort=sort,
+                           problem=problem, nearest=nearest, amenities=amenities, amenity_ids=amenity_ids, sort=sort,
                            sort_columns=SORT_COLUMNS, settings=settings, ban_end=active_ban())
 
 
@@ -216,7 +228,9 @@ def show_booking_form(title, values, booking=None, back_url=None):
     room_id, week, suggestion = values.get("room_id", type=int), None, None
     if room_id in [room["room_id"] for room in rooms]:
         week = week_plan(room_id, settings, now, made, leave_out)
-        suggestion = first_free_hour(week, choices["times"], values.get("date"))
+        suggestion = first_free_hour(week, choices, values.get("date"))
+        if suggestion and not values.get("date") and suggestion["date"] != choices["first_date"]:
+            flash("This room has no free hour for you today. The form shows the next one.", "warning")
     # Suggest a time for what the link or form did not fill in
     values = CombinedMultiDict([values, MultiDict(suggestion or next_hour(choices))])
     return render_template("bookings/form.html", title=title, values=values, rooms=rooms, week=week,

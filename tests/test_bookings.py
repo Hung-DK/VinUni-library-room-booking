@@ -118,7 +118,10 @@ def test_search_sorting(make_user, room, tomorrow):
 ])
 def test_search_refuses_times_that_cannot_be_booked(make_user, now, day, start, end, message):
     page = make_user().client.get(search_url(f"{now + timedelta(days=day):%Y-%m-%d}", start, end))
-    assert page.status_code == 200 and message in page.text and "free room" not in page.text
+    assert page.status_code == 200 and "free room" not in page.text
+    # The message is in the results, because the page opens there after a search
+    before, results = page.text.split('id="results"')
+    assert message in results and message not in before
 
 
 @pytest.mark.parametrize("more", [

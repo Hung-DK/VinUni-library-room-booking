@@ -35,7 +35,9 @@
     </form>
   </div>
 
+  {# A search opens the page here, so everything about it is inside this part #}
   <div class="col-lg-8" id="results">
+    {{ parts.problem_notice(problem) }}
     {% if rooms is none %}
     <div class="panel panel-sky">
       <h2>Pick a time to see the rooms</h2>
