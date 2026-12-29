@@ -430,6 +430,70 @@ footer {
 .btn-check:checked + .chip::before { content: "\2713"; }
 .btn-check:focus-visible + .chip { outline: 3px solid var(--blue); outline-offset: 2px; }
 
+/* ---------- Librarian pages ---------- */
+
+.list-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 1.5rem;
+  margin-bottom: 1rem;
+}
+
+.list-top h2 { margin: 0; }
+
+.rows,
+.plain {
+  margin: 0 0 1.5rem;
+  padding: 0;
+  list-style: none;
+}
+
+.rows {
+  border: 1px solid var(--line);
+  border-radius: var(--bs-border-radius);
+  background: #fff;
+}
+
+.rows li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1.25rem;
+  padding: 0.75rem 1.25rem;
+}
+
+.rows li + li { border-top: 1px solid var(--line); }
+.rows .when { width: 9rem; }
+.rows .main { flex: 1 1 16rem; min-width: 0; }
+
+.plain { margin: 0; }
+ol.plain li + li { margin-top: 0.6rem; }
+
+/* More space around these links, so that they are easy to tap */
+.plain a,
+.list-top > a {
+  display: inline-block;
+  padding: 0.65rem 0;
+}
+
+.poster {
+  max-width: 28rem;
+  margin: 0 auto 1.5rem;
+  text-align: center;
+  break-inside: avoid;
+}
+
+.poster h2 { font-size: 2.25rem; }
+.poster img { width: 100%; max-width: 20rem; }
+.code { font: 700 1.5rem ui-monospace, Consolas, monospace; letter-spacing: 0.15em; }
+
+@media print {
+  header, footer, .no-print, .alert { display: none; }
+  .poster { border: 0; break-after: page; }
+}
+
 /* ---------- Check-in, login, registration ---------- */
 
 .narrow {

@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui %}
+{% set section = 'admin.rooms' %}
+{% block title %}Amenities{% endblock %}
+{% block content %}
+<h1>Amenities</h1>
+<form method="post" class="panel mb-4">
+  {{ ui.csrf() }}
+  <label class="form-label" for="amenity_name">New amenity</label>
+  <div class="actions">
+    <input class="form-control w-auto flex-grow-1" id="amenity_name" name="amenity_name" maxlength="50" required>
+    <button class="btn btn-primary">Add</button>
+  </div>
+</form>
+<ul class="rows">
+  {% for amenity in amenities %}
+  {% set count = amenity.rooms ~ (' room' if amenity.rooms == 1 else ' rooms') %}
+  <li>
+    <form method="post" class="main actions" action="{{ url_for('admin.rename_amenity', amenity_id=amenity.amenity_id) }}">
+      {{ ui.csrf() }}
+      <input class="form-control w-auto flex-grow-1" name="amenity_name" maxlength="50" value="{{ amenity.amenity_name }}"
+             aria-label="Name of {{ amenity.amenity_name }}" required>
+      <button class="btn btn-outline-primary" aria-label="Rename {{ amenity.amenity_name }}">Rename</button>
+    </form>
+    <span>{{ count }}</span>
+    <form method="post" action="{{ url_for('admin.delete_amenity', amenity_id=amenity.amenity_id) }}"
+          data-confirm="Delete {{ amenity.amenity_name }}? It is removed from {{ count }}.">
+      {{ ui.csrf() }}
+      <button class="btn btn-outline-danger" aria-label="Delete {{ amenity.amenity_name }}">Delete</button>
+    </form>
+  </li>
+  {% else %}
+  <li>There are no amenities yet.</li>
+  {% endfor %}
+</ul>
+<a class="btn btn-outline-primary" href="{{ url_for('admin.rooms') }}">Back to rooms</a>
+{% endblock %}

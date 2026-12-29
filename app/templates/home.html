@@ -71,6 +71,9 @@
     {% if g.user.role != 'Librarian' %}
     <a class="book btn btn-outline-primary" aria-label="Book {{ room.room_name }}"
        href="{{ url_for('bookings.new', room_id=room.room_id) }}">Book</a>
+    {% else %}
+    <a class="book btn btn-outline-primary" aria-label="Bookings of {{ room.room_name }} today"
+       href="{{ url_for('admin.index', room=room.room_id) }}">View</a>
     {% endif %}
   </li>
   {% endfor %}

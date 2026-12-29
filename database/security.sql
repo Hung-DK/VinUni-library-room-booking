@@ -92,6 +92,7 @@ GRANT SELECT (user_id, full_name, email, role, status) ON `User` TO role_lib_mem
 -- Librarians change other people's bookings, but cannot book or check in.
 GRANT EXECUTE ON PROCEDURE sp_modify_booking TO role_lib_librarian;
 GRANT EXECUTE ON PROCEDURE sp_cancel_booking TO role_lib_librarian;
+GRANT EXECUTE ON PROCEDURE sp_lift_ban       TO role_lib_librarian;
 
 GRANT SELECT ON Booking            TO role_lib_librarian;
 GRANT SELECT ON Booking_Member     TO role_lib_librarian;

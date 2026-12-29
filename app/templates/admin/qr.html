@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui %}
+{% set section = 'admin.rooms' %}
+{% block title %}QR codes{% endblock %}
+{% block content %}
+<div class="no-print">
+  <h1>{{ 'QR code of ' ~ rooms[0].room_name if rooms | length == 1 else 'QR codes of all active rooms' }}</h1>
+  {% if only_here %}
+  <div class="alert alert-warning">{{ ui.icon('alert') }}<span>These codes point to <strong>{{ host }}</strong>, which only
+    works on this computer. Before you print, open the app at the address that phones will use.</span></div>
+  {% endif %}
+  <div class="actions mb-4">
+    <button class="btn btn-primary" data-print>Print</button>
+    <a class="btn btn-outline-primary" href="{{ url_for('admin.rooms') }}">Back to rooms</a>
+  </div>
+</div>
+{% for room in rooms %}
+<section class="panel poster">
+  <p class="muted mb-0">VinUni Library, floor {{ room.floor }}</p>
+  <h2>{{ room.room_name }}</h2>
+  <img src="{{ room.image }}" alt="QR code to check in to {{ room.room_name }}">
+  <p>Scan to check in or check out</p>
+  <p class="mb-0">or type this code: <strong class="code">{{ room.checkin_code }}</strong></p>
+</section>
+{% endfor %}
+{% endblock %}

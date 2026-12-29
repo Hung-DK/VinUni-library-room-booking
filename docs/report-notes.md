@@ -127,3 +127,45 @@ Found and fixed while checking: menu words broke in the middle on a tablet, and 
 ### Limitations to mention
 - The logo and photo belong to VinUniversity. Ask before using the app outside the course.
 - The page does not update by itself. Reload it to see new bookings.
+
+## Phase 4: librarian pages
+
+### What librarians can do
+| Page | Features | Requirement |
+|---|---|---|
+| Bookings | Today first. Filter by date, room, status and person, 25 per page. See members, check-in, penalty and the full history of a booking. Edit or cancel it | FR11 |
+| Rooms and amenities | Search, sort, add, edit, make inactive, delete. Print a QR code poster for one room or for all | FR6, FR9 |
+| Users | Search, change role and status, see penalties, lift a ban | FR8 (librarians can override) |
+| Settings | All 13 booking rules | FR10 |
+
+### How it works
+- One check at the top of `app/admin.py` protects every page in the file. A test finds all its addresses by itself, so a page added later is tested too.
+- Librarians edit and cancel with the same pages and the same procedures as students. The booking rules also apply to them. The history shows who made the change.
+- `sp_lift_ban` ends a ban by setting its end date to now, so the ban stays in the history. The librarian account cannot change the `Ban` table directly. Penalties from before that moment do not count toward the next ban.
+- If a librarian cancels less than 30 minutes before the start, the person who booked gets the penalty. The page warns about this by name.
+- A room and its amenities are saved in one **transaction**, and so are the 13 settings: everything is saved, or nothing is.
+- A room with bookings cannot be deleted: the **foreign key** refuses it, because the reports need the old bookings. The page offers to make the room inactive instead.
+- Lists use `COUNT(*) OVER ()`, a **window function**, to get one page of rows and the total number in one query.
+- The settings table stores text, so MySQL cannot refuse a typing mistake such as "2 hours". It would count as 0 or 2 and could block every booking. The page therefore checks each value before saving.
+- Filters never become part of the SQL. The conditions are fixed texts in the code, and what the user types is sent separately as a value. Sorting uses a fixed list of columns.
+
+### Test results
+Measured on 29 Dec 2026, on MySQL 26.7.0 on Hieu's Mac.
+
+| Check | Result |
+|---|---|
+| All app tests | 181 of 181 passed, in both driver modes. 55 are for the librarian pages |
+| Students and staff on every librarian address | Always refused (403) |
+| Account limits (`check_security.py`) | 31 of 31 passed |
+| Ten bugs added on purpose | The tests caught nine. No test proved that a half-finished save is undone. One was added and catches the tenth |
+| QR code read back by a program | Gives the right check-in address and code |
+| Phone, 320 pixels wide, 5 of the pages | No sideways scrolling |
+
+### Found and fixed while testing
+A whole number with 30 digits in an address, for example `/bookings/999...9/edit`, crashed the MySQL driver and gave a "Something went wrong" page. It is now treated like any other number that does not exist or is too large. This also affected the student pages.
+
+### Limitations to mention
+- The person who booked does not get a message when a librarian changes or cancels the booking.
+- `Booking_Log` records status changes only. A new time or room is not in the history.
+- The QR codes contain the address the app was opened at. Open the app at its final address before printing.
+- The printed layout was checked on screen, not on paper.

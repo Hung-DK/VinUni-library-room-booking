@@ -2,6 +2,7 @@
 {% import "_ui.html" as ui %}
 {% block title %}Cancel booking{% endblock %}
 {% block content %}
+{% set for_librarian = g.user.role == 'Librarian' %}
 <div class="narrow">
   <h1>Cancel this booking?</h1>
   <div class="panel">
@@ -12,20 +13,22 @@
         <p class="mb-1"><strong>{{ booking.start_time.strftime('%H:%M') }} to {{ booking.end_time.strftime('%H:%M') }}</strong>,
           floor {{ booking.floor }}</p>
         <p class="mb-0">{{ booking.purpose }}</p>
+        {% if for_librarian %}<p class="muted mb-0">Booked by {{ booking.creator }}</p>{% endif %}
       </div>
     </div>
     {% if booking.is_late %}
     <div class="alert alert-danger">{{ ui.icon('alert') }}<span>This booking starts in less than
-      {{ settings.late_cancel_minutes }} minutes. If you cancel it now, <strong>you get a penalty</strong>.</span></div>
+      {{ settings.late_cancel_minutes }} minutes. If you cancel it now, 
+      <strong>{{ booking.creator ~ ' gets' if for_librarian else 'you get' }} a penalty</strong>.</span></div>
     {% else %}
     <p>There is no penalty if you cancel at least {{ settings.late_cancel_minutes }} minutes before the start.</p>
     {% endif %}
-    <p class="muted">{{ settings.ban_threshold }} penalties within {{ settings.ban_window_days }} days stop you from
-      booking for {{ settings.ban_days }} days.</p>
+    <p class="muted">{{ settings.ban_threshold }} penalties within {{ settings.ban_window_days }} days stop
+      {{ 'someone' if for_librarian else 'you' }} from booking for {{ settings.ban_days }} days.</p>
     <form method="post" class="actions">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <button class="btn btn-danger">Cancel the booking</button>
-      <a class="btn btn-outline-primary" href="{{ url_for('bookings.index') }}">Keep it</a>
+      <a class="btn btn-outline-primary" href="{{ back_url }}">Keep it</a>
     </form>
   </div>
 </div>

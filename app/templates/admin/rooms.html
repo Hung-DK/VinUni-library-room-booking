@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui %}
+{% block title %}Rooms{% endblock %}
+{% block content %}
+<div class="list-top">
+  <h1 class="mb-0">Rooms</h1>
+  <div class="actions">
+    <a class="btn btn-primary" href="{{ url_for('admin.new_room') }}">Add a room</a>
+    <a class="btn btn-outline-primary" href="{{ url_for('admin.qr') }}">{{ ui.icon('scan') }}Print all QR codes</a>
+    <a class="btn btn-outline-primary" href="{{ url_for('admin.amenities') }}">Amenities</a>
+  </div>
+</div>
+<form class="panel mb-4">
+  <div class="row g-3 align-items-end">
+    <div class="col-sm-6 col-lg">
+      <label class="form-label" for="name">Name</label>
+      <input class="form-control" id="name" name="name" value="{{ filters.name }}">
+    </div>
+    <div class="col-sm-6 col-lg">{{ ui.filter_select('status', 'Status', statuses, filters.status) }}</div>
+    <div class="col-sm-6 col-lg">{{ ui.filter_select('sort', 'Sort by', sort_columns, filters.sort, everything=None) }}</div>
+    <div class="col-sm-6 col-lg-auto"><button class="btn btn-primary w-100">{{ ui.icon('search') }}Show</button></div>
+  </div>
+</form>
+
+{% if rooms %}
+<ul class="rows">
+  {% for room in rooms %}
+  <li>
+    <div class="main"><strong>{{ room.room_name }}</strong><br>
+      <span class="muted">Floor {{ room.floor }}, up to {{ room.capacity }} people.
+        {{ room.amenities or 'No extra equipment' }}</span></div>
+    <span>{{ room.upcoming }} upcoming</span>
+    {{ ui.status('free', 'check', 'Active') if room.status == 'Active' else ui.status('busy', 'cross', 'Inactive') }}
+    <div class="actions">
+      <a class="btn btn-outline-primary" href="{{ url_for('admin.room', room_id=room.room_id) }}"
+         aria-label="Edit {{ room.room_name }}">Edit</a>
+      <a class="btn btn-outline-primary" href="{{ url_for('admin.qr', room_id=room.room_id) }}"
+         aria-label="QR code of {{ room.room_name }}">QR code</a>
+    </div>
+  </li>
+  {% endfor %}
+</ul>
+{{ ui.pager(page, 'admin.rooms', filters) }}
+{% else %}
+<p class="panel panel-sky">No rooms match these filters.</p>
+{% endif %}
+{% endblock %}

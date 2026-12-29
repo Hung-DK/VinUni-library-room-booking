@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui %}
+{% set section = 'admin.users' %}
+{% block title %}{{ user.full_name }}{% endblock %}
+{% block content %}
+<h1 class="mb-1">{{ user.full_name }}</h1>
+<p>{{ user.email }}.
+  <a href="{{ url_for('admin.index', date='', person=user.email) }}">See the bookings this user made</a></p>
+
+{% for ban in bans if ban.is_current %}
+<div class="alert alert-danger">{{ ui.icon('alert') }}
+  <div class="flex-grow-1"><p><strong>Banned from booking until {{ ban.end_date.strftime('%A %d %B, %H:%M') }}</strong>,
+      because of {{ ban.reason }}.</p>
+    <form method="post" action="{{ url_for('admin.lift_ban', user_id=user.user_id) }}"
+          data-confirm="Lift the ban of {{ user.full_name }}?">
+      {{ ui.csrf() }}
+      <button class="btn btn-danger">Lift the ban</button>
+    </form>
+  </div>
+</div>
+{% endfor %}
+
+<div class="row g-4">
+  <div class="col-lg-5">
+    <div class="panel">
+      <h2>Role and status</h2>
+      {% if user.user_id == g.user.user_id %}
+      <p class="mb-0">You are {{ user.role }} and {{ user.status }}. Only another librarian can change your account.</p>
+      {% else %}
+      <form method="post" class="row g-3">
+        {{ ui.csrf() }}
+        <div class="col-6">{{ ui.filter_select('role', 'Role', roles, user.role, everything=None) }}</div>
+        <div class="col-6">{{ ui.filter_select('status', 'Status', statuses, user.status, everything=None) }}</div>
+        <p class="muted col-12 mb-0">A change applies at once. An inactive user cannot log in, and a librarian can
+          open these pages but cannot book rooms.
+          {%- if user.upcoming %} The {{ user.upcoming }} upcoming
+          booking{{ '' if user.upcoming == 1 else 's' }} of this user will stay.{% endif %}</p>
+        <div class="col-12"><button class="btn btn-primary">{{ ui.icon('check') }}Save</button></div>
+      </form>
+      {% endif %}
+    </div>
+  </div>
+
+  <div class="col-lg-7">
+    <div class="panel">
+      <h2>Penalties: {{ penalties | length }}</h2>
+      {% if penalties %}
+      <ul class="plain">
+        {% for penalty in penalties %}
+        <li><strong>{{ 'No-show' if penalty.reason == 'NoShow' else 'Late cancellation' }}</strong>
+          on {{ penalty.created_at.strftime('%d %b %Y') }}:
+          <a href="{{ url_for('admin.booking', booking_id=penalty.booking_id) }}">{{ penalty.room_name }} at
+            {{ penalty.start_time.strftime('%H:%M') }}</a></li>
+        {% endfor %}
+      </ul>
+      {% else %}
+      <p class="mb-0">This user has no penalties.</p>
+      {% endif %}
+      {% for ban in bans if not ban.is_current %}
+      <p class="muted mb-0 mt-3">Banned from {{ ban.start_date.strftime('%d %b %Y') }} to
+        {{ ban.end_date.strftime('%d %b %Y') }}, because of {{ ban.reason }}.</p>
+      {% endfor %}
+    </div>
+  </div>
+</div>
+{% endblock %}

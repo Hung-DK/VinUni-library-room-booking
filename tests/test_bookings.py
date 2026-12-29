@@ -395,3 +395,11 @@ def test_new_user_books_a_room(client, make_user, room, tomorrow):
                                            "end": "11:00", "purpose": "Study", "members": friend.email})
     assert reply.location == "/bookings"
     assert "Booked by New Student" in friend.client.get("/bookings").text.replace("\n", " ").replace("  ", " ")
+
+
+def test_numbers_that_do_not_fit_in_mysql(make_user, book, room, tomorrow):
+    """They must not crash the app: the driver cannot send more than 64 bits."""
+    user, friend, huge = make_user(), make_user(), "9" * 30
+    assert user.client.get(f"/bookings/{huge}/edit").status_code == 404
+    assert "too large" in user.client.get(search_url(tomorrow, people=huge)).text
+    assert "too large" in book(user, friend, room_id=huge).text

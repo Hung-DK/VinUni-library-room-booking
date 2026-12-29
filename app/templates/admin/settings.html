@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui %}
+{% block title %}Settings{% endblock %}
+{% block content %}
+{% set groups = {
+  'Opening hours': ['open_time', 'close_time'],
+  'Booking limits': ['max_duration_minutes', 'max_advance_days', 'min_group_size',
+                     'max_bookings_per_day', 'max_bookings_per_week'],
+  'Check-in and cancelling': ['checkin_open_minutes', 'noshow_grace_minutes', 'late_cancel_minutes'],
+  'Penalties and bans': ['ban_threshold', 'ban_window_days', 'ban_days'],
+} %}
+<h1>Settings</h1>
+<p>Changes apply at once. Bookings that already exist stay, even if they no longer fit the new limits.</p>
+<form method="post">
+  {{ ui.csrf() }}
+  {% for group, keys in groups.items() %}
+  <fieldset class="panel mb-4">
+    <legend><h2 class="mb-0">{{ group }}</h2></legend>
+    <div class="row g-3">
+      {% for key in keys %}
+      <div class="col-md-6">
+        <label class="form-label" for="{{ key }}">{{ names[key] }}</label>
+        {% if key in number_settings %}
+        {% set low, high, step = number_settings[key] %}
+        <input class="form-control" type="number" id="{{ key }}" name="{{ key }}" value="{{ values[key] }}"
+               min="{{ low }}" max="{{ high }}" step="{{ step }}" required>
+        {% else %}
+        <input class="form-control" type="time" id="{{ key }}" name="{{ key }}" value="{{ values[key] }}" step="900" required>
+        {% endif %}
+      </div>
+      {% endfor %}
+    </div>
+  </fieldset>
+  {% endfor %}
+  <button class="btn btn-primary">{{ ui.icon('check') }}Save all settings</button>
+</form>
+{% endblock %}

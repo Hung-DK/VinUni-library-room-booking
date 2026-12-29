@@ -6,7 +6,8 @@
 -- The application changes bookings only through these procedures:
 --   sp_create_booking, sp_modify_booking, sp_cancel_booking,
 --   sp_check_in, sp_check_out
--- and finds free rooms with sp_search_rooms.
+-- and finds free rooms with sp_search_rooms. Librarians end a ban early
+-- with sp_lift_ban.
 -- Each one runs in its own transaction, so do not call it inside another.
 -- A broken rule raises SQLSTATE 45000 with a message for the user.
 --
@@ -426,6 +427,34 @@ BEGIN
     COMMIT;
 
     SELECT v_booking_id AS booking_id;
+END$$
+
+-- ---------- Bans -----------------------------------------------------
+
+-- End a user's current ban now. The row stays as history. Penalties from
+-- before this moment do not count toward the next ban (see trg_penalty_ban).
+CREATE PROCEDURE sp_lift_ban(IN p_actor_id INT, IN p_user_id INT)
+BEGIN
+    DECLARE v_is_librarian INT;
+    DECLARE EXIT HANDLER FOR SQLEXCEPTION
+    BEGIN
+        ROLLBACK;
+        RESIGNAL;
+    END;
+
+    CALL sp_begin_and_lock_users(JSON_ARRAY(p_user_id, p_actor_id));
+    SELECT COUNT(*) INTO v_is_librarian FROM `User`
+    WHERE user_id = p_actor_id AND role = 'Librarian' AND status = 'Active';
+    IF v_is_librarian = 0 THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Only a librarian can lift a ban';
+    END IF;
+
+    UPDATE Ban SET end_date = NOW()
+    WHERE user_id = p_user_id AND start_date <= NOW() AND end_date > NOW();
+    IF ROW_COUNT() = 0 THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'This user is not banned now';
+    END IF;
+    COMMIT;
 END$$
 
 -- ---------- Registration and login -----------------------------------

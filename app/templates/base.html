@@ -30,7 +30,9 @@
       </a>
       {% if g.user %}
       {% if g.user.role == 'Librarian' %}
-      {% set pages = [('home.index', 'Today', 'door'), ('admin.index', 'Manage', 'settings')] %}
+      {% set pages = [('home.index', 'Today', 'clock'), ('admin.index', 'Bookings', 'calendar'),
+                      ('admin.rooms', 'Rooms', 'door'), ('admin.users', 'Users', 'users'),
+                      ('admin.settings', 'Settings', 'settings')] %}
       {% else %}
       {% set pages = [('home.index', 'Today', 'door'), ('bookings.search', 'Find a room', 'search'),
                       ('bookings.index', 'My bookings', 'calendar'), ('bookings.checkin', 'Check in', 'scan')] %}
@@ -38,7 +40,8 @@
       {# On a phone, style.css moves this to the bottom of the screen #}
       <nav class="site-nav" aria-label="Main">
         {% for page, name, icon in pages %}
-        <a href="{{ url_for(page) }}" {% if request.endpoint == page %}aria-current="page"{% endif %}>
+        {# A page deeper in the site, such as one room, sets "section" to the menu item it belongs to #}
+        <a href="{{ url_for(page) }}" {% if (section or request.endpoint) == page %}aria-current="page"{% endif %}>
           {{ ui.icon(icon) }}<span>{{ name }}</span></a>
         {% endfor %}
       </nav>

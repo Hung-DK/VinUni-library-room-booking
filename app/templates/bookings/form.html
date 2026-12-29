@@ -3,8 +3,9 @@
 {% import "bookings/_parts.html" as parts %}
 {% block title %}{{ title }}{% endblock %}
 {% block content %}
-{% set is_edit = title == 'Edit booking' %}
+{% set for_librarian = g.user.role == 'Librarian' %}
 <h1>{{ title }}</h1>
+{% if for_librarian %}<p>Booked by {{ booking.creator }} ({{ booking.creator_email }}).</p>{% endif %}
 <div class="row g-4">
   <div class="col-lg-8">
     <form method="post" class="panel">
@@ -31,13 +32,14 @@
           <label class="form-label" for="members">Other people</label>
           <textarea class="form-control" id="members" name="members" rows="4"
                     aria-describedby="members-help">{{ values.members }}</textarea>
-          <div class="form-text" id="members-help">One VinUni email per line, without your own.
-            A booking needs at least {{ settings.min_group_size }} people, including you.</div>
+          <div class="form-text" id="members-help">One VinUni email per line, without
+            {{ 'the person who booked' if for_librarian else 'your own' }}. A booking needs at least
+            {{ settings.min_group_size }} people, including {{ 'that person' if for_librarian else 'you' }}.</div>
         </div>
         <div class="col-12 actions">
-          <button class="btn btn-primary">{{ ui.icon('check') }}{{ 'Save changes' if is_edit else 'Confirm booking' }}</button>
-          {% if is_edit %}
-          <a class="btn btn-outline-primary" href="{{ url_for('bookings.index') }}">Keep it as it was</a>
+          <button class="btn btn-primary">{{ ui.icon('check') }}{{ 'Save changes' if booking else 'Confirm booking' }}</button>
+          {% if booking %}
+          <a class="btn btn-outline-primary" href="{{ back_url }}">Keep it as it was</a>
           {% else %}
           <a class="btn btn-outline-primary" href="{{ url_for('bookings.search', date=values.date,
               start=values.start, end=values.end) }}">Back to search</a>
@@ -50,6 +52,10 @@
   <aside class="col-lg-4">
     <div class="panel panel-sky">
       <h2>Good to know</h2>
+      {% if for_librarian %}
+      <p class="mb-0">The booking rules also apply to your change: opening hours, group size, and the daily and weekly
+        limits of the person who booked. This person does not get a message, so please tell them.</p>
+      {% else %}
       <ul class="facts">
         <li>{{ ui.icon('scan') }}<span>Check in at the room within {{ settings.noshow_grace_minutes }} minutes of the
           start. Otherwise the room is released and you get a penalty.</span></li>
@@ -60,6 +66,7 @@
         <li>{{ ui.icon('calendar') }}<span>You can make {{ settings.max_bookings_per_day }} bookings a day and
           {{ settings.max_bookings_per_week }} a week.</span></li>
       </ul>
+      {% endif %}
     </div>
   </aside>
 </div>

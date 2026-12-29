@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui %}
+{% import "bookings/_parts.html" as parts %}
+{% set section = 'admin.index' %}
+{% block title %}Booking {{ booking.booking_id }}{% endblock %}
+{% block content %}
+<h1>Booking {{ booking.booking_id }}</h1>
+<div class="row g-4">
+  <div class="col-lg-7">
+    <div class="panel booking">
+      {{ ui.date_block(booking.start_time) }}
+      <div class="details">
+        <div class="booking-top">
+          <h2 class="mb-1"><a href="{{ url_for('admin.room', room_id=booking.room_id) }}">{{ booking.room_name }}</a></h2>
+          {{ parts.status_badge(booking.status) }}
+        </div>
+        <p class="mb-1"><strong>{{ booking.start_time.strftime('%H:%M') }} to {{ booking.end_time.strftime('%H:%M') }}</strong>,
+          floor {{ booking.floor }}</p>
+        <p>{{ booking.purpose }}</p>
+        {% if booking.can_change %}
+        <div class="actions">
+          <a class="btn btn-outline-primary" href="{{ url_for('admin.edit', booking_id=booking.booking_id) }}">Edit</a>
+          <a class="btn btn-outline-danger" href="{{ url_for('admin.cancel', booking_id=booking.booking_id) }}">Cancel</a>
+        </div>
+        {% endif %}
+      </div>
+    </div>
+    <div class="panel">
+      <h2>People</h2>
+      <ul class="plain">
+        <li><a href="{{ url_for('admin.user', user_id=booking.user_id) }}">{{ booking.creator }}</a>
+          <span class="muted">{{ booking.creator_email }}, made the booking</span></li>
+        {% for member in members %}
+        <li><a href="{{ url_for('admin.user', user_id=member.user_id) }}">{{ member.full_name }}</a>
+          <span class="muted">{{ member.email }}</span></li>
+        {% endfor %}
+      </ul>
+    </div>
+  </div>
+
+  <div class="col-lg-5">
+    <div class="panel">
+      <h2>What happened</h2>
+      <ol class="plain">
+        {% for change in history %}
+        <li>{{ parts.status_badge(change.new_status) }}<br>
+          <span class="muted">{{ change.changed_at.strftime('%d %b %Y, %H:%M') }},
+            {{ change.full_name or 'by the system' }}</span></li>
+        {% endfor %}
+      </ol>
+      {% if checkin %}
+      <p class="mb-0 mt-3">{{ checkin.full_name }} checked in at {{ checkin.checkin_time.strftime('%H:%M') }}
+        {%- if checkin.checkout_time %} and the group checked out at {{ checkin.checkout_time.strftime('%H:%M') }}{% endif %}.</p>
+      {% endif %}
+      {% if penalty %}
+      <p class="mb-0 mt-3"><strong>{{ booking.creator }} got a penalty</strong> on
+        {{ penalty.created_at.strftime('%d %b %Y') }}:
+        {{ 'nobody checked in' if penalty.reason == 'NoShow' else 'cancelled too late' }}.</p>
+      {% endif %}
+    </div>
+  </div>
+</div>
+{% endblock %}

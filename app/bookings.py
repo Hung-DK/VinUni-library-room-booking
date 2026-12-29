@@ -136,7 +136,9 @@ def save_booking(sql, first_values):
     return False
 
 
-def show_booking_form(title, values):
+def show_booking_form(title, values, booking=None, back_url=None):
+    """booking and back_url are only for editing: the booking as it is now,
+    and the page to return to."""
     settings = get_settings()
     choices = form_choices(settings, mysql_now())
     # Suggest a time for what the link or form did not fill in
@@ -146,7 +148,7 @@ def show_booking_form(title, values):
                   "WHERE status = 'Active' OR room_id = %s ORDER BY room_name",
                   (values.get("room_id", type=int),))
     return render_template("bookings/form.html", title=title, values=values, rooms=rooms,
-                           settings=settings, choices=choices)
+                           settings=settings, choices=choices, booking=booking, back_url=back_url)
 
 
 @bp.route("/bookings/new", methods=["GET", "POST"])
@@ -159,47 +161,74 @@ def new():
     return show_booking_form("Book a room", request.form)
 
 
-def own_booking(booking_id):
-    """A booking this user created. Anyone else gets 404."""
+def find_booking(booking_id):
+    """One booking with its room and creator, or 404."""
     rows = query("""
-        SELECT b.booking_id, b.room_id, r.room_name, r.floor, b.start_time, b.end_time, b.purpose,
+        SELECT b.booking_id, b.user_id, b.room_id, r.room_name, r.floor,
+               b.start_time, b.end_time, b.purpose, b.status, b.created_at,
+               c.full_name AS creator, c.email AS creator_email,
+               b.status = 'Confirmed' AND b.start_time > NOW() AS can_change,
                b.start_time < NOW() + INTERVAL
                    (SELECT setting_value FROM System_Setting
                     WHERE setting_key = 'late_cancel_minutes') MINUTE AS is_late
-        FROM Booking b JOIN Room r ON r.room_id = b.room_id
-        WHERE b.booking_id = %s AND b.user_id = %s""", (booking_id, g.user["user_id"]))
+        FROM Booking b
+        JOIN Room r ON r.room_id = b.room_id
+        JOIN `User` c ON c.user_id = b.user_id
+        WHERE b.booking_id = %s""", (booking_id,))
     return rows[0] if rows else abort(404)
+
+
+def find_members(booking_id):
+    """The other people in a booking. One row per person, not GROUP_CONCAT:
+    that cuts a long list off after 1,024 characters."""
+    return query("SELECT u.user_id, u.full_name, u.email FROM Booking_Member m "
+                 "JOIN `User` u ON u.user_id = m.user_id "
+                 "WHERE m.booking_id = %s ORDER BY u.email", (booking_id,))
+
+
+def edit_booking(booking, back_url):
+    """The edit page. Librarians use it too, in admin.py."""
+    if request.method == "POST":
+        if save_booking("CALL sp_modify_booking(%s, %s, %s, %s, %s, %s, %s)",
+                        (g.user["user_id"], booking["booking_id"])):
+            flash("The booking is changed.", "success")
+            return redirect(back_url)
+        return show_booking_form("Edit booking", request.form, booking, back_url)
+    members = find_members(booking["booking_id"])
+    return show_booking_form("Edit booking", MultiDict({
+        "room_id": booking["room_id"], "date": f"{booking['start_time']:%Y-%m-%d}",
+        "start": f"{booking['start_time']:%H:%M}", "end": f"{booking['end_time']:%H:%M}",
+        "purpose": booking["purpose"], "members": "\n".join(row["email"] for row in members)}),
+        booking, back_url)
+
+
+def cancel_booking(booking, back_url):
+    """The cancel page. Librarians use it too, in admin.py."""
+    if request.method == "GET":
+        return render_template("bookings/cancel.html", booking=booking, back_url=back_url,
+                               settings=get_settings())
+    try:
+        query("CALL sp_cancel_booking(%s, %s)", (g.user["user_id"], booking["booking_id"]))
+        flash("The booking is cancelled.", "success")
+    except mysql.connector.Error as error:
+        flash(user_message(error), "danger")
+    return redirect(back_url)
+
+
+def own_booking(booking_id):
+    """A booking this user created. Anyone else gets 404."""
+    booking = find_booking(booking_id)
+    return booking if booking["user_id"] == g.user["user_id"] else abort(404)
 
 
 @bp.route("/bookings/<int:booking_id>/edit", methods=["GET", "POST"])
 def edit(booking_id):
-    booking = own_booking(booking_id)
-    if request.method == "POST":
-        if save_booking("CALL sp_modify_booking(%s, %s, %s, %s, %s, %s, %s)",
-                        (g.user["user_id"], booking_id)):
-            flash("Your booking is changed.", "success")
-            return redirect(url_for("bookings.index"))
-        return show_booking_form("Edit booking", request.form)
-    # Not GROUP_CONCAT: it cuts a long list off after 1,024 characters
-    members = query("SELECT u.email FROM Booking_Member m JOIN `User` u ON u.user_id = m.user_id "
-                    "WHERE m.booking_id = %s ORDER BY u.email", (booking_id,))
-    return show_booking_form("Edit booking", MultiDict({
-        "room_id": booking["room_id"], "date": f"{booking['start_time']:%Y-%m-%d}",
-        "start": f"{booking['start_time']:%H:%M}", "end": f"{booking['end_time']:%H:%M}",
-        "purpose": booking["purpose"], "members": "\n".join(row["email"] for row in members)}))
+    return edit_booking(own_booking(booking_id), url_for("bookings.index"))
 
 
 @bp.route("/bookings/<int:booking_id>/cancel", methods=["GET", "POST"])
 def cancel(booking_id):
-    booking = own_booking(booking_id)
-    if request.method == "GET":
-        return render_template("bookings/cancel.html", booking=booking, settings=get_settings())
-    try:
-        query("CALL sp_cancel_booking(%s, %s)", (g.user["user_id"], booking_id))
-        flash("Your booking is cancelled.", "success")
-    except mysql.connector.Error as error:
-        flash(user_message(error), "danger")
-    return redirect(url_for("bookings.index"))
+    return cancel_booking(own_booking(booking_id), url_for("bookings.index"))
 
 
 # ---------- My bookings ----------
