@@ -250,6 +250,16 @@ def test_suggests_an_hour_on_the_chosen_date(student, room, admin_sql, tomorrow_
     assert chosen(student.client.get(f"/bookings/new?room_id={room.id}&date={date}").text) == (date, "09:00", "10:00")
 
 
+def test_says_that_today_has_no_free_hour(student, room, admin_sql, tomorrow_at):
+    """The link on the home page has no date for today. The form then shows a later day."""
+    add_booking(admin_sql, student, room, tomorrow_at(8 - 24), hours=13)        # today from 8:00 to 21:00
+    message, address = "This room has no free hour for you today.", f"/bookings/new?room_id={room.id}"
+    page = student.client.get(address).text
+    assert message in page and chosen(page)[0] >= f"{tomorrow_at(0):%Y-%m-%d}"
+    assert message not in student.client.get(f"{address}&date={tomorrow_at(0):%Y-%m-%d}").text
+    assert message not in student.client.get("/bookings/new").text
+
+
 @pytest.mark.parametrize("clock, booked_until, first", [
     ("08:20", "08:00", "08:00"), ("08:59", "08:00", "08:00"), ("14:05", "13:30", "13:30")])
 def test_suggests_an_hour_on_the_last_day(app, student, room, admin_sql, now, clock, booked_until, first):
