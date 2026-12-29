@@ -4,6 +4,7 @@ The tests calculate every number again in Python from the bookings in the
 tables. They do not use the views, so a mistake in a view is found too.
 """
 
+import calendar
 import html
 import re
 from datetime import timedelta
@@ -172,24 +173,36 @@ def minutes_in_hour(booking, hour):
     return max(min(end, 60 * hour + 60) - max(start, 60 * hour), 0)
 
 
-def test_busiest_hours(closed_rooms, read_report, today, bookings, open_minutes):
-    rooms = open_minutes // 780
-    used = [b for b in between(bookings, today - timedelta(days=30), today - timedelta(days=1))
-            if b["status"] in ("CheckedIn", "Completed") and b["is_open"]]
+@pytest.mark.parametrize("opens, closes, first, last", [
+    ("08:00", "21:00", 8, 20), ("08:30", "20:15", 8, 20), ("09:00", "17:00", 9, 16)])
+def test_busiest_hours(closed_rooms, read_report, today, bookings, admin_sql, setting, opens, closes, first, last):
+    setting("open_time", opens)
+    setting("close_time", closes)
+    rooms = admin_sql("SELECT COUNT(*) AS n FROM Room WHERE status = 'Active'")[0]["n"]
     dates = [today - timedelta(days=number) for number in range(1, 31)]
+    used = [b for b in between(bookings, dates[-1], dates[0])
+            if b["status"] in ("CheckedIn", "Completed") and b["is_open"]]
     page = read_report()
+    names = re.findall(r'<abbr title="(\w+)">(\w+)</abbr>', page)
+    assert names == [(name, name[:3]) for name in calendar.day_name]
     rows = table(page, "hours")
-    assert [row[0] for row in rows] == [f"{hour}:00" for hour in range(8, 21)]
+    assert [row[0] for row in rows] == [f"{hour}:00" for hour in range(first, last + 1)]
 
-    busiest = 0
-    for hour, row in zip(range(8, 21), rows):
-        for weekday in range(7):
+    values = {}
+    for row, hour in zip(rows, range(first, last + 1)):
+        for weekday, shown in enumerate(row[1:]):
             minutes = sum(minutes_in_hour(b, hour) for b in used if b["start_time"].weekday() == weekday)
             days = sum(date.weekday() == weekday for date in dates)
-            value = 100 * minutes / (rooms * days * 60)
-            busiest = max(busiest, value)
-            assert row[weekday + 1] == f"{value:.0f}", (hour, weekday)
-    assert f"{busiest:.0f}% of the room time is used" in text_of(page)
+            values[hour, weekday] = 100 * minutes / (rooms * days * 60)     # 100: all rooms, the whole hour
+            assert shown == f"{values[hour, weekday]:.0f}", (hour, weekday)
+    # The sentence names the busiest hour, or one of them if there are two
+    assert any(f"The busiest time is {calendar.day_name[weekday]} from {hour}:00 to {hour + 1}:00: "
+               f"{value:.0f}% of the room time is used." in text_of(page)
+               for (hour, weekday), value in values.items() if value == max(values.values()))
+    # A new colour for every 10%, up to 70%
+    colours = re.findall(r'<td class="heat-(\d)">(\d+)</td>', page)
+    assert len(colours) == len(values)
+    assert all(int(colour) == min(int(number) // 10, 7) for colour, number in colours)
 
 
 def test_weekdays_outside_the_period_have_no_number(read_report, today):
@@ -197,13 +210,6 @@ def test_weekdays_outside_the_period_have_no_number(read_report, today):
     day = today - timedelta(days=3)
     for row in table(read_report(day, day), "hours"):
         assert [text == "–" for text in row[1:]] == [number != day.weekday() for number in range(7)]
-
-
-def test_busiest_hours_follow_the_opening_hours(read_report, setting):
-    setting("open_time", "08:30")
-    setting("close_time", "20:15")
-    rows = table(read_report(), "hours")
-    assert (rows[0][0], rows[-1][0]) == ("8:00", "20:00")
 
 
 def test_most_used_rooms(closed_rooms, read_report, today, bookings, admin_sql):

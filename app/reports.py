@@ -85,7 +85,8 @@ def add_up(days, open_minutes):
 def read_hours(days, rooms):
     """How busy is each hour of the week? {hour: [Monday, ..., Sunday]} in percent.
 
-    A weekday that is not in the period gets None instead of a number.
+    100 means that all active rooms were used during the whole hour. A weekday
+    that is not in the period gets None instead of a number.
     """
     used = {(row["weekday"], row["hour_of_day"]): row["used_minutes"] for row in report("""
         SELECT WEEKDAY(usage_date) AS weekday, hour_of_day, SUM(used_minutes) AS used_minutes
@@ -95,13 +96,11 @@ def read_hours(days, rooms):
     opens, closes = to_minutes(settings["open_time"]), to_minutes(settings["close_time"])
     weekdays = [day["usage_date"].weekday() for day in days]
     hours = {}
-    for hour in range(24):
-        # Less than 60 minutes if we open or close during this hour
-        open_minutes = min(60 * hour + 60, closes) - max(60 * hour, opens)
-        if open_minutes > 0:
-            hours[hour] = [percent(used.get((weekday, hour), 0),
-                                   rooms * weekdays.count(weekday) * open_minutes)
-                           if weekday in weekdays else None for weekday in range(7)]
+    for hour in range(opens // 60, (closes + 59) // 60):      # until 21:00 and until 20:15 both end with hour 20
+        hours[hour] = []
+        for weekday in range(7):
+            minutes = 60 * rooms * weekdays.count(weekday)      # for example of all Mondays from 8:00 to 9:00
+            hours[hour].append(percent(used.get((weekday, hour), 0), minutes) if minutes else None)
     return hours
 
 
