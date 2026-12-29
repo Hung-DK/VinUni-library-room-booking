@@ -199,9 +199,16 @@ def test_scripts_and_styles_have_the_right_type():
     assert client.get("/static/style.css").mimetype == "text/css"
 
 
-def test_unknown_page(client):
-    response = client.get("/no-such-page")
-    assert response.status_code == 404 and "does not exist" in response.text
+@pytest.mark.parametrize("url, code, title", [
+    ("/no-such-page", 404, "This page does not exist"),
+    ("/admin/", 403, "Your account cannot open this page"),
+    ("/logout", 405, "This did not work"),
+])
+def test_error_pages_say_what_went_wrong(client, url, code, title):
+    log_in(client, STUDENT)
+    response = client.get(url)
+    assert response.status_code == code
+    assert f"<title>{title} ·" in response.text and f"<h1>{title}</h1>" in response.text
 
 
 # ---------- Settings and errors ----------

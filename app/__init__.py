@@ -16,11 +16,13 @@ from app import admin, auth, bookings, home, reports, rooms
 SETTINGS = ("SECRET_KEY", "PASSWORD_KEY", "DB_HOST", "DB_NAME",
             "DB_MEMBER_PASSWORD", "DB_LIBRARIAN_PASSWORD", "DB_REPORT_PASSWORD")
 
+# What went wrong, and what the user can do
 ERROR_TEXT = {
-    400: "This form has expired. Go back, reload the page and try again.",
-    403: "You do not have access to this page.",
-    404: "This page does not exist.",
-    500: "Something went wrong. Please try again later.",
+    400: ("This form has expired", "Go back, reload the page and try again."),
+    403: ("Your account cannot open this page", "Some pages are only for librarians, and some only for "
+          "students and staff. Maybe you need to log in with another account."),
+    404: ("This page does not exist", "Please check the address, or start again from the home page."),
+    500: ("Something went wrong", "It is not your fault. Please try again later."),
 }
 
 
@@ -38,8 +40,8 @@ def read_settings(env_file):
 
 
 def show_error(error):
-    text = ERROR_TEXT.get(error.code, "This request could not be completed.")
-    return render_template("error.html", code=error.code, text=text), error.code
+    title, text = ERROR_TEXT.get(error.code, ("This did not work", "Go back and try again."))
+    return render_template("error.html", code=error.code, title=title, text=text), error.code
 
 
 def add_security_headers(response):
