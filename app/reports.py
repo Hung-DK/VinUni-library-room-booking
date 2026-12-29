@@ -40,10 +40,15 @@ def read_date(name):
 def read_period(today, earliest):
     """The first and last day of the report: at most a year, and by default
     the last 30 days. Today is only included if asked for, because it is not
-    over yet: its low numbers would look like a drop."""
-    last = max(min(read_date("to") or today - timedelta(days=1), today), earliest)
-    first = min(read_date("from") or last - timedelta(days=29), last)
-    return max(first, earliest, last - timedelta(days=365)), last
+    over yet: its low numbers would look like a drop. earliest is the day of
+    the first booking."""
+    last = read_date("to") or today - timedelta(days=1)
+    last = min(last, today)             # not in the future
+    last = max(last, earliest)          # not before the first booking
+    first = read_date("from") or last - timedelta(days=29)
+    first = min(first, last)            # not after the last day
+    first = max(first, earliest, last - timedelta(days=365))
+    return first, last
 
 
 # ---------- The numbers ----------
@@ -116,7 +121,7 @@ def find_busiest(hours):
 
 def read_rooms(days):
     """The active rooms, the most used first. A room that is not active any more
-    (open_minutes is 0) is in the list only if it had bookings in this period."""
+    is in the list only if it had bookings in this period."""
     rooms = report("""
         SELECT r.room_name, r.open_minutes,
                COALESCE(SUM(u.total_bookings), 0) AS bookings,
@@ -125,8 +130,8 @@ def read_rooms(days):
                RANK() OVER (ORDER BY COALESCE(SUM(u.used_minutes), 0) DESC) AS place
         FROM vw_room_open_minutes r
         LEFT JOIN vw_daily_room_usage u ON u.room_id = r.room_id AND u.usage_date BETWEEN %s AND %s
+        WHERE r.status = 'Active' OR u.room_id IS NOT NULL
         GROUP BY r.room_id, r.room_name, r.open_minutes
-        HAVING r.open_minutes > 0 OR bookings > 0
         ORDER BY place, r.room_name""", (days[0]["usage_date"], days[-1]["usage_date"]))
     for room in rooms:
         room["occupancy"] = percent(room["used_minutes"], room["open_minutes"] * len(days))

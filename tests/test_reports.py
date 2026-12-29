@@ -8,6 +8,7 @@ import calendar
 import html
 import re
 from datetime import date, timedelta
+from urllib.parse import parse_qs, urlsplit
 
 import pytest
 
@@ -150,6 +151,29 @@ def test_odd_periods_are_corrected(read_report, today, bookings):
         assert shows_period(read_report(first, last), *expected), (first, last)
 
 
+@pytest.mark.parametrize("older_bookings", [1], indirect=True)
+def test_a_report_is_about_one_year_at_most(older_bookings, read_report, today):
+    yesterday = today - timedelta(days=1)
+    assert shows_period(read_report("0001-01-01", yesterday), yesterday - timedelta(days=365), yesterday)
+
+
+def test_period_buttons(read_report, today, bookings):
+    """Follow all three buttons. The one that was used is dark blue."""
+    yesterday, earliest = today - timedelta(days=1), min(b["start_time"] for b in bookings).date()
+
+    def buttons(page):
+        return re.findall(r'<a class="btn (btn-[a-z-]+)"\s+href="([^"]+)">Last (\d+) days</a>', page)
+
+    page = read_report()
+    assert [(style, days) for style, _, days in buttons(page)] == [
+        ("btn-outline-primary", "7"), ("btn-primary", "30"), ("btn-outline-primary", "90")]
+    for _, address, days in buttons(page):
+        address = parse_qs(urlsplit(html.unescape(address)).query)
+        page = read_report(address["from"][0], address["to"][0])
+        assert shows_period(page, max(today - timedelta(days=int(days)), earliest), yesterday)
+        assert [number for style, _, number in buttons(page) if style == "btn-primary"] == [days]
+
+
 # ---------- The numbers ----------
 
 def test_numbers_per_day(closed_rooms, read_report, today, bookings, open_minutes):
@@ -250,7 +274,8 @@ def test_weekdays_outside_the_period_have_no_number(read_report, today):
 
 def test_most_used_rooms(closed_rooms, read_report, today, bookings, admin_sql):
     period = between(bookings, today - timedelta(days=30), today - timedelta(days=1))
-    rows = table(read_report(), "rooms")
+    page = read_report()
+    rows = table(page, "rooms")
     minutes, expected = [], {}
     for room in admin_sql("SELECT room_id, room_name, status FROM Room"):
         mine = [b for b in period if b["room_id"] == room["room_id"]]
@@ -267,6 +292,23 @@ def test_most_used_rooms(closed_rooms, read_report, today, bookings, admin_sql):
         assert int(place) == 1 + sum(other > used for other in minutes), room
     places = [int(row[0].split(".")[0]) for row in rows]
     assert places == sorted(places)
+    # The bars show the same percentages. A room that is closed now has an empty bar.
+    assert bars(page, "rooms") == pytest.approx(
+        [0 if row[2] == "Not active" else float(row[2].rstrip("%")) for row in rows], abs=0.051)
+
+
+def test_equally_used_rooms_share_a_place(read_report, room, admin_sql):
+    """Nobody has booked these two rooms. A closed room without bookings is not in the list."""
+    try:
+        for name, status in (("Twin", "Active"), ("Old twin", "Inactive")):
+            admin_sql("INSERT INTO Room (room_name, floor, capacity, checkin_code, status) "
+                      "VALUES (%s, 9, 4, %s, %s)", (name, name, status))
+        rows = [row[0].split(". ") for row in table(read_report(), "rooms")]
+        places = {name: int(place) for place, name in rows}
+        assert places["Twin"] == places[room.name]
+        assert "Old twin" not in places
+    finally:
+        admin_sql("DELETE FROM Room WHERE room_name IN ('Twin', 'Old twin')")
 
 
 # ---------- All bookings so far ----------
