@@ -49,11 +49,12 @@ def test_most_frequent_people_first_then_the_latest(make_user, booked):
 
 def test_page_knows_how_many_people_fit_in_each_room(make_user, room, admin_sql):
     """people.js warns if the group is too large for the chosen room."""
-    page = form(make_user())
+    page = form(make_user(), f"/bookings/new?room_id={room.id}")
     assert re.search(rf'<option value="{room.id}"[^>]* data-capacity="4"', page)
-    # calendar.js writes the name of the room and the time next to the button
+    # calendar.js writes the name of the room and the time in the summary with the button
     assert re.search(rf'<option value="{room.id}"[^>]* data-name="{room.name}"', page)
-    assert 'id="choice"></p>' in page and '<button class="btn btn-primary" aria-describedby="choice">' in page
+    assert f'id="chosen-room">{room.name}</p>' in page and 'id="choice"></p>' in page
+    assert 'aria-describedby="chosen-room choice">' in page
     count = admin_sql("SELECT COUNT(*) AS n FROM Room WHERE status = 'Active'")[0]["n"]
     assert page.count("data-capacity=") == count
 

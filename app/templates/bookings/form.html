@@ -29,84 +29,81 @@
 </div>
 {% endif %}
 {{ parts.cannot_book(ban_end, made, values.date, settings) }}
-<div class="row g-4">
+<form method="post" class="row g-4">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
   <div class="col-lg-8">
-    <form method="post" class="panel">
-      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-      <div class="row g-3">
-        <div class="col-12">
-          <label class="form-label" for="room_id">Room</label>
-          <select class="form-select" id="room_id" name="room_id" required>
-            <option value="">Choose a room</option>
-            {% for room in rooms %}
-            <option value="{{ room.room_id }}" {{ 'selected' if room.room_id | string == values.room_id | string }}
-                    data-name="{{ room.room_name }}" data-capacity="{{ room.capacity }}">
-              {{ room.room_name }} (floor {{ room.floor }}, up to {{ room.capacity }} people)</option>
-            {% endfor %}
-          </select>
-        </div>
-        <div class="col-12">
-          <p class="calendar-note" id="calendar-note" aria-live="polite"></p>
-          <div id="calendar" data-url="{{ url_for('rooms.calendar') }}"
-               data-booking="{{ booking.booking_id if booking else 0 }}">
-            {% if week %}{% include "bookings/_week.html" %}{% endif %}
-          </div>
-        </div>
-        {{ parts.when_fields(values, choices) }}
-        <div class="col-12">
-          <label class="form-label" for="purpose">Purpose</label>
-          <input class="form-control" id="purpose" name="purpose" maxlength="255" value="{{ values.purpose }}"
-                 aria-describedby="purpose-help" required>
-          <div class="form-text" id="purpose-help">Rooms are for academic use only. Librarians can see this.</div>
-        </div>
-        <div class="col-12">
-          <label class="form-label" for="members">Other people</label>
-          <textarea class="form-control" id="members" name="members" rows="4"
-                    aria-describedby="members-help">{{ values.members }}</textarea>
-          <div class="form-text" id="members-help">One VinUni email per line, without
-            {{ 'the person who booked' if for_librarian else 'your own' }}. A booking needs at least
-            {{ settings.min_group_size }} people, including {{ 'that person' if for_librarian else 'you' }}.</div>
-          {% if not for_librarian %}
-          {# people.js shows this part, because it does not work without JavaScript #}
-          <div id="people-tools" hidden>
-            <p class="fw-semibold mt-2 mb-0" id="people-count" aria-live="polite"></p>
-            {% if people %}
-            <fieldset class="my-3">
-              <legend class="form-label fs-6">People you booked with before</legend>
-              <div class="d-flex flex-wrap gap-2">
-                {% set names = people | map(attribute='full_name') | list %}
-                {% for person in people %}
-                <button class="btn chip" type="button" data-email="{{ person.email }}" aria-pressed="false">
-                  {{- person.full_name }}
-                  {#- Two people can have the same name #}
-                  {%- if names.count(person.full_name) > 1 %} ({{ person.email.split('@')[0] }}){% endif %}</button>
-                {% endfor %}
-              </div>
-            </fieldset>
-            {% endif %}
-          </div>
-          {% endif %}
-        </div>
-        <div class="col-12 actions">
-          {# calendar.js writes the chosen room and time here, because on a phone the calendar is far above #}
-          <p class="fw-semibold w-100 mb-0" id="choice"></p>
-          <button class="btn btn-primary" aria-describedby="choice">{{ ui.icon('check') }}{{ 'Save changes' if booking else 'Confirm booking' }}</button>
-          {% if booking %}
-          <a class="btn btn-outline-primary" href="{{ back_url }}">Keep it as it was</a>
-          {% else %}
-          {# The rest of the search is only in the address of this page #}
-          <a class="btn btn-outline-primary" href="{{ url_for('bookings.search', _anchor='results', date=values.date,
-              start=values.start, end=values.end, people=request.args.get('people'),
-              amenity=request.args.getlist('amenity'), sort=request.args.get('sort')) }}">Other free rooms</a>
-          {% endif %}
-        </div>
+    <div class="panel mb-4">
+      <h2><span class="step">1</span>Room and time</h2>
+      <label class="form-label" for="room_id">Room</label>
+      <select class="form-select" id="room_id" name="room_id" required>
+        <option value="">Choose a room</option>
+        {% for option in rooms %}
+        <option value="{{ option.room_id }}" {{ 'selected' if option.room_id | string == values.room_id | string }}
+                data-name="{{ option.room_name }}" data-capacity="{{ option.capacity }}">
+          {{ option.room_name }} (floor {{ option.floor }}, up to {{ option.capacity }} people)</option>
+        {% endfor %}
+      </select>
+      <p class="calendar-note" id="calendar-note" aria-live="polite"></p>
+      <div id="calendar" data-url="{{ url_for('rooms.calendar') }}"
+           data-booking="{{ booking.booking_id if booking else 0 }}">
+        {% if week %}{% include "bookings/_week.html" %}{% endif %}
       </div>
-    </form>
+      <div class="row g-3 mt-1">{{ parts.when_fields(values, choices) }}</div>
+    </div>
+
+    <div class="panel">
+      <h2><span class="step">2</span>{{ 'The' if for_librarian else 'Your' }} group</h2>
+      <label class="form-label" for="purpose">Purpose</label>
+      <input class="form-control" id="purpose" name="purpose" maxlength="255" value="{{ values.purpose }}"
+             aria-describedby="purpose-help" required>
+      <div class="form-text mb-3" id="purpose-help">Rooms are for academic use only. Librarians can see this.</div>
+      <label class="form-label" for="members">Other people</label>
+      <textarea class="form-control" id="members" name="members" rows="4"
+                aria-describedby="members-help">{{ values.members }}</textarea>
+      <div class="form-text" id="members-help">One VinUni email per line, without
+        {{ 'the person who booked' if for_librarian else 'your own' }}. A booking needs at least
+        {{ settings.min_group_size }} people, including {{ 'that person' if for_librarian else 'you' }}.</div>
+      {% if not for_librarian %}
+      {# people.js shows this part, because it does not work without JavaScript #}
+      <div id="people-tools" hidden>
+        <p class="fw-semibold mt-2 mb-0" id="people-count" aria-live="polite"></p>
+        {% if people %}
+        <fieldset class="mt-3">
+          <legend class="form-label fs-6">People you booked with before</legend>
+          <div class="d-flex flex-wrap gap-2">
+            {% set names = people | map(attribute='full_name') | list %}
+            {% for person in people %}
+            <button class="btn chip" type="button" data-email="{{ person.email }}" aria-pressed="false">
+              {{- person.full_name }}
+              {#- Two people can have the same name #}
+              {%- if names.count(person.full_name) > 1 %} ({{ person.email.split('@')[0] }}){% endif %}</button>
+            {% endfor %}
+          </div>
+        </fieldset>
+        {% endif %}
+      </div>
+      {% endif %}
+    </div>
   </div>
 
-  <aside class="col-lg-4">
-    <div class="panel panel-sky">
-      <h2>Good to know</h2>
+  <div class="col-lg-4">
+    <div class="panel summary">
+      <h2>{{ 'The' if for_librarian else 'Your' }} booking</h2>
+      {# calendar.js writes the chosen room and time here, because the calendar can be far above #}
+      <p class="summary-room" id="chosen-room">{{ room.room_name if room }}</p>
+      <p id="choice"></p>
+      <button class="btn btn-primary w-100" aria-describedby="chosen-room choice">
+        {{- ui.icon('check') }}{{ 'Save changes' if booking else 'Confirm booking' }}</button>
+      {% if booking %}
+      <a class="btn btn-outline-primary w-100 mt-2" href="{{ back_url }}">Keep it as it was</a>
+      {% else %}
+      {# The rest of the search is only in the address of this page #}
+      <a class="btn btn-outline-primary w-100 mt-2" href="{{ url_for('bookings.search', _anchor='results', date=values.date,
+          start=values.start, end=values.end, people=request.args.get('people'),
+          amenity=request.args.getlist('amenity'), sort=request.args.get('sort')) }}">Other free rooms</a>
+      {% endif %}
+
+      <h3>Good to know</h3>
       {% if for_librarian %}
       <p class="mb-0">The booking rules also apply to your change: opening hours, group size, and the daily and weekly
         limits of the person who booked. This person does not get a message, so please tell them.</p>
@@ -131,8 +128,8 @@
       </ul>
       {% endif %}
     </div>
-  </aside>
-</div>
+  </div>
+</form>
 {% endblock %}
 
 {% block scripts %}

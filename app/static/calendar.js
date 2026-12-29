@@ -5,6 +5,7 @@ const calendar = document.querySelector("#calendar");
 const roomField = document.querySelector("#room_id");
 const dateField = document.querySelector("#date");
 const note = document.querySelector("#calendar-note");
+const chosenRoom = document.querySelector("#chosen-room");
 const choice = document.querySelector("#choice");
 
 // The coloured parts of a day, for example all booked times
@@ -52,9 +53,9 @@ function showChoice() {
     say(`${day.dataset.name}, ${startField.value} to ${endField.value}. `
       + `${problems.join(". ") || "This time is free"}.`, problems.length > 0);
   }
-  // The same next to the button at the end of the form, with the name of the room
-  const room = roomField.selectedOptions[0].dataset.name;
-  choice.textContent = room && note.textContent ? `${room}: ${note.textContent}` : note.textContent;
+  // The same in the summary next to the button, below the name of the room
+  chosenRoom.textContent = roomField.selectedOptions[0].dataset.name ?? "";
+  choice.textContent = note.textContent;
   choice.classList.toggle("problem", note.classList.contains("problem"));
 }
 

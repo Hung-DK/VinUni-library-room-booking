@@ -195,7 +195,7 @@ def text_of(part):
 
 def box(page):
     """The first line of "Good to know": how much of the limits is used."""
-    return text_of(page.split("Good to know</h2>")[1].split("</li>")[0])
+    return text_of(page.split("Good to know</h3>")[1].split("</li>")[0])
 
 
 def warnings(page):

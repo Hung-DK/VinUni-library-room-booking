@@ -51,9 +51,8 @@
     <li>
       {{ ui.room_plan(room) }}
       <div class="about">
-        <strong>{{ room.room_name }}</strong><br>
-        <span class="muted">Floor {{ room.floor }}, up to {{ room.capacity }} people<br>
-          {{ room.amenities or 'No extra equipment' }}</span>
+        <strong>{{ room.room_name }}</strong>
+        {{ ui.room_facts(room) }}
       </div>
       <div class="bar">{{ ui.day_bar(plan, room.room_id) }}</div>
       <a class="btn btn-primary" aria-label="Book {{ room.room_name }}"

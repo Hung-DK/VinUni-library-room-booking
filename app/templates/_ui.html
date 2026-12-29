@@ -32,13 +32,17 @@
 </svg>
 {% endmacro %}
 
+{% macro room_facts(room) %}
+<p class="muted mb-0">Floor {{ room.floor }}, up to {{ room.capacity }} people<br>
+  {{ room.amenities or 'No extra equipment' }}</p>
+{% endmacro %}
+
 {# A room as a card. label is its status, and the caller adds the buttons. #}
 {% macro room_card(room, link, label='') %}
 <li class="room-card">
   <div class="about">
     <a class="name" href="{{ link }}">{{ room.room_name }}</a>
-    <p class="muted mb-0">Floor {{ room.floor }}, up to {{ room.capacity }} people<br>
-      {{ room.amenities or 'No extra equipment' }}</p>
+    {{ room_facts(room) }}
   </div>
   {{ room_plan(room) }}
   {{ label }}

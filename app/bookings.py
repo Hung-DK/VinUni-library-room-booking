@@ -15,7 +15,7 @@ from werkzeug.datastructures import CombinedMultiDict, MultiDict
 from app import ics
 from app.auth import role_required
 from app.db import query, user_message
-from app.rooms import (bookable_days, bookings_made, day_plan, get_settings,
+from app.rooms import (AMENITIES, bookable_days, bookings_made, day_plan, get_settings,
                        mysql_now, to_minutes, week_plan)
 
 bp = Blueprint("bookings", __name__)
@@ -251,21 +251,22 @@ def show_booking_form(title, values, booking=None, back_url=None, problem=None):
     settings, now = get_settings(), mysql_now()
     choices = form_choices(settings, now)
     # When editing, the room is shown even if it was closed after the booking
-    rooms = query("SELECT room_id, room_name, floor, capacity FROM Room "
-                  "WHERE status = 'Active' OR room_id = %s ORDER BY room_name",
+    rooms = query(f"SELECT r.room_id, r.room_name, r.floor, r.capacity, {AMENITIES} FROM Room r "
+                  "WHERE r.status = 'Active' OR r.room_id = %s ORDER BY r.room_name",
                   (booking["room_id"] if booking else 0,))
     leave_out = booking["booking_id"] if booking else 0
     made = bookings_made(bookable_days(settings, now), leave_out)
     room_id, week, suggestion = values.get("room_id", type=int), None, None
-    if room_id in [room["room_id"] for room in rooms]:
+    room = next((room for room in rooms if room["room_id"] == room_id), None)
+    if room:
         week = week_plan(room_id, settings, now, made, leave_out)
         suggestion = first_free_hour(week, choices, values.get("date"))
         if suggestion and "date" not in values and suggestion["date"] != choices["first_date"]:
             flash("This room has no free hour for you today. The form shows the next one.", "warning")
     # Suggest a time for what the link or form did not fill in
     values = CombinedMultiDict([values, MultiDict(suggestion or next_hour(choices))])
-    return render_template("bookings/form.html", title=title, values=values, rooms=rooms, week=week,
-                           settings=settings, choices=choices, booking=booking, back_url=back_url,
+    return render_template("bookings/form.html", title=title, values=values, rooms=rooms, room=room,
+                           week=week, settings=settings, choices=choices, booking=booking, back_url=back_url,
                            people=booked_with_before(), ban_end=active_ban(), made=made, problem=problem,
                            instead=other_rooms(problem))
 

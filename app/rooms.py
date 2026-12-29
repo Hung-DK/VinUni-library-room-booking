@@ -194,10 +194,13 @@ def calendar():
     booking form when the user chooses another room."""
     room_id = request.args.get("room", type=int)
     leave_out = request.args.get("leave_out", 0, type=int)
-    if not query("SELECT room_id FROM Room WHERE room_id = %s", (room_id,)):
+    rooms = query("SELECT r.room_name, r.floor, r.capacity, "
+                  f"{AMENITIES} FROM Room r WHERE r.room_id = %s", (room_id,))
+    if not rooms:
         abort(404)
     if leave_out and not query("SELECT booking_id FROM Booking WHERE booking_id = %s", (leave_out,)):
         abort(404)
     settings, now = get_settings(), mysql_now()
     made = bookings_made(bookable_days(settings, now), leave_out)
-    return render_template("bookings/_week.html", week=week_plan(room_id, settings, now, made, leave_out))
+    return render_template("bookings/_week.html", room=rooms[0],
+                           week=week_plan(room_id, settings, now, made, leave_out))

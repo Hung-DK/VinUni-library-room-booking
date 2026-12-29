@@ -1,5 +1,9 @@
-{# The week calendar of one room. calendar.js draws the chosen time and reads the clicks. #}
+{# One room and its week calendar. calendar.js draws the chosen time and reads the clicks. #}
 {% import "_ui.html" as ui %}
+<div class="chosen-room">
+  {{ ui.room_plan(room) }}
+  <div><strong>{{ room.room_name }}</strong>{{ ui.room_facts(room) }}</div>
+</div>
 <div class="week" data-opens="{{ week.opens }}" data-closes="{{ week.closes }}">
   <svg class="week-hours" aria-hidden="true">
     {% for top, name in week.hours %}<text x="100%" y="{{ top }}%">{{ name }}</text>{% endfor %}
