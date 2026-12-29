@@ -96,3 +96,34 @@ Every field has a label, status is shown in words and not only by colour, and ke
 - The search shows free rooms for the chosen time only. It does not suggest other times.
 - "My bookings" shows the latest 20 past bookings.
 - The search does not check the user's own limits or other bookings. The booking procedure does that.
+
+## Design
+
+### Why the project matters
+The library's own room booking page (https://library.vinuni.edu.vn/room-booking/, read on 29 Dec 2026) asks students to book rooms through Outlook. Its rules match ours: groups of 2 or more, at most 2 hours, 2 bookings a day and 4 a week, 1 week ahead, and the room is released after 10 minutes. One difference to mention: the library opens 8:30 to 21:00 on weekdays and 9:00 to 17:00 at weekends, while our settings are 8:00 to 21:00 every day.
+
+### How it looks and why
+- Colours, logo and photo come from vinuni.edu.vn, so the app feels familiar. The footer says it is a student project, not an official service.
+- The main idea is the **day bar**: one bar per room from opening to closing time. Green is free, grey is booked, dark blue is the time you searched for and a red line is now. You see at once when a room is free, instead of trying one time after another.
+- The home page answers the first question, "which rooms are free now, and for how long?", and has the search form at the top.
+- The booking page shows the check-in, cancellation and penalty rules before you confirm. The numbers come from the settings table.
+- On phones and tablets the menu is a bar at the bottom of the screen.
+
+### How the day bars work
+`app/rooms.py` reads one day's `Confirmed` and `CheckedIn` bookings in one query and turns each time into a percentage of the opening hours. The page draws them as SVG, without JavaScript. The bars only show the bookings: the stored procedure still decides whether a booking is allowed.
+
+### Checks on 29 Dec 2026
+
+| Check | Result |
+|---|---|
+| All app tests | 125 of 125 passed, in both driver modes. 9 are new: day bars, closed hours, next booking, what librarians see |
+| Text contrast on plain backgrounds, 9 pages | At least 4.5:1 |
+| Buttons, links in menus and form fields | At least 44 pixels tall |
+| Member pages at 320 pixels wide, and some pages at 768, 1000 and 1200 | No sideways scrolling |
+| Screen readers | Every field has a label, and each day bar has its booked times as text. Not tried with a real screen reader |
+
+Found and fixed while checking: menu words broke in the middle on a tablet, and text on the photo was hard to read on a phone.
+
+### Limitations to mention
+- The logo and photo belong to VinUniversity. Ask before using the app outside the course.
+- The page does not update by itself. Reload it to see new bookings.
