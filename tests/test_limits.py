@@ -6,6 +6,9 @@ from datetime import timedelta
 
 import pytest
 from conftest import post
+from flask import g
+
+from app.bookings import bookings_made
 
 
 @pytest.fixture
@@ -85,14 +88,14 @@ def test_same_numbers_as_python(admin_sql, made, monday):
 
 @pytest.fixture
 def book(app, now):
-    """Send the booking form for tomorrow, from a new browser of this user."""
-    def send(user, friend, room_id):
+    """Send the booking form, by default for tomorrow, from a new browser of this user."""
+    def send(user, friend, room_id, **changes):
         browser = app.test_client()
         with browser.session_transaction() as session:
             session["user_id"] = user.id
         return post(browser, "/bookings/new", {
             "room_id": room_id, "date": f"{now + timedelta(days=1):%Y-%m-%d}", "start": "14:00", "end": "15:00",
-            "purpose": "Group project", "members": friend.email})
+            "purpose": "Group project", "members": friend.email, **changes})
     return send
 
 
@@ -132,3 +135,45 @@ def test_one_person_sends_ten_requests_at_once(make_user, book, ten_rooms, setti
     assert sum(reply.status_code == 302 for reply in replies) == 2
     assert sum(f"The {word} booking limit is reached" in reply.text for reply in replies) == 8
     assert admin_sql("SELECT COUNT(*) AS n FROM Booking WHERE user_id = %s", (user.id,))[0]["n"] == 2
+
+
+# ---------- The numbers for a list of days ----------
+
+@pytest.fixture
+def limits(app):
+    """Call bookings_made as this user."""
+    def read(user, days, booking_id=0):
+        with app.test_request_context():
+            g.user = {"user_id": user.id, "role": "Student"}
+            return bookings_made(days, booking_id)
+    return read
+
+
+def test_one_row_for_every_day(make_user, insert, limits, monday):
+    """The rows are sorted by day. The week can be full on a day without any booking."""
+    user = make_user()
+    for number in (0, 0, 1, 2):
+        insert(user, monday + timedelta(days=number))
+    rows = limits(user, [monday + timedelta(days=number) for number in (7, 3, 0)])
+    assert [(row["day"], row["monday"], row["in_day"], row["in_week"], row["day_full"], row["week_full"])
+            for row in rows] == [(monday, monday, 2, 4, 1, 1),
+                                 (monday + timedelta(days=3), monday, 0, 4, 0, 1),
+                                 (monday + timedelta(days=7), monday + timedelta(days=7), 0, 0, 0, 0)]
+    assert limits(user, []) == []
+
+
+def test_full_is_exactly_what_the_rule_refuses(make_user, book, room, limits, now):
+    """Try three bookings on each of the next six days."""
+    user, friend = make_user(), make_user()
+    refused = 0
+    for number in range(1, 7):
+        day = now.date() + timedelta(days=number)
+        for hour in (9, 12, 15):
+            row = limits(user, [day])[0]
+            reply = book(user, friend, room.id, date=f"{day}", start=f"{hour:02}:00", end=f"{hour + 1:02}:00")
+            if row["day_full"] or row["week_full"]:
+                assert f"The {'daily' if row['day_full'] else 'weekly'} booking limit is reached" in reply.text
+                refused += 1
+            else:
+                assert reply.status_code == 302, (day, hour)
+    assert refused >= 6

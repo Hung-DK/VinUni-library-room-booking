@@ -116,6 +116,34 @@ def booked_with_before():
         LIMIT %s""", (g.user["user_id"], PEOPLE_SHOWN))
 
 
+def bookings_made(days, booking_id=0):
+    """How much of the booking limits has the user used? One row for each day:
+    day, monday, sunday, in_day and in_week (the bookings made on that day and
+    in that week), day_full and week_full. booking_id is not counted: it is the
+    booking that is being edited.
+
+    This only informs the user: sp_check_booking_rules decides, with the same function.
+    """
+    user_id = g.user["user_id"]
+    return query("""
+        WITH days AS (
+            SELECT day, day - INTERVAL WEEKDAY(day) DAY AS monday
+            FROM JSON_TABLE(%s, '$[*]' COLUMNS (day DATE PATH '$')) AS j
+        ), made AS (
+            SELECT day, monday, monday + INTERVAL 6 DAY AS sunday,
+                   fn_bookings_made(%s, day, 1, %s) AS in_day,
+                   fn_bookings_made(%s, monday, 7, %s) AS in_week
+            FROM days
+        )
+        SELECT made.*,
+               in_day >= (SELECT setting_value FROM System_Setting
+                          WHERE setting_key = 'max_bookings_per_day') AS day_full,
+               in_week >= (SELECT setting_value FROM System_Setting
+                           WHERE setting_key = 'max_bookings_per_week') AS week_full
+        FROM made ORDER BY day""",
+        (json.dumps([f"{day:%Y-%m-%d}" for day in days]), user_id, booking_id, user_id, booking_id))
+
+
 # ---------- Search ----------
 
 def find_rooms(start, end, people, amenity_ids):
