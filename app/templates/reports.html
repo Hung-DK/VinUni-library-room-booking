@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui %}
+{% block title %}Reports{% endblock %}
+
+{# One main number, with the same number for the days before #}
+{% macro tile(name, key, format) %}
+<div class="panel tile">
+  <dt>{{ name }}</dt>
+  <dd><strong>{{ format.format(totals[key]) }}</strong>
+    {% if before %}<span class="muted">{{ format.format(before[key]) }} in the {{ days | length }} days before</span>{% endif %}</dd>
+</div>
+{% endmacro %}
+
+{% block content %}
+<h1>Reports</h1>
+<form class="panel mb-4">
+  <div class="row g-3 align-items-end">
+    <div class="col-lg-auto actions">
+      {% for name, start in presets.items() %}
+      <a class="btn {{ 'btn-primary' if last == yesterday and first == [start, earliest] | max else 'btn-outline-primary' }}"
+         href="{{ url_for('reports.index', **{'from': start, 'to': yesterday}) }}">{{ name }}</a>
+      {% endfor %}
+    </div>
+    <div class="col-6 col-lg">
+      <label class="form-label" for="from">From</label>
+      <input class="form-control" type="date" id="from" name="from" value="{{ first }}" min="{{ earliest }}" max="{{ today }}">
+    </div>
+    <div class="col-6 col-lg">
+      <label class="form-label" for="to">To</label>
+      <input class="form-control" type="date" id="to" name="to" value="{{ last }}" min="{{ earliest }}" max="{{ today }}">
+    </div>
+    <div class="col-lg-auto"><button class="btn btn-primary w-100">{{ ui.icon('search') }}Show</button></div>
+  </div>
+</form>
+
+<h2 class="mb-1">{{ first.strftime('%d %B %Y') }} to {{ last.strftime('%d %B %Y') }}: {{ days | length }}
+  day{{ '' if days | length == 1 else 's' }}</h2>
+<p>
+  {%- if first == earliest %}There are no bookings before {{ earliest.strftime('%d %B %Y') }}. {% endif %}
+  {%- if last == today %}Today is not over yet, so its numbers will still change.{% endif %}</p>
+
+<dl class="tiles">
+  {{ tile('Bookings', 'bookings', '{:,}') }}
+  {{ tile('Room time used', 'occupancy', '{:.1f}%') }}
+  {{ tile('No-shows', 'no_show_rate', '{:.1f}%') }}
+  {{ tile('Cancelled', 'cancel_rate', '{:.1f}%') }}
+</dl>
+
+<details class="panel mb-5">
+  <summary>Show the numbers per day</summary>
+  <div class="table-responsive">
+    <table class="table numbers" id="days">
+      <thead><tr><th scope="col">Day</th><th scope="col">Bookings</th><th scope="col">Used</th>
+        <th scope="col">Cancelled</th><th scope="col">No-shows</th><th scope="col">Room time used</th></tr></thead>
+      <tbody>
+        {% for day in days %}
+        <tr><th scope="row">{{ day.usage_date.strftime('%a %d %b') }}</th><td>{{ day.bookings }}</td><td>{{ day.used }}</td>
+          <td>{{ day.cancelled }}</td><td>{{ day.no_shows }}</td><td>{{ '%.1f' | format(day.occupancy) }}%</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</details>
+
+<h2>How the numbers are counted</h2>
+<ul>
+  <li><strong>Used</strong> bookings are the ones with a check-in.</li>
+  <li><strong>Room time used</strong> is the booked time of used bookings, divided by the opening hours of all
+    active rooms. It always uses the rooms and opening hours of today.</li>
+  <li>The rates for <strong>no-shows</strong> and <strong>cancelled</strong> bookings are divided by all bookings,
+    including the cancelled ones.</li>
+</ul>
+{% endblock %}

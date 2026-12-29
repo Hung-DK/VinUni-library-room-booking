@@ -489,6 +489,28 @@ ol.plain li + li { margin-top: 0.6rem; }
 .poster img { width: 100%; max-width: 20rem; }
 .code { font: 700 1.5rem ui-monospace, Consolas, monospace; letter-spacing: 0.15em; }
 
+/* ---------- Reports ---------- */
+
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 1rem;
+}
+
+.tile dt { color: var(--muted); font-weight: 600; }
+.tile dd { margin: 0; }
+.tile strong { display: block; color: var(--navy); font: 700 2rem/1.3 var(--heading-font); }
+
+summary {
+  color: var(--navy);
+  font-weight: 600;
+}
+
+/* A table with a name in the first column, then numbers */
+.numbers { margin: 1rem 0 0; }
+.numbers thead th { color: var(--muted); font-size: 0.9rem; }
+.numbers th:not(:first-child), .numbers td { text-align: right; }
+
 @media print {
   header, footer, .no-print, .alert { display: none; }
   .poster { border: 0; break-after: page; }
@@ -596,6 +618,9 @@ ol.plain li + li { margin-top: 0.6rem; }
   .rooms .state { order: 3; grid-column: 1 / -1; }
   .rooms .bar { order: 4; grid-column: 1 / -1; }
   .rooms .hours > *, .rooms-found .hours > * { grid-column: 1 / -1; }
+
+  .tiles { grid-template-columns: 1fr 1fr; gap: 0.75rem; }
+  .tile strong { font-size: 1.6rem; }
 
   .booking { gap: 0.9rem; }
   .date-block { width: 3.6rem; height: 4.6rem; }
