@@ -1,4 +1,5 @@
 {# Pieces that several booking pages use. #}
+{% import "_ui.html" as ui %}
 
 {% macro time_select(name, label, chosen, times) %}
 <label class="form-label" for="{{ name }}">{{ label }}</label>
@@ -11,26 +12,52 @@
 </select>
 {% endmacro %}
 
-{% macro when_fields(values, choices) %}
-<div class="col-md-4">
+{% macro when_fields(values, choices, date_class='col-md-4', time_class='col-6 col-md-4') %}
+<div class="{{ date_class }}">
   <label class="form-label" for="date">Date</label>
   <input class="form-control" type="date" id="date" name="date" value="{{ values.date }}"
          min="{{ choices.first_date }}" max="{{ choices.last_date }}" required>
 </div>
-<div class="col-6 col-md-4">{{ time_select('start', 'From', values.start, choices.times) }}</div>
-<div class="col-6 col-md-4">{{ time_select('end', 'To', values.end, choices.times) }}</div>
+<div class="{{ time_class }}">{{ time_select('start', 'From', values.start, choices.times) }}</div>
+<div class="{{ time_class }}">{{ time_select('end', 'To', values.end, choices.times) }}</div>
+{% endmacro %}
+
+{% macro people_field(values) %}
+<label class="form-label" for="people">Number of people</label>
+<input class="form-control" type="number" id="people" name="people" min="1" max="100"
+       value="{{ values.people or 2 }}" required>
 {% endmacro %}
 
 {% macro ban_notice(ban_end) %}
 {% if ban_end %}
-<div class="alert alert-warning">You cannot book rooms until
+<div class="alert alert-warning">{{ ui.icon('alert') }}<span>You cannot book rooms until
   {{ ban_end.strftime('%A %d %B, %H:%M') }}, because of repeated no-shows or late cancellations.
-  You can still join other people's bookings.</div>
+  You can still join other people's bookings.</span></div>
 {% endif %}
 {% endmacro %}
 
 {% macro status_badge(status) %}
-{% set colours = {'Confirmed': 'primary', 'CheckedIn': 'success', 'NoShow': 'danger'} %}
-{% set names = {'CheckedIn': 'Checked in', 'NoShow': 'No-show'} %}
-<span class="badge text-bg-{{ colours.get(status, 'secondary') }}">{{ names.get(status, status) }}</span>
+{% set looks = {'Confirmed': ('booked', 'calendar', 'Confirmed'), 'CheckedIn': ('free', 'check', 'Checked in'),
+                'Completed': ('busy', 'check', 'Completed'), 'Cancelled': ('busy', 'cross', 'Cancelled'),
+                'NoShow': ('bad', 'alert', 'No-show')} %}
+{{ ui.status(*looks[status]) }}
+{% endmacro %}
+
+{# One booking. The caller can add buttons below it. #}
+{% macro booking_card(booking) %}
+<div class="panel booking">
+  {{ ui.date_block(booking.start_time) }}
+  <div class="details">
+    <div class="booking-top">
+      <h3>{{ booking.room_name }}</h3>
+      {{ status_badge(booking.status) }}
+    </div>
+    <p class="mb-1"><strong>{{ 'Today, ' if booking.is_today }}{{ booking.start_time.strftime('%H:%M') }}
+      to {{ booking.end_time.strftime('%H:%M') }}</strong>, floor {{ booking.floor }}</p>
+    <p class="mb-1">{{ booking.purpose }}</p>
+    <p class="muted mb-0">Booked by {{ 'you' if booking.is_creator else booking.creator }}
+      {%- if booking.members %}, with {{ booking.members }}{% endif %}</p>
+    {{ caller() }}
+  </div>
+</div>
 {% endmacro %}

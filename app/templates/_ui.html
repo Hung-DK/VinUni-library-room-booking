@@ -1,0 +1,46 @@
+{# Small pieces that many pages use. #}
+
+{% macro icon(name) %}
+<svg class="icon" aria-hidden="true"><use href="{{ url_for('static', filename='img/icons.svg') }}#{{ name }}"></use></svg>
+{%- endmacro %}
+
+{% macro status(kind, icon_name, text) %}
+<span class="status status-{{ kind }}">{{ icon(icon_name) }}{{ text }}</span>
+{%- endmacro %}
+
+{# One room's day, from opening to closing time. Screen readers get the times as text. #}
+{% macro day_bar(plan, room_id) %}
+{% set busy = plan.busy.get(room_id, []) %}
+<svg class="day-bar" role="img" aria-label="
+  {%- for b in busy %}{{ 'Booked ' if loop.first else ', ' }}{{ b.start.strftime('%H:%M') }} to {{ b.end.strftime('%H:%M') }}
+  {%- else %}No bookings{% endfor %}">
+  {% if plan.now is not none %}<rect class="past" width="{{ plan.now }}%" height="100%"/>{% endif %}
+  {% for b in busy %}<rect class="busy" x="{{ b.left }}%" width="{{ b.width }}%" height="100%"/>{% endfor %}
+  {% if plan.chosen %}<rect class="chosen" x="{{ plan.chosen.left }}%" width="{{ plan.chosen.width }}%" height="100%"/>{% endif %}
+  {% for left, name in plan.hours %}<line class="hour" x1="{{ left }}%" x2="{{ left }}%" y2="100%"/>{% endfor %}
+  {% if plan.now is not none %}<line class="now" x1="{{ plan.now }}%" x2="{{ plan.now }}%" y2="100%"/>{% endif %}
+</svg>
+{% endmacro %}
+
+{% macro day_hours(plan) %}
+<svg class="day-hours" aria-hidden="true">
+  {% for left, name in plan.hours %}<text x="{{ left }}%" y="75%">{{ name }}</text>{% endfor %}
+</svg>
+{% endmacro %}
+
+{% macro legend(plan) %}
+<ul class="legend">
+  <li><span class="key key-free"></span>Free</li>
+  <li><span class="key key-busy"></span>Booked</li>
+  {% if plan.chosen %}<li><span class="key key-chosen"></span>Your time</li>{% endif %}
+  {% if plan.now is not none %}<li><span class="key key-now"></span>Now</li>{% endif %}
+</ul>
+{% endmacro %}
+
+{# A blue date block, like the ones on the library website. The date is also written out for screen readers. #}
+{% macro date_block(moment) %}
+<div class="date-block" aria-hidden="true">
+  <span>{{ moment.strftime('%a') }}</span><strong>{{ moment.day }}</strong><span>{{ moment.strftime('%b') }}</span>
+</div>
+<span class="visually-hidden">{{ moment.strftime('%A %d %B %Y') }}</span>
+{% endmacro %}

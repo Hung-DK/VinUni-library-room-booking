@@ -1,51 +1,47 @@
 {% extends "base.html" %}
+{% import "_ui.html" as ui %}
 {% import "bookings/_parts.html" as parts %}
 {% block title %}My bookings{% endblock %}
-
-{% macro details(booking) %}
-<div class="d-flex flex-wrap justify-content-between gap-2">
-  <h3 class="h6 mb-1">{{ booking.room_name }} <span class="fw-normal">(floor {{ booking.floor }})</span></h3>
-  <div>{{ parts.status_badge(booking.status) }}</div>
-</div>
-<p class="mb-1">{{ booking.start_time.strftime('%a %d %b %Y, %H:%M') }} to {{ booking.end_time.strftime('%H:%M') }}</p>
-<p class="mb-1">{{ booking.purpose }}</p>
-<p class="text-body-secondary small mb-0">
-  Booked by {{ 'you' if booking.is_creator else booking.creator }}{% if booking.members %},
-  with {{ booking.members }}{% endif %}</p>
-{% endmacro %}
-
 {% block content %}
-<h1 class="h3 mb-3">My bookings</h1>
+<h1>My bookings</h1>
 {{ parts.ban_notice(ban_end) }}
 
-<h2 class="h5">Upcoming</h2>
+<h2>Upcoming</h2>
 {% if current %}
 <p>Check in from {{ settings.checkin_open_minutes }} minutes before the start. Without a check-in, the room is
   released {{ settings.noshow_grace_minutes }} minutes after the start and the person who booked gets a penalty.</p>
 {% else %}
-<p>Nothing is booked. <a href="{{ url_for('bookings.search') }}">Find a room</a></p>
+<div class="panel panel-sky">
+  <p>You have no upcoming bookings.</p>
+  <a class="btn btn-primary" href="{{ url_for('bookings.search') }}">{{ ui.icon('search') }}Find a room</a>
+</div>
 {% endif %}
 {% for booking in current %}
-<div class="card mb-3"><div class="card-body">
-  {{ details(booking) }}
-  {% if booking.can_change and booking.is_creator %}
-  <div class="d-flex gap-2 mt-3">
-    <a class="btn btn-outline-primary btn-sm" href="{{ url_for('bookings.edit', booking_id=booking.booking_id) }}">Edit</a>
-    <a class="btn btn-outline-danger btn-sm" href="{{ url_for('bookings.cancel', booking_id=booking.booking_id) }}">Cancel</a>
-  </div>
+{% call parts.booking_card(booking) %}
+{% if booking.is_today or (booking.can_change and booking.is_creator) %}
+<div class="actions mt-3">
+  {% if booking.is_today %}
+  <a class="btn btn-primary" href="{{ url_for('bookings.checkin') }}">{{ ui.icon('scan') }}
+    {{ 'Check out' if booking.status == 'CheckedIn' else 'Check in' }}</a>
   {% endif %}
-</div></div>
+  {% if booking.can_change and booking.is_creator %}
+  <a class="btn btn-outline-primary" href="{{ url_for('bookings.edit', booking_id=booking.booking_id) }}">Edit</a>
+  <a class="btn btn-outline-danger" href="{{ url_for('bookings.cancel', booking_id=booking.booking_id) }}">Cancel</a>
+  {% endif %}
+</div>
+{% endif %}
+{% endcall %}
 {% endfor %}
 
 {% if past %}
-<h2 class="h5 mt-4">Past and cancelled</h2>
+<h2 class="mt-5">Past and cancelled</h2>
 {% if past_total > past | length %}
 <p>The latest {{ past | length }} of {{ past_total }}.</p>
 {% endif %}
-<ul class="list-group">
+<div class="past-bookings">
   {% for booking in past %}
-  <li class="list-group-item">{{ details(booking) }}</li>
+  {% call parts.booking_card(booking) %}{% endcall %}
   {% endfor %}
-</ul>
+</div>
 {% endif %}
 {% endblock %}

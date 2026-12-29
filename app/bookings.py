@@ -10,10 +10,11 @@ from datetime import datetime, timedelta
 import mysql.connector
 from flask import (Blueprint, abort, flash, g, redirect, render_template,
                    request, url_for)
-from werkzeug.datastructures import MultiDict
+from werkzeug.datastructures import CombinedMultiDict, MultiDict
 
 from app.auth import role_required
 from app.db import query, user_message
+from app.rooms import day_plan, get_settings, mysql_now, to_minutes
 
 bp = Blueprint("bookings", __name__)
 
@@ -35,21 +36,11 @@ def members_only():
 
 # ---------- Reading and preparing forms ----------
 
-def get_settings():
-    rows = query("SELECT setting_key, setting_value FROM System_Setting")
-    return {row["setting_key"]: row["setting_value"] for row in rows}
-
-
-def form_choices(settings):
+def form_choices(settings, now):
     """The dates and times a form offers. They follow the settings and
     MySQL's clock, so nothing changes here when a librarian changes a rule."""
-    def to_minutes(text):
-        hours, minutes = text.split(":")
-        return int(hours) * 60 + int(minutes)
-
     times = [f"{minute // 60:02}:{minute % 60:02}" for minute in
              range(to_minutes(settings["open_time"]), to_minutes(settings["close_time"]) + 1, 15)]
-    now = query("SELECT NOW() AS now")[0]["now"]
     last_day = now + timedelta(days=int(settings["max_advance_days"]))
     return {"times": times, "now": now, "first_date": f"{now:%Y-%m-%d}",
             "last_date": f"{last_day:%Y-%m-%d}"}
@@ -97,14 +88,15 @@ def active_ban():
 
 @bp.route("/search")
 def search():
-    choices = form_choices(get_settings())
+    settings, now = get_settings(), mysql_now()
+    choices = form_choices(settings, now)
     values = request.args if "date" in request.args else next_free_hour(choices)
     amenity_ids = request.args.getlist("amenity", type=int)
     sort = request.args.get("sort")
     if sort not in SORT_COLUMNS:
         sort = "room_name"
 
-    rooms = None    # None: no search yet. An empty list: nothing found.
+    rooms = plan = None    # None: no search yet. An empty list: nothing found.
     if "date" in request.args:
         try:
             start, end = read_times(values)
@@ -112,15 +104,16 @@ def search():
                           (start, end, request.args.get("people", 1, type=int),
                            json.dumps(amenity_ids)))
             rooms.sort(key=lambda room: room[sort])
+            plan = day_plan(start, settings, now, chosen=(start, end))
         except FormError as problem:
             flash(str(problem), "danger")
         except mysql.connector.Error as error:
             flash(user_message(error), "danger")
 
     amenities = query("SELECT amenity_id, amenity_name FROM Amenity ORDER BY amenity_name")
-    return render_template("bookings/search.html", choices=choices, values=values, rooms=rooms,
+    return render_template("bookings/search.html", choices=choices, values=values, rooms=rooms, plan=plan,
                            amenities=amenities, amenity_ids=amenity_ids, sort=sort,
-                           sort_columns=SORT_COLUMNS, ban_end=active_ban())
+                           sort_columns=SORT_COLUMNS, settings=settings, ban_end=active_ban())
 
 
 # ---------- Book, edit, cancel ----------
@@ -145,12 +138,15 @@ def save_booking(sql, first_values):
 
 def show_booking_form(title, values):
     settings = get_settings()
+    choices = form_choices(settings, mysql_now())
+    # Suggest a time for what the link or form did not fill in
+    values = CombinedMultiDict([values, MultiDict(next_free_hour(choices))])
     # A room that was closed after it was booked is still shown when editing
     rooms = query("SELECT room_id, room_name, floor, capacity FROM Room "
                   "WHERE status = 'Active' OR room_id = %s ORDER BY room_name",
                   (values.get("room_id", type=int),))
     return render_template("bookings/form.html", title=title, values=values, rooms=rooms,
-                           settings=settings, choices=form_choices(settings))
+                           settings=settings, choices=choices)
 
 
 @bp.route("/bookings/new", methods=["GET", "POST"])
@@ -166,7 +162,7 @@ def new():
 def own_booking(booking_id):
     """A booking this user created. Anyone else gets 404."""
     rows = query("""
-        SELECT b.booking_id, b.room_id, r.room_name, b.start_time, b.end_time, b.purpose,
+        SELECT b.booking_id, b.room_id, r.room_name, r.floor, b.start_time, b.end_time, b.purpose,
                b.start_time < NOW() + INTERVAL
                    (SELECT setting_value FROM System_Setting
                     WHERE setting_key = 'late_cancel_minutes') MINUTE AS is_late
@@ -208,17 +204,17 @@ def cancel(booking_id):
 
 # ---------- My bookings ----------
 
-@bp.route("/bookings")
-def index():
+def my_bookings():
+    """The bookings the user created or is a member of, oldest first."""
     user_id = g.user["user_id"]
-    # UNION: the bookings I created, and the ones I am a member of
-    rows = query("""
+    return query("""
         SELECT b.booking_id, r.room_name, r.floor, b.start_time, b.end_time, b.purpose, b.status,
                c.full_name AS creator, b.user_id = %s AS is_creator,
                (SELECT GROUP_CONCAT(u.full_name ORDER BY u.full_name SEPARATOR ', ')
                 FROM Booking_Member m JOIN `User` u ON u.user_id = m.user_id
                 WHERE m.booking_id = b.booking_id) AS members,
                b.status = 'Confirmed' AND b.start_time > NOW() AS can_change,
+               DATE(b.start_time) = CURDATE() AS is_today,
                b.status IN ('Confirmed', 'CheckedIn') AND b.end_time > NOW() AS is_current
         FROM (SELECT booking_id FROM Booking WHERE user_id = %s
               UNION
@@ -227,6 +223,11 @@ def index():
         JOIN Room r ON r.room_id = b.room_id
         JOIN `User` c ON c.user_id = b.user_id
         ORDER BY b.start_time""", (user_id, user_id, user_id))
+
+
+@bp.route("/bookings")
+def index():
+    rows = my_bookings()
     current = [row for row in rows if row["is_current"]]
     past = [row for row in reversed(rows) if not row["is_current"]]
     return render_template("bookings/index.html", current=current,
