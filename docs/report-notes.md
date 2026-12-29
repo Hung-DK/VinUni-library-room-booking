@@ -93,7 +93,6 @@ Measured on 29 Dec 2026, on MySQL 26.7.0 on Hieu's Mac.
 Every field has a label, status is shown in words and not only by colour, and keyboard users can skip the menu. On "My bookings", all text has a contrast of at least 4.5:1.
 
 ### Limitations to mention
-- The search shows free rooms for the chosen time only. It does not suggest other times.
 - "My bookings" shows the latest 20 past bookings.
 - The search does not check the user's own limits or other bookings. The booking procedure does that.
 
@@ -199,3 +198,30 @@ A whole number with 30 digits in an address, for example `/bookings/999...9/edit
 ### Limitations to mention
 - If the opening hours or the number of active rooms change, the room time of older days is calculated with the new values. Exact history would need a table with the old values.
 - The sample data covers only two months, so there is one year and two full comparisons at most.
+
+## Calendar and time savers
+
+### The week calendar on the booking page
+- It shows one room: a column for every day that can be booked, with the booked times, the user's own bookings in all rooms, the current time and the chosen time.
+- A tap on a free place fills in the date, From and To. If the chosen time is not free, the calendar turns it red and a sentence says why.
+- `app/rooms.py` reads all of this in one query. The page draws it as SVG with percentages, like the day bars. `app/static/calendar.js` only draws the chosen time and reads the taps.
+- If the user chooses another room, the script loads only the calendar of that room, not the whole page.
+- Names and purposes of other people's bookings are never sent to the browser.
+- The calendar only shows information. The stored procedure still decides, because somebody else can book in the meantime.
+- Keyboard and screen reader users use the normal date and time fields. Each day has its booked times as text.
+
+### Other time savers
+| Feature | How it works |
+|---|---|
+| Other times if a search finds nothing | Asks `sp_search_rooms` again for times up to 3 hours earlier and later and for the next 7 days, and shows up to five that have a free room. No booking rule is repeated in Python: a time that the procedure refuses is left out |
+| Suggested hour | The booking page starts with the first hour in which the chosen room is free |
+| "To" follows "From" | Changing the start keeps the length of the booking |
+
+### Test results
+| Check | Result |
+|---|---|
+| Calendar compared with the search procedure, for every quarter of an hour of a whole week | 392 of 392 times agree |
+| First and last possible start, at 8 different clock times, for example one second after opening | Correct |
+| Search with nothing to suggest (the slowest case, 32 calls) | 0.17 to 0.34 seconds, on a busy computer |
+
+Found and fixed while testing: during the first minute after a quarter of an hour, the page still offered the time that had just passed.
