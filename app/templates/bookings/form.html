@@ -39,7 +39,7 @@
             <option value="">Choose a room</option>
             {% for room in rooms %}
             <option value="{{ room.room_id }}" {{ 'selected' if room.room_id | string == values.room_id | string }}
-                    data-capacity="{{ room.capacity }}">
+                    data-name="{{ room.room_name }}" data-capacity="{{ room.capacity }}">
               {{ room.room_name }} (floor {{ room.floor }}, up to {{ room.capacity }} people)</option>
             {% endfor %}
           </select>
@@ -87,7 +87,9 @@
           {% endif %}
         </div>
         <div class="col-12 actions">
-          <button class="btn btn-primary">{{ ui.icon('check') }}{{ 'Save changes' if booking else 'Confirm booking' }}</button>
+          {# calendar.js writes the chosen room and time here, because on a phone the calendar is far above #}
+          <p class="fw-semibold w-100 mb-0" id="choice"></p>
+          <button class="btn btn-primary" aria-describedby="choice">{{ ui.icon('check') }}{{ 'Save changes' if booking else 'Confirm booking' }}</button>
           {% if booking %}
           <a class="btn btn-outline-primary" href="{{ back_url }}">Keep it as it was</a>
           {% else %}

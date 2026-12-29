@@ -51,6 +51,9 @@ def test_page_knows_how_many_people_fit_in_each_room(make_user, room, admin_sql)
     """people.js warns if the group is too large for the chosen room."""
     page = form(make_user())
     assert re.search(rf'<option value="{room.id}"[^>]* data-capacity="4"', page)
+    # calendar.js writes the name of the room and the time next to the button
+    assert re.search(rf'<option value="{room.id}"[^>]* data-name="{room.name}"', page)
+    assert 'id="choice"></p>' in page and '<button class="btn btn-primary" aria-describedby="choice">' in page
     count = admin_sql("SELECT COUNT(*) AS n FROM Room WHERE status = 'Active'")[0]["n"]
     assert page.count("data-capacity=") == count
 
