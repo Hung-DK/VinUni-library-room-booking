@@ -119,8 +119,13 @@ def week_plan(room_id, settings, now, made, leave_out=0):
     first = now.replace(hour=0, minute=0, second=0, microsecond=0)
     days = [{"date": day, "blocks": []} for day in bookable_days(settings, now)]
 
-    # Days on which the user has no booking left. This block comes first, so that
-    # the booked times are drawn on top of it.
+    # A closed room is only shown if someone edits a booking that was made before
+    if query("SELECT status FROM Room WHERE room_id = %s", (room_id,))[0]["status"] != "Active":
+        for day in days:
+            day["blocks"].append(block("limit", opens, closes, "This room cannot be booked at the moment"))
+
+    # Days on which the user has no booking left. This block comes before the booked
+    # times, so that they are drawn on top of it. For a librarian, made is empty.
     for day, limits in zip(days, made):
         if limits["day_full"] or limits["week_full"]:
             text = "You have no booking left " + ("in this week" if limits["week_full"] else "on this day")

@@ -277,6 +277,7 @@ def test_a_closed_room_is_not_offered(student, room, admin_sql, tomorrow_at):
     admin_sql("UPDATE Room SET status = 'Inactive' WHERE room_id = %s", (room.id,))
     page = student.client.get(f"/bookings/new?room_id={room.id}").text
     assert room.name not in page and 'class="week"' not in page
-    # But a booking that already exists there can still be opened
+    # A booking that already exists there can still be opened. The calendar then
+    # says on every day why this room is refused.
     page = student.client.get(f"/bookings/{booking_id}/edit").text
-    assert room.name in page and 'class="week"' in page
+    assert room.name in page and page.count("This room cannot be booked at the moment</title>") == 8
