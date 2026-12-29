@@ -59,11 +59,11 @@ h1, h2, h3 {
 
 h1 { font-size: 1.75rem; margin-bottom: 1.25rem; }
 h2 { font-size: 1.2rem; margin-bottom: 0.75rem; }
-h3 { font-size: 1.05rem; margin-bottom: 0.15rem; }
+h3 { font-size: 1rem; margin-bottom: 0.15rem; }
 
 .muted {
   color: var(--muted);
-  font-size: 0.925rem;
+  font-size: 0.9rem;
 }
 
 .icon {
@@ -178,7 +178,7 @@ footer {
   padding-top: 1.25rem;
   padding-bottom: 1.25rem;
   color: var(--muted);
-  font-size: 0.85rem;
+  font-size: 0.9rem;
 }
 
 /* ---------- Bootstrap parts in our colours ---------- */
@@ -476,7 +476,7 @@ footer {
 .day-grid [role="group"] { position: relative; z-index: 2; }
 .place { text-decoration: none; }
 .place rect { fill: transparent; }
-.place text { fill: transparent; font-size: 0.85rem; font-weight: 600; text-anchor: middle; dominant-baseline: central; }
+.place text { fill: transparent; font-size: 0.8rem; font-weight: 600; text-anchor: middle; dominant-baseline: central; }
 .place:hover rect { fill: var(--free); }
 .place:hover text { fill: #fff; }
 
@@ -501,7 +501,7 @@ footer {
               var(--navy) url("img/campus.webp") right 40% / cover;
 }
 
-.hero h1 { color: #fff; font-size: 2.1rem; margin-bottom: 0.35rem; }
+.hero h1 { color: #fff; font-size: 2rem; margin-bottom: 0.35rem; }
 .hero p { color: #fff; }
 .hero .panel { border: 0; }
 
@@ -567,7 +567,7 @@ footer {
   background: var(--navy);
   color: #fff;
   font-family: var(--heading-font);
-  font-size: 0.85rem;
+  font-size: 0.8rem;
   line-height: 1.25;
 }
 
@@ -689,7 +689,7 @@ ol.plain li + li { margin-top: 0.6rem; }
   break-inside: avoid;
 }
 
-.poster h2 { font-size: 2.25rem; }
+.poster h2 { font-size: 2rem; }
 .poster img { width: 100%; max-width: 20rem; }
 .code { font: 700 1.5rem ui-monospace, Consolas, monospace; letter-spacing: 0.15em; }
 
@@ -743,7 +743,7 @@ summary {
 /* A table with a name in the first column, then numbers */
 .numbers { --bs-table-bg: transparent; margin: 0.75rem 0 0; }
 .numbers th, .numbers td { padding: 0.4rem 0.35rem; vertical-align: middle; white-space: nowrap; }
-.numbers thead th { color: var(--muted); font-size: 0.85rem; white-space: normal; overflow-wrap: normal; vertical-align: bottom; }
+.numbers thead th { color: var(--muted); font-size: 0.8rem; white-space: normal; overflow-wrap: normal; vertical-align: bottom; }
 .numbers th:not(:first-child), .numbers td { text-align: right; }
 .numbers a { display: inline-block; margin: -0.4rem 0; padding: 0.7rem 0; }
 .numbers .bar { width: 100%; min-width: 3rem; }
@@ -842,7 +842,7 @@ summary {
     background-image: linear-gradient(rgb(0 43 91 / 0.85), rgb(0 43 91 / 0.85)), url("img/campus.webp");
   }
 
-  .hero h1 { font-size: 1.6rem; }
+  .hero h1 { font-size: 1.5rem; }
   .panel { padding: 1.1rem; }
   .user-bar .container { justify-content: space-between; }
   .brand img { height: 2.6rem; }
@@ -865,7 +865,7 @@ summary {
   .day-grid .day-hours text:nth-child(even), .day-grid tspan { display: none; }      /* 8, 10, 12 and so on */
 
   .tiles { grid-template-columns: 1fr 1fr; gap: 0.75rem; }
-  .tile strong { font-size: 1.6rem; }
+  .tile strong { font-size: 1.5rem; }
   .heat { font-size: 0.75rem; }
   .numbers { font-size: 0.9rem; }
   .numbers .bar { display: none; }      /* the numbers need the space */
@@ -873,7 +873,7 @@ summary {
   .booking { gap: 0.9rem; }
   .past-bookings .details { display: block; }
   .date-block { width: 3.6rem; height: 4.6rem; }
-  .date-block strong { font-size: 1.4rem; }
+  .date-block strong { font-size: 1.5rem; }
 
   .calendar-note { min-height: 3.5rem; }      /* two lines, so that the calendar does not move */
 
