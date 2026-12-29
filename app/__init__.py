@@ -1,5 +1,6 @@
 """Create the Flask app: settings, pages, CSRF protection and error pages."""
 
+import mimetypes
 import os
 from pathlib import Path
 
@@ -55,6 +56,11 @@ def add_security_headers(response):
 
 
 def create_app(env_file=None):
+    # Python on Windows reads file types from the registry, where other programs can
+    # change them. With a wrong type, the browser refuses our scripts and styles.
+    mimetypes.add_type("text/javascript", ".js")
+    mimetypes.add_type("text/css", ".css")
+
     app = Flask(__name__)
     env_file = env_file or os.environ.get("ENV_FILE") or Path(app.root_path).parent / ".env"
     app.config.update(read_settings(env_file))

@@ -8,10 +8,11 @@ import json
 from datetime import datetime, timedelta
 
 import mysql.connector
-from flask import (Blueprint, abort, flash, g, redirect, render_template,
-                   request, url_for)
+from flask import (Blueprint, Response, abort, flash, g, redirect,
+                   render_template, request, url_for)
 from werkzeug.datastructures import CombinedMultiDict, MultiDict
 
+from app import ics
 from app.auth import role_required
 from app.db import query, user_message
 from app.rooms import day_plan, get_settings, mysql_now, to_minutes, week_plan
@@ -22,6 +23,7 @@ bp = Blueprint("bookings", __name__)
 SORT_COLUMNS = {"room_name": "Name", "floor": "Floor", "capacity": "Size"}
 
 PAST_BOOKINGS_SHOWN = 20
+PEOPLE_SHOWN = 8
 
 QUARTER, DAY = timedelta(minutes=15), timedelta(days=1)
 
@@ -98,6 +100,20 @@ def active_ban():
     rows = query("SELECT end_date FROM Ban WHERE user_id = %s "
                  "AND start_date <= NOW() AND end_date > NOW()", (g.user["user_id"],))
     return rows[0]["end_date"] if rows else None
+
+
+def booked_with_before():
+    """The people this user added to their own bookings, the most frequent first.
+    Someone else who added this user is not in the list."""
+    return query("""
+        SELECT u.full_name, u.email
+        FROM Booking b
+        JOIN Booking_Member m ON m.booking_id = b.booking_id
+        JOIN `User` u ON u.user_id = m.user_id
+        WHERE b.user_id = %s AND u.status = 'Active'
+        GROUP BY u.user_id
+        ORDER BY COUNT(*) DESC, MAX(b.start_time) DESC, u.full_name
+        LIMIT %s""", (g.user["user_id"], PEOPLE_SHOWN))
 
 
 # ---------- Search ----------
@@ -202,12 +218,48 @@ def show_booking_form(title, values, booking=None, back_url=None):
     # Suggest a time for what the link or form did not fill in
     values = CombinedMultiDict([values, MultiDict(suggestion or next_hour(choices))])
     return render_template("bookings/form.html", title=title, values=values, rooms=rooms, week=week,
-                           settings=settings, choices=choices, booking=booking, back_url=back_url)
+                           settings=settings, choices=choices, booking=booking, back_url=back_url,
+                           people=booked_with_before())
+
+
+def booking_values(booking):
+    """The values for the booking form that describe this booking."""
+    members = find_members(booking["booking_id"])
+    return MultiDict({
+        "room_id": booking["room_id"], "date": f"{booking['start_time']:%Y-%m-%d}",
+        "start": f"{booking['start_time']:%H:%M}", "end": f"{booking['end_time']:%H:%M}",
+        "purpose": booking["purpose"], "members": "\n".join(row["email"] for row in members)})
+
+
+def next_same_weekday(start, now, days_ahead):
+    """When to suggest the time of an old booking again: on the next same weekday.
+
+    If that is more than days_ahead away, it cannot be booked yet. Then it is
+    the first day on which this time is not over: today or tomorrow.
+    """
+    first = now.replace(hour=start.hour, minute=start.minute, second=0)
+    if first <= now:
+        first += timedelta(days=1)
+    same_weekday = first + timedelta(days=(start.weekday() - first.weekday()) % 7)
+    return same_weekday if same_weekday <= now + timedelta(days=days_ahead) else first
+
+
+def book_again(booking):
+    """The form for a new booking, filled in like an old one. It books nothing yet."""
+    values = booking_values(booking)
+    date = next_same_weekday(booking["start_time"], mysql_now(), int(get_settings()["max_advance_days"]))
+    values["date"] = f"{date:%Y-%m-%d}"
+    if booking["room_status"] != "Active":
+        flash(f"{booking['room_name']} cannot be booked at the moment. Please choose another room.", "warning")
+        values["room_id"] = ""
+    return show_booking_form("Book a room", values)
 
 
 @bp.route("/bookings/new", methods=["GET", "POST"])
 def new():
     if request.method == "GET":
+        if "again" in request.args:
+            return book_again(own_booking(request.args.get("again", type=int)))
         return show_booking_form("Book a room", request.args)
     if save_booking("CALL sp_create_booking(%s, %s, %s, %s, %s, %s)", (g.user["user_id"],)):
         flash("Your room is booked.", "success")
@@ -218,7 +270,7 @@ def new():
 def find_booking(booking_id):
     """One booking with its room and creator, or 404."""
     rows = query("""
-        SELECT b.booking_id, b.user_id, b.room_id, r.room_name, r.floor,
+        SELECT b.booking_id, b.user_id, b.room_id, r.room_name, r.floor, r.status AS room_status,
                b.start_time, b.end_time, b.purpose, b.status, b.created_at,
                c.full_name AS creator, c.email AS creator_email,
                b.status = 'Confirmed' AND b.start_time > NOW() AS can_change,
@@ -248,12 +300,7 @@ def edit_booking(booking, back_url):
             flash("The booking is changed.", "success")
             return redirect(back_url)
         return show_booking_form("Edit booking", request.form, booking, back_url)
-    members = find_members(booking["booking_id"])
-    return show_booking_form("Edit booking", MultiDict({
-        "room_id": booking["room_id"], "date": f"{booking['start_time']:%Y-%m-%d}",
-        "start": f"{booking['start_time']:%H:%M}", "end": f"{booking['end_time']:%H:%M}",
-        "purpose": booking["purpose"], "members": "\n".join(row["email"] for row in members)}),
-        booking, back_url)
+    return show_booking_form("Edit booking", booking_values(booking), booking, back_url)
 
 
 def cancel_booking(booking, back_url):
@@ -288,7 +335,10 @@ def cancel(booking_id):
 # ---------- My bookings ----------
 
 def my_bookings():
-    """The bookings the user created or is a member of, oldest first."""
+    """The bookings the user created or is a member of, oldest first.
+
+    checkin_opens and checkin_closes are the times that sp_check_in uses.
+    """
     user_id = g.user["user_id"]
     return query("""
         SELECT b.booking_id, r.room_name, r.floor, b.start_time, b.end_time, b.purpose, b.status,
@@ -298,6 +348,12 @@ def my_bookings():
                 WHERE m.booking_id = b.booking_id) AS members,
                b.status = 'Confirmed' AND b.start_time > NOW() AS can_change,
                DATE(b.start_time) = CURDATE() AS is_today,
+               b.start_time - INTERVAL
+                   (SELECT setting_value FROM System_Setting
+                    WHERE setting_key = 'checkin_open_minutes') MINUTE AS checkin_opens,
+               b.start_time + INTERVAL
+                   (SELECT setting_value FROM System_Setting
+                    WHERE setting_key = 'noshow_grace_minutes') MINUTE AS checkin_closes,
                b.status IN ('Confirmed', 'CheckedIn') AND b.end_time > NOW() AS is_current
         FROM (SELECT booking_id FROM Booking WHERE user_id = %s
               UNION
@@ -316,6 +372,17 @@ def index():
     return render_template("bookings/index.html", current=current,
                            past=past[:PAST_BOOKINGS_SHOWN], past_total=len(past),
                            settings=get_settings(), ban_end=active_ban())
+
+
+@bp.route("/bookings/<int:booking_id>/calendar.ics")
+def calendar_file(booking_id):
+    """A current booking for the calendar app of its creator or a member."""
+    for booking in my_bookings():
+        if booking["booking_id"] == booking_id and booking["is_current"]:
+            name = f"room-booking-{booking_id}.ics"
+            return Response(ics.write(booking, mysql_now()), mimetype="text/calendar",
+                            headers={"Content-Disposition": f"inline; filename={name}"})
+    abort(404)
 
 
 # ---------- Check in and out ----------

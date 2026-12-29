@@ -54,6 +54,10 @@
     </div>
     <p class="mb-1"><strong>{{ 'Today, ' if booking.is_today }}{{ booking.start_time.strftime('%H:%M') }}
       to {{ booking.end_time.strftime('%H:%M') }}</strong>, floor {{ booking.floor }}</p>
+    {% if booking.is_today and booking.is_current and booking.status == 'Confirmed' %}
+    <p class="mb-1">Check in between {{ booking.checkin_opens.strftime('%H:%M') }} and
+      {{ booking.checkin_closes.strftime('%H:%M') }}</p>
+    {% endif %}
     <p class="mb-1">{{ booking.purpose }}</p>
     <p class="muted mb-0">Booked by {{ 'you' if booking.is_creator else booking.creator }}
       {%- if booking.members %}, with {{ booking.members }}{% endif %}</p>
