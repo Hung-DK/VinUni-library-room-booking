@@ -205,6 +205,8 @@ def test_unknown_rooms(student):
     for value in ("", "abc", "0", "999999999", "99999999999999999999"):
         assert student.client.get(f"/rooms/calendar?room={value}").status_code == 404
     assert student.client.get("/rooms/calendar?room=1&leave_out=abc").status_code == 200
+    for value in ("999999999", "99999999999999999999", "-1"):
+        assert student.client.get(f"/rooms/calendar?room=1&leave_out={value}").status_code == 404
 
 
 # ---------- The suggested time ----------

@@ -170,8 +170,11 @@ def calendar():
     """Only the calendar, not a whole page. calendar.js puts it into the
     booking form when the user chooses another room."""
     room_id = request.args.get("room", type=int)
+    leave_out = request.args.get("leave_out", 0, type=int)
     if not query("SELECT room_id FROM Room WHERE room_id = %s", (room_id,)):
         abort(404)
-    settings, now, leave_out = get_settings(), mysql_now(), request.args.get("leave_out", 0, type=int)
+    if leave_out and not query("SELECT booking_id FROM Booking WHERE booking_id = %s", (leave_out,)):
+        abort(404)
+    settings, now = get_settings(), mysql_now()
     made = bookings_made(bookable_days(settings, now), leave_out)
     return render_template("bookings/_week.html", week=week_plan(room_id, settings, now, made, leave_out))
