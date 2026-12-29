@@ -227,6 +227,14 @@ def test_suggests_an_hour_on_the_chosen_date(student, room, admin_sql, tomorrow_
     assert chosen(student.client.get(f"/bookings/new?room_id={room.id}&date={date}").text) == (date, "09:00", "10:00")
 
 
+def test_suggests_no_hour_in_which_i_am_in_another_room(make_user, room, busy_room, admin_sql, tomorrow_at):
+    creator, member = make_user(), make_user()
+    add_booking(admin_sql, creator, room, tomorrow_at(8), hours=5, members=[member])
+    for user in (creator, member):
+        page = user.client.get(f"/bookings/new?room_id={busy_room}&date={tomorrow_at(0):%Y-%m-%d}").text
+        assert chosen(page)[1] >= "13:00"
+
+
 def test_a_closed_room_is_not_offered(student, room, admin_sql, tomorrow_at):
     booking_id = add_booking(admin_sql, student, room, tomorrow_at(10))
     admin_sql("UPDATE Room SET status = 'Inactive' WHERE room_id = %s", (room.id,))

@@ -62,15 +62,14 @@ def next_hour(choices):
 
 
 def first_free_hour(week, times, date=None):
-    """Suggest the first hour in which this room is free, on this date if there
-    is one. None if there is no such hour."""
+    """Suggest the first hour in which this room is free and the user has no other
+    booking, on this date if there is one. None if there is no such hour."""
     for day in week["days"]:
         if date and date != f"{day['date']:%Y-%m-%d}":
             continue
-        taken = [block for block in day["blocks"] if block["kind"] != "mine"]
         for start, end in zip(times, times[4:]):      # 4 steps of 15 minutes later
             if all(block["end"] <= to_minutes(start) or block["start"] >= to_minutes(end)
-                   for block in taken):
+                   for block in day["blocks"]):
                 return {"date": f"{day['date']:%Y-%m-%d}", "start": start, "end": end}
     return None
 
