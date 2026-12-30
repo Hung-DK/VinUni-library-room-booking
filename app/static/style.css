@@ -391,9 +391,10 @@ footer :focus-visible { outline-color: #fff; }
 .past, .later, .limit { fill: url(#stripes) var(--busy-soft); }      /* from closed_key() in _ui.html */
 #stripes rect { fill: var(--busy-soft); }
 #stripes line { stroke: var(--busy); }
-.day-bar .busy { fill: var(--busy); }
+.day-bar .busy { fill: var(--busy); stroke: #fff; stroke-width: 2; }      /* white between two bookings */
+.day-bar .mine { fill: var(--sky); stroke: var(--blue); }
 .day-bar .chosen { fill: var(--navy); }
-.day-bar .hour { stroke: #fff; stroke-opacity: 0.6; }
+.day-bar .hour { stroke: #fff; }
 .day-bar .now { stroke: var(--red); stroke-width: 3; }
 
 .day-hours {
@@ -445,7 +446,6 @@ footer :focus-visible { outline-color: #fff; }
 .no-booking-left strong, .days .no-booking-left { text-decoration: line-through; }
 .week-name.no-booking-left strong { color: var(--muted); }
 .week-bar .limit, .week-bar .past, .week-bar .later, .week-bar .busy { cursor: not-allowed; }
-.week-bar .mine { fill: var(--sky); stroke: var(--blue); }
 .week-bar .conflict { fill: var(--red); }
 .week-bar text { fill: var(--navy); font-size: 0.75rem; font-weight: 600; text-anchor: middle; dominant-baseline: central; }
 

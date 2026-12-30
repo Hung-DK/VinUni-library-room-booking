@@ -164,8 +164,8 @@ def test_search_draws_the_day(make_user, room, now, insert_booking):
     ten = (now + timedelta(days=1)).replace(hour=10, minute=0, second=0, microsecond=0)
     insert_booking(user, ten)
     row = row_of(room, user.client.get(f"/search?date={ten:%Y-%m-%d}&start=12:00&end=13:00&people=2").text)
-    assert 'aria-label="Booked 10:00 to 10:15"' in row
-    assert '<rect class="busy" x="15.38%" width="1.93%"' in row
+    assert 'aria-label="Booked 10:00 to 10:15 by you"' in row
+    assert '<rect class="busy mine" x="15.38%" width="1.93%"' in row
     assert '<rect class="chosen" x="30.77%" width="7.69%"' in row
 
 

@@ -15,6 +15,10 @@ AMENITIES = """(SELECT GROUP_CONCAT(a.amenity_name ORDER BY a.amenity_name SEPAR
                 FROM Room_Amenity ra JOIN Amenity a ON a.amenity_id = ra.amenity_id
                 WHERE ra.room_id = r.room_id) AS amenities"""
 
+# Is the user in this booking, as its creator or as a member? For a query in which b is the booking.
+IS_MINE = """(b.user_id = %s OR EXISTS (SELECT * FROM Booking_Member m
+              WHERE m.booking_id = b.booking_id AND m.user_id = %s)) AS is_mine"""
+
 
 def get_settings():
     rows = query("SELECT setting_key, setting_value FROM System_Setting")
@@ -70,20 +74,23 @@ def day_plan(day, settings, now, chosen=None, hour_step=2):
     (start, end) the user searched for. Every hour_step hours there is a line.
     """
     first = day.replace(hour=0, minute=0, second=0, microsecond=0)
+    user_id = g.user["user_id"]
+    rows = query(f"SELECT b.room_id, b.start_time, b.end_time, {IS_MINE} FROM Booking b "
+                 "WHERE b.start_time >= %s AND b.start_time < %s "
+                 "AND b.status IN ('Confirmed', 'CheckedIn') ORDER BY b.start_time",
+                 (user_id, user_id, first, first + timedelta(days=1)))
     busy = {}      # room_id -> its bookings on this day, in order
-    for row in query("SELECT room_id, start_time, end_time FROM Booking "
-                     "WHERE start_time >= %s AND start_time < %s "
-                     "AND status IN ('Confirmed', 'CheckedIn') ORDER BY start_time",
-                     (first, first + timedelta(days=1))):
-        busy.setdefault(row["room_id"], []).append(
-            bar_block(row["start_time"], row["end_time"], settings))
+    for row in rows:
+        block = bar_block(row["start_time"], row["end_time"], settings)
+        busy.setdefault(row["room_id"], []).append({**block, "is_mine": row["is_mine"]})
 
     opens, closes = to_minutes(settings["open_time"]), to_minutes(settings["close_time"])
     is_today = now.date() == day.date()
     is_last = (now + timedelta(days=int(settings["max_advance_days"]))).date() == day.date()
     clock = percent(minutes_of(now), settings)
     inside = min(max(clock, 0), 100)      # before the library opens 0, after it closes 100
-    return {"busy": busy, "chosen": bar_block(*chosen, settings) if chosen else None,
+    return {"busy": busy, "has_mine": any(row["is_mine"] for row in rows),
+            "chosen": bar_block(*chosen, settings) if chosen else None,
             "now": clock if is_today and opens <= minutes_of(now) < closes else None,
             "past": inside if is_today else 0,          # everything before this is over
             "later": inside if is_last else 100,        # nothing can start after this yet
@@ -165,9 +172,7 @@ def week_plan(room_id, settings, now, made, leave_out=0):
     # The bookings of this room, and the user's own bookings in every room. The
     # user's own come last, so they are drawn on top.
     user_id = g.user["user_id"]
-    rows = query("SELECT b.room_id, r.room_name, b.start_time, b.end_time, "
-                 "b.user_id = %s OR EXISTS (SELECT * FROM Booking_Member m "
-                 "    WHERE m.booking_id = b.booking_id AND m.user_id = %s) AS is_mine "
+    rows = query(f"SELECT b.room_id, r.room_name, b.start_time, b.end_time, {IS_MINE} "
                  "FROM Booking b JOIN Room r ON r.room_id = b.room_id "
                  "WHERE b.start_time >= %s AND b.start_time < %s "
                  "AND b.status IN ('Confirmed', 'CheckedIn') AND b.booking_id <> %s "

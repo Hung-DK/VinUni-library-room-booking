@@ -16,11 +16,11 @@
     <svg class="day-bar week-bar" role="img" data-date="{{ day.date.strftime('%Y-%m-%d') }}"
          data-name="{{ day.date.strftime('%A %d %B') }}" aria-label="
          {{- day.date.strftime('%A %d %B') }}: {{ day.blocks | map(attribute='text') | join(', ') or 'No bookings' }}">
+      {% for top, name in week.hours %}<line class="hour" x2="100%" y1="{{ top }}%" y2="{{ top }}%"/>{% endfor %}
       {% for block in day.blocks %}
       <rect class="{{ block.kind }}" y="{{ block.top }}%" width="100%" height="{{ block.height }}%"
             data-start="{{ block.start }}" data-end="{{ block.end }}"><title>{{ block.text }}</title></rect>
       {% endfor %}
-      {% for top, name in week.hours %}<line class="hour" x2="100%" y1="{{ top }}%" y2="{{ top }}%"/>{% endfor %}
       {% for block in day.blocks if 'mine' in block.kind %}
       <text x="50%" y="{{ block.top + block.height / 2 }}%">You</text>
       {% endfor %}
@@ -34,6 +34,6 @@
   <li><span class="key key-free"></span>Free: tap to choose</li>
   <li><span class="key key-busy"></span>Booked</li>
   {{ ui.closed_key() }}
-  <li><span class="key key-mine"></span>Your bookings</li>
+  {% if g.user.role != 'Librarian' %}<li><span class="key key-mine"></span>Your bookings</li>{% endif %}
   <li><span class="key key-chosen"></span>Your choice</li>
 </ul>

@@ -146,6 +146,19 @@ def test_all_day_the_name_of_a_room_opens_the_form_with_a_suggestion(make_user, 
     assert re.findall(r"<option selected>(.*?)<", user.client.get(link).text) == ["10:15", "11:15"]
 
 
+def test_own_bookings_have_their_own_colour(make_user, room, day, admin_sql):
+    creator, member, stranger = make_user(), make_user(), make_user()
+    admin_sql("INSERT INTO Booking (user_id, room_id, start_time, end_time, purpose) "
+              "VALUES (%s, %s, %s, %s, 'Group project')",
+              (creator.id, room.id, f"{day:%Y-%m-%d} 10:00", f"{day:%Y-%m-%d} 11:00"))
+    admin_sql("INSERT INTO Booking_Member SELECT booking_id, %s FROM Booking WHERE room_id = %s", (member.id, room.id))
+    for user, colour, label in ((creator, "busy mine", " by you"), (member, "busy mine", " by you"),
+                                (stranger, "busy", "")):
+        page = calendar(user, day)
+        assert f'<rect class="{colour}"' in row_of(room.name, page) and f"Booked 10:00 to 11:00{label}\"" in page
+        assert ("Your bookings" in page) == (user is not stranger)
+
+
 def test_cancelled_bookings_leave_the_room_free(make_user, room, book, day):
     book("10:00", "11:00", "Cancelled")
     assert places(row_of(room.name, calendar(make_user(), day))) == full(*range(8, 21))
