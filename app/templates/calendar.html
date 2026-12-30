@@ -47,7 +47,10 @@
       {% elif plan.later == 0 %}You can book this day from {{ settings.open_time }} today.
       {% elif plan.later < 100 %}For now you can only book start times up to {{ now.strftime('%H:%M') }}
       on this day. Tomorrow the whole day is open.
-      {% elif plan.past < 100 %}Tap a {{ 'room' if time else 'free time' }} to book it.{% endif %}
+      {% elif plan.past < 100 and time %}Tap a room to book it.
+      {# On a phone one hour is too narrow for a finger, so the whole row is one link there #}
+      {% elif plan.past < 100 %}Tap a <span class="d-none d-sm-inline">free time to book it.</span>
+      <span class="d-sm-none">room to choose a time.</span>{% endif %}
     </p>
   </div>
   {{ ui.legend(plan) }}
