@@ -1091,6 +1091,7 @@ summary {
   }
 
   .site-nav .icon { width: 1.4rem; height: 1.4rem; }
+  .hero::after { left: 58%; background-position: right bottom; }      /* only the tower, or it is behind the text */
   .search-bar > .btn { padding-inline: 1rem; }
   .rooms .day-hours tspan { display: none; }      /* 8, 10, 12 instead of 8:00, 10:00, 12:00 */
   .has-nav { padding-bottom: calc(64px + env(safe-area-inset-bottom)); }
