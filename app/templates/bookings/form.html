@@ -38,7 +38,7 @@
         <label class="form-label" for="room_id">Room</label>
         {% if not booking %}
         {# Up here, because the rest of the form gets lost. The rest of the search is only in the address of this page. #}
-        <a href="{{ url_for('bookings.search', _anchor='results', date=values.date,
+        <a class="list-link" href="{{ url_for('bookings.search', _anchor='results', date=values.date,
             start=values.start, end=values.end, people=request.args.get('people'),
             amenity=request.args.getlist('amenity'), sort=request.args.get('sort')) }}">Other free rooms</a>
         {% endif %}
