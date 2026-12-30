@@ -234,12 +234,13 @@ def test_booking_refused_with_a_clear_message(make_user, book, bookings_of, chan
     user, friend = make_user(), make_user()
     response = book(user, friend, **changes)
     assert response.status_code == 200 and message in response.text
+    assert ("is-invalid" in response.text) == ("members" in changes)      # a problem with the group is also beside its field
     assert bookings_of(user) == []
 
 
 def test_wrong_groups_are_refused(make_user, book):
     user, friend, *others = [make_user() for _ in range(5)]
-    assert "each person only once" in book(user, user).text
+    assert re.search('id="members-problem">Add each person only once', book(user, user).text)
     assert "each person only once" in book(user, friend, friend).text
     assert "larger than the room" in book(user, friend, *others).text
 

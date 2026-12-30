@@ -28,6 +28,9 @@ ROOM_PROBLEMS = ["The room is already booked at this time",
                  "The group is larger than the room capacity",
                  "This room is not available for booking"]
 
+# These refusals are about the other people: how the text of the problem begins
+PEOPLE_PROBLEMS = ("Not registered", "Add each person only once", "The group is too small")
+
 PAST_BOOKINGS_SHOWN = 20
 PEOPLE_SHOWN = 8
 ROOMS_SHOWN = 6
@@ -268,6 +271,7 @@ def show_booking_form(title, values, booking=None, back_url=None, problem=None):
     return render_template("bookings/form.html", title=title, values=values, rooms=rooms, room=room,
                            week=week, settings=settings, choices=choices, booking=booking, back_url=back_url,
                            people=booked_with_before(), ban_end=active_ban(), made=made, problem=problem,
+                           people_problem=problem if (problem or "").startswith(PEOPLE_PROBLEMS) else None,
                            instead=other_rooms(problem))
 
 

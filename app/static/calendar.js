@@ -131,8 +131,12 @@ async function loadCalendar() {
 
 roomField.addEventListener("change", loadCalendar);
 // After a refused booking: the rooms that are free at this time
-for (const button of document.querySelectorAll("#free-rooms button")) {
+const freeRooms = document.querySelectorAll("#free-rooms button");
+for (const button of freeRooms) {
   button.addEventListener("click", () => {
+    for (const other of freeRooms) other.removeAttribute("aria-current");
+    button.setAttribute("aria-current", "true");
+    document.querySelector(".alert-danger")?.remove();      // it was about the room before
     roomField.value = button.dataset.room;
     roomField.dispatchEvent(new Event("change"));
   });

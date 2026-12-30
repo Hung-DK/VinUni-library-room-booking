@@ -21,6 +21,8 @@ function showPeople() {
   // Without an @ it is not an address yet: the user is still typing.
   const number = new Set(people.filter((text) => text.includes("@"))).size;
   let text = number === 1 ? "1 person with you" : `${number} people with you`;
+  const searched = Number(peopleCount.dataset.searched);
+  if (number + 1 < searched) text += `. You searched for ${searched} people`;
   const capacity = Number(roomField.selectedOptions[0].dataset.capacity);
   const tooMany = number + 1 > capacity;
   if (tooMany) text += `. This room is only for ${capacity} people, including you.`;

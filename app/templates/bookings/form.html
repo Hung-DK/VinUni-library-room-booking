@@ -58,15 +58,18 @@
              aria-describedby="purpose-help" required>
       <div class="form-text mb-3" id="purpose-help">Rooms are for academic use only. Librarians can see this.</div>
       <label class="form-label" for="members">Other people</label>
-      <textarea class="form-control" id="members" name="members" rows="4"
-                aria-describedby="members-help">{{ values.members }}</textarea>
+      {# If the problem is here, the browser goes to this field #}
+      <textarea class="form-control {{ 'is-invalid' if people_problem }}" id="members" name="members" rows="4"
+                aria-describedby="members-problem members-help" {{ 'autofocus' if people_problem }}>{{ values.members }}</textarea>
+      <div class="invalid-feedback" id="members-problem">{{ people_problem or '' }}</div>
       <div class="form-text" id="members-help">One VinUni email per line, without
         {{ 'the person who booked' if for_librarian else 'your own' }}. A booking needs at least
         {{ settings.min_group_size }} people, including {{ 'that person' if for_librarian else 'you' }}.</div>
       {% if not for_librarian %}
       {# people.js shows this part, because it does not work without JavaScript #}
       <div id="people-tools" hidden>
-        <p class="fw-semibold mt-2 mb-0" id="people-count" aria-live="polite"></p>
+        <p class="fw-semibold mt-2 mb-0" id="people-count" aria-live="polite"
+           data-searched="{{ request.args.get('people') | int }}"></p>
         {% if people %}
         <fieldset class="mt-3">
           <legend class="form-label fs-6">People you booked with before</legend>
