@@ -207,13 +207,15 @@ def test_booking_list_has_pages_that_keep_the_filters(make_user, librarian, room
     user = make_user()
     for number in range(30):
         insert_booking(user, start=now.replace(minute=0, second=0, microsecond=0) + timedelta(days=100 + number))
-    first = librarian.client.get(f"/admin/?from=&to=&room={room.id}").text
+    first_reply = librarian.client.get(f"/admin/?from=&to=&room={room.id}")
+    first = first_reply.text
     assert first.count("/admin/bookings/") == 25 and "30 bookings" in first and "Page 1 of 2" in first
     link = html.unescape(re.search(r'href="(/admin/\?page=2[^"]*)">Next<', first).group(1))
     second = librarian.client.get(link).text
     assert second.count("/admin/bookings/") == 5 and "Page 2 of 2" in second and ">Next<" not in second
     # A page that no longer exists, because the list became shorter: start again
-    assert librarian.client.get(link.replace("page=2", "page=9")).text == first
+    # (Compare what the visitor sees: the hidden token of the forms changes every second.)
+    assert text_of(librarian.client.get(link.replace("page=2", "page=9"))) == text_of(first_reply)
 
 
 @pytest.mark.parametrize("text", ODD_TEXTS)
