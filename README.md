@@ -203,7 +203,7 @@ All members share responsibility for testing, documentation and the final presen
 ├── run.py                # starts the app
 ├── online.py             # starts the app online
 ├── Dockerfile            # the app for the online version
-├── deploy.sh             # puts the last commit online
+├── deploy.sh             # puts the last commit of main online
 ├── requirements.txt
 ├── .env.example          # copy to .env and fill in
 ├── docs/                 # ERD, schema design, notes for the report

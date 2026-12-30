@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Put the last commit online, on Railway. The setup is described in docs/online.md.
+# Put the last commit of main online, on Railway. The setup is described in docs/online.md.
 #
 #   ./deploy.sh app         the web app. The data stays as it is
 #   ./deploy.sh database    MySQL with new sample data. DELETES everything that was entered online
@@ -11,10 +11,10 @@ if [[ "${1:-}" != app && "${1:-}" != database ]]; then
     exit 1
 fi
 
-# Upload a copy with only the committed files, so private files like .env stay on this computer
+# Upload a copy of main. So private files like .env and other branches stay on this computer
 copy="$(mktemp -d)"
 trap 'rm -rf "$copy"' EXIT
-git archive HEAD | tar -x -C "$copy"
+git archive main | tar -x -C "$copy"
 
 if [[ "$1" == app ]]; then
     railway up "$copy" --path-as-root --service app --ci

@@ -23,7 +23,7 @@ It is the same code as on your computer, with these differences:
 
 ## Put a new version online
 
-You need the [Railway command line tool](https://docs.railway.com/cli). Once: `railway login`, and `railway link` in the repository folder. Then `deploy.sh` uploads the last commit. Changes that are not committed stay on your computer.
+You need the [Railway command line tool](https://docs.railway.com/cli). Once: `railway login`, and `railway link` in the repository folder. Then `deploy.sh` uploads the last commit of `main`. Other branches, and changes that are not committed, stay on your computer.
 
 ```bash
 ./deploy.sh app         # the web app. The data stays as it is
