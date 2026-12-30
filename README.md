@@ -136,6 +136,7 @@ Rules are based on the official [VinUni Library Policies for Users](https://poli
 | Database | **MySQL 26.7.0** |
 | Backend | **Python 3 + Flask** (`mysql-connector-python`) |
 | Frontend | **HTML, CSS, Jinja2 templates**, Bootstrap 5 (CSS only), plain JavaScript, Chart.js for the reports |
+| Online version | Railway, Docker, waitress |
 | Tools | MySQL Workbench 26.7.0, Git & GitHub |
 
 ---
@@ -160,6 +161,8 @@ ENV_FILE=test.env ./database/reset_db.sh
 The results, and which test proves which rule, are in [docs/test-results.md](docs/test-results.md).
 
 To measure what the indexes do on 55,000 bookings, run `.venv/Scripts/python database/benchmark.py` (macOS / Linux: `.venv/bin/python`). The results are in [docs/performance.md](docs/performance.md).
+
+The app also runs online, with its own database and made-up people. How it works and how to put a new version online is in [docs/online.md](docs/online.md).
 
 ---
 
@@ -198,6 +201,9 @@ All members share responsibility for testing, documentation and the final presen
 ```
 ├── README.md
 ├── run.py                # starts the app
+├── online.py             # starts the app online
+├── Dockerfile            # the app for the online version
+├── deploy.sh             # puts the last commit online
 ├── requirements.txt
 ├── .env.example          # copy to .env and fill in
 ├── docs/                 # ERD, schema design, notes for the report
@@ -210,6 +216,8 @@ All members share responsibility for testing, documentation and the final presen
 │   ├── views.sql         # views and indexes
 │   ├── security.sql      # MySQL accounts and what each one may do
 │   ├── reset_db.sh       # rebuilds the database from these files
+│   ├── Dockerfile        # MySQL for the online version
+│   ├── start_online.sh   # starts MySQL online, and rebuilds the database after new SQL files
 │   ├── check_seed.sql    # checks the sample data against the rules
 │   └── check_security.py # checks what each account may do
 ├── app/                  # Flask application

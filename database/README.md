@@ -13,6 +13,7 @@ How to build the local database and load sample data.
 | `check_security.py` | Checks what each MySQL account may and may not do. |
 | `reset_db.sh` | Drops the database, recreates it and loads the files above in order. |
 | `generate_seed.py` | Writes `seed.sql`. |
+| `Dockerfile`, `start_online.sh` | MySQL for the [online version](../docs/online.md). They have no use on your own computer. |
 | `discussion-rooms.csv` | The library's 19 group discussion rooms: name, floor, people, TV screens, boards. `generate_seed.py` reads it. |
 
 ## Setup (once)
@@ -75,7 +76,7 @@ Passwords are protected twice. The app turns a password into a scrypt hash, and 
 | `lib_report` | `DB_REPORT_PASSWORD` | Reports page | Read the six reporting views, and nothing else |
 
 - Each account gets its rights from a MySQL role, for example `role_lib_member`.
-- The accounts can only connect from `localhost`, the computer MySQL runs on.
+- The accounts can only connect from `localhost`, the computer MySQL runs on. Only the [online version](../docs/online.md) sets `DB_ACCOUNT_HOST=%`, because the app runs on another computer there.
 - If you add a procedure or view that the app uses, also grant it in `security.sql`. Otherwise the app gets error 1370 (procedure) or 1142 (view).
 - After changing a view or procedure, load it with `reset_db.sh`, not as `lib_admin`. A view uses the rights of the account that created it, and a view created by `lib_admin` fails with error 1356.
 - Accounts belong to the whole MySQL server, so rebuilding or dropping a database does not remove them. To change a password, edit `.env` and run `reset_db.sh`.
