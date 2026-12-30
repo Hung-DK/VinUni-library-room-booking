@@ -17,15 +17,23 @@
         {% if for_librarian %}<p class="muted mb-0">Booked by {{ booking.creator }}</p>{% endif %}
       </div>
     </div>
-    {% if booking.is_late %}
+    {% if booking.cancel_until < booking.now %}
     <div class="alert alert-danger">{{ ui.icon('alert') }}<span>This booking starts in less than
       {{ settings.late_cancel_minutes }} minutes. If you cancel it now, 
       <strong>{{ booking.creator ~ ' gets' if for_librarian else 'you get' }} a penalty</strong>.</span></div>
+    {% elif for_librarian %}
+    <p>{{ booking.creator }} gets no penalty, because the booking starts in more than
+      {{ settings.late_cancel_minutes }} minutes.</p>
     {% else %}
-    <p>There is no penalty if you cancel at least {{ settings.late_cancel_minutes }} minutes before the start.</p>
+    <p>You can cancel without a penalty until
+      <strong>{{ booking.cancel_until.strftime('%A %d %B, %H:%M') }}</strong>.</p>
     {% endif %}
+    {% if for_librarian %}
+    <p>This website sends no messages, so please tell {{ booking.creator }}: {{ booking.creator_email }}</p>
+    {% else %}
     <p class="muted">{{ settings.ban_threshold }} penalties within {{ settings.ban_window_days }} days stop
-      {{ 'someone' if for_librarian else 'you' }} from booking for {{ settings.ban_days }} days.</p>
+      you from booking for {{ settings.ban_days }} days.</p>
+    {% endif %}
     <form method="post" class="actions">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <button class="btn btn-danger">Cancel the booking</button>

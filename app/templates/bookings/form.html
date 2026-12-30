@@ -64,7 +64,8 @@
       <label class="form-label" for="purpose">Purpose</label>
       <input class="form-control" id="purpose" name="purpose" maxlength="255" value="{{ values.purpose }}"
              aria-describedby="purpose-help" required>
-      <div class="form-text mb-3" id="purpose-help">Rooms are for academic use only. Librarians can see this.</div>
+      <div class="form-text mb-3" id="purpose-help">Rooms are for academic use only.
+        {{- ' Librarians can see this.' if not for_librarian }}</div>
       <label class="form-label" for="members">Other people</label>
       {# If the problem is here, the browser goes to this field #}
       <textarea class="form-control {{ 'is-invalid' if people_problem }}" id="members" name="members" rows="4"
@@ -124,7 +125,7 @@
             {% if week.week_full %}{{ ui.status('bad', 'alert', 'Full') }}{% endif %}</p>
           {% endfor %}
           At most {{ settings.max_bookings_per_day }} a day. Bookings you only joined do not count.
-          {{- ' This booking does not count either.' if booking }}</div></li>
+          {{- ' The booking you are changing is not counted here.' if booking }}</div></li>
         <li>{{ ui.icon('scan') }}<span>Check in at the room within {{ settings.noshow_grace_minutes }} minutes of the
           start. Otherwise the room is released and you get a penalty.</span></li>
         {# A rule of the real library, which this app cannot check #}

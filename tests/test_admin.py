@@ -282,7 +282,9 @@ def test_librarian_edits_a_booking(make_user, librarian, room, now, admin_sql, i
     assert post(librarian.client, address, form).location == f"/admin/bookings/{booking_id}"
     row = admin_sql("SELECT * FROM Booking WHERE booking_id = %s", (booking_id,))[0]
     assert (row["user_id"], row["start_time"].hour, row["purpose"]) == (creator.id, 11, "Moved by the library")
-    assert f"The booking is changed: {room.name}, " in librarian.client.get(address).text
+    text = text_of(librarian.client.get(address))
+    assert f"The booking is changed: {room.name}, " in text
+    assert f"Please tell {creator.name}: {creator.email}." in text and "Librarians can see this" not in text
 
     # The rules also apply to librarians
     reply = post(librarian.client, address, {**form, "end": "15:00"})
@@ -293,10 +295,12 @@ def test_librarian_cancels_a_booking(make_user, librarian, admin_sql, insert_boo
     creator = make_user()
     booking_id = insert_booking(creator)
     address = f"/admin/bookings/{booking_id}/cancel"
-    assert "a penalty</strong>" not in librarian.client.get(address).text
+    text = text_of(librarian.client.get(address))
+    assert f"{creator.name} gets no penalty" in text and f"please tell {creator.name}: {creator.email}" in text
     assert post(librarian.client, address).location == f"/admin/bookings/{booking_id}"
     text = text_of(librarian.client.get(f"/admin/bookings/{booking_id}"))
     assert "The booking is cancelled: " in text and "got a penalty" not in text
+    assert f"Please tell {creator.name}: {creator.email}." in text
     last = admin_sql("SELECT * FROM Booking_Log WHERE booking_id = %s ORDER BY log_id DESC LIMIT 1", (booking_id,))[0]
     assert (last["new_status"], last["changed_by"]) == ("Cancelled", librarian.id)
     assert "Only upcoming bookings can be changed" in \

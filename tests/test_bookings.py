@@ -394,14 +394,18 @@ def test_only_the_creator_can_change_a_booking(make_user, book, bookings_of):
     assert "Group project" not in stranger.client.get("/bookings").text
 
 
-def test_early_cancel_has_no_penalty(make_user, book, bookings_of, admin_sql):
+def test_early_cancel_has_no_penalty(make_user, book, bookings_of, admin_sql, tomorrow):
     user, friend = make_user(), make_user()
-    book(user, friend)
+    book(user, friend)                                      # from 10:00
     booking_id = bookings_of(user)[0]["booking_id"]
-    assert "you get a penalty" not in user.client.get(f"/bookings/{booking_id}/cancel").text
+    page = text_of(user.client.get(f"/bookings/{booking_id}/cancel").text)
+    day = datetime.strptime(tomorrow, "%Y-%m-%d")
+    assert f"You can cancel without a penalty until {day:%A %d %B}, 09:30" in page and "you get a penalty" not in page
     assert bookings_of(user)[0]["status"] == "Confirmed"    # opening the page cancels nothing
     post(user.client, f"/bookings/{booking_id}/cancel")
     assert bookings_of(user)[0]["status"] == "Cancelled"
+    page = text_of(user.client.get("/bookings").text)
+    assert "The booking is cancelled: " in page and "Please tell" not in page
     assert admin_sql("SELECT * FROM Penalty WHERE booking_id = %s", (booking_id,)) == []
 
 

@@ -333,17 +333,19 @@ def find_booking(booking_id):
     """One booking with its room and creator, or 404."""
     rows = query("""
         SELECT b.booking_id, b.user_id, b.room_id, r.room_name, r.floor, r.status AS room_status,
-               b.start_time, b.end_time, b.purpose, b.status, b.created_at,
+               b.start_time, b.end_time, b.purpose, b.status,
                c.full_name AS creator, c.email AS creator_email,
                b.status = 'Confirmed' AND b.start_time > NOW() AS can_change,
-               b.start_time < NOW() + INTERVAL
+               b.start_time - INTERVAL
                    (SELECT setting_value FROM System_Setting
-                    WHERE setting_key = 'late_cancel_minutes') MINUTE AS is_late
+                    WHERE setting_key = 'late_cancel_minutes') MINUTE AS cancel_until, NOW() AS now
         FROM Booking b
         JOIN Room r ON r.room_id = b.room_id
         JOIN `User` c ON c.user_id = b.user_id
         WHERE b.booking_id = %s""", (booking_id,))
-    return rows[0] if rows else abort(404)
+    if not rows:
+        abort(404)
+    return rows[0]
 
 
 def find_members(booking_id):
@@ -352,6 +354,14 @@ def find_members(booking_id):
     return query("SELECT u.user_id, u.full_name, u.email FROM Booking_Member m "
                  "JOIN `User` u ON u.user_id = m.user_id "
                  "WHERE m.booking_id = %s ORDER BY u.email", (booking_id,))
+
+
+def say_saved(text, booking):
+    """The green message after a change. This website sends no messages, so a librarian has to
+    tell the person who booked."""
+    if g.user["role"] == "Librarian":
+        text += f" Please tell {booking['creator']}: {booking['creator_email']}."
+    flash(text, "success")
 
 
 def edit_booking(booking, back_url):
@@ -363,7 +373,7 @@ def edit_booking(booking, back_url):
                      (g.user["user_id"], booking["booking_id"]))
     except FormError as error:
         return show_booking_form("Edit booking", request.form, booking, back_url, problem=str(error))
-    flash(f"The booking is changed: {describe(find_booking(booking['booking_id']))}.", "success")
+    say_saved(f"The booking is changed: {describe(find_booking(booking['booking_id']))}.", booking)
     return redirect(back_url)
 
 
@@ -374,7 +384,7 @@ def cancel_booking(booking, back_url):
                                settings=get_settings())
     try:
         query("CALL sp_cancel_booking(%s, %s)", (g.user["user_id"], booking["booking_id"]))
-        flash(f"The booking is cancelled: {describe(booking)}.", "success")
+        say_saved(f"The booking is cancelled: {describe(booking)}.", booking)
     except mysql.connector.Error as error:
         flash(user_message(error), "danger")
     return redirect(back_url)
@@ -383,7 +393,9 @@ def cancel_booking(booking, back_url):
 def own_booking(booking_id):
     """A booking this user created. Anyone else gets 404."""
     booking = find_booking(booking_id)
-    return booking if booking["user_id"] == g.user["user_id"] else abort(404)
+    if booking["user_id"] != g.user["user_id"]:
+        abort(404)
+    return booking
 
 
 @bp.route("/bookings/<int:booking_id>/edit", methods=["GET", "POST"])

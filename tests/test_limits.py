@@ -306,7 +306,7 @@ def test_booking_being_edited_does_not_count(make_user, insert, now):
     insert(user, day, "09:00")
     booking_id = insert(user, day, "12:00", status="Confirmed")
     page = user.client.get(f"/bookings/{booking_id}/edit").text
-    assert " 1 of 4 bookings made" in box(page) and "This booking does not count either." in box(page)
+    assert " 1 of 4 bookings made" in box(page) and "The booking you are changing is not counted here." in box(page)
     assert warnings(page) == []
 
 
