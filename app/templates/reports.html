@@ -19,13 +19,7 @@
 
 {% block content %}
 <h1>Reports</h1>
-<div class="actions mb-3">
-  {% for name, start in presets.items() %}
-  <a class="btn chip" {% if last == yesterday and first == [start, earliest] | max %}aria-current="true"{% endif %}
-     href="{{ url_for('reports.index', **{'from': start, 'to': yesterday}) }}">{{ name }}</a>
-  {% endfor %}
-</div>
-<form class="search-bar mb-4">
+<form class="search-bar">
   <div>
     <label class="form-label" for="from">From</label>
     <input class="form-control" type="date" id="from" name="from" value="{{ first }}" min="{{ earliest }}" max="{{ today }}">
@@ -36,6 +30,12 @@
   </div>
   <button class="btn btn-primary">{{ ui.icon('search') }}Show</button>
 </form>
+<div class="filters">
+  {% for name, start in presets.items() %}
+  <a class="btn chip" {% if last == yesterday and first == [start, earliest] | max %}aria-current="true"{% endif %}
+     href="{{ url_for('reports.index', **{'from': start, 'to': yesterday}) }}">{{ name }}</a>
+  {% endfor %}
+</div>
 
 <h2 class="mb-1">{{ first.strftime('%d %B %Y') }} to {{ last.strftime('%d %B %Y') }}: {{ days | length }}
   day{{ '' if days | length == 1 else 's' }}</h2>

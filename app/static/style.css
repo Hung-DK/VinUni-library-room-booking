@@ -835,8 +835,8 @@ footer :focus-visible { outline-color: #fff; }
 .tick input { width: 1.25rem; height: 1.25rem; accent-color: var(--navy); }
 
 /* A choice to switch on and off. An amenity is a hidden checkbox, and this is its
-   label. A person to add to a booking is a real button with aria-pressed. A quick
-   period of a librarian is a link; the chosen one has aria-current. */
+   label. A person to add to a booking is a real button with aria-pressed. The quick
+   periods of the librarians have aria-current on the chosen one. */
 .chip {
   border: 1px solid var(--edge);
   border-radius: 2rem;
@@ -877,19 +877,21 @@ footer :focus-visible { outline-color: #fff; }
   border-bottom: 1px solid var(--line);
 }
 
-.tabs a {
+.tabs button {
   display: flex;
   align-items: center;
   gap: 0.4rem;
   min-height: 44px;
+  padding: 0;
+  border: 0;
   border-bottom: 3px solid transparent;
+  background: none;
   color: var(--navy);
   font-weight: 600;
-  text-decoration: none;
 }
 
-.tabs a:hover { border-color: var(--edge); }
-.tabs a[aria-current] { border-color: var(--red); }
+.tabs button:hover { border-color: var(--edge); }
+.tabs button[aria-current] { border-color: var(--red); }
 .tabs span { color: var(--muted); font-weight: 400; }
 
 .day-name { margin: 1.5rem 0 0.5rem; }

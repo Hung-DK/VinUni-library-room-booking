@@ -74,8 +74,15 @@ def read_page(sql, conditions, order):
     """
     page = min(max(request.args.get("page", 1, type=int), 1), 10_000)
     where, values = join_conditions(conditions)
-    rows = query(f"{sql} WHERE {where} ORDER BY {order} LIMIT %s OFFSET %s",
-                 (*values, PAGE_SIZE, (page - 1) * PAGE_SIZE))
+
+    def read(number):
+        return query(f"{sql} WHERE {where} ORDER BY {order} LIMIT %s OFFSET %s",
+                     (*values, PAGE_SIZE, (number - 1) * PAGE_SIZE))
+
+    rows = read(page)
+    if not rows and page > 1:       # the list has fewer pages now than when the link was made
+        page = 1
+        rows = read(page)
     total = rows[0]["total"] if rows else 0
     return rows, {"number": page, "last": ceil(total / PAGE_SIZE), "total": total}
 
@@ -96,20 +103,25 @@ def read_day(name, default):
 def index():
     """The bookings of a period. Without dates in the address, it shows today."""
     today = mysql_now().date()
-    first, last = read_day("from", today), read_day("to", today)
+    # The same days as on the reports page: "Last 7 days" ends yesterday
+    periods = {"Today": (today, today), "Next 7 days": (today, today + timedelta(days=6)),
+               "Last 7 days": (today - timedelta(days=7), today - timedelta(days=1)), "All days": (None, None)}
+    # The periods and the tabs are buttons of the form with the filters, so what is chosen there
+    # is sent too. A button counts more than the dates and the status in the form.
+    first, last = periods.get(request.args.get("period")) or (read_day("from", today), read_day("to", today))
     if first and last and first > last:
         first, last = last, first
     filters = {"from": first or "", "to": last or "",
                "room": request.args.get("room", type=int),
-               "status": request.args.get("status"),
+               "status": request.args.get("tab", request.args.get("status")),
                "person": request.args.get("person", "").strip()}
     if filters["status"] not in BOOKING_STATUSES:
         filters["status"] = ""
     conditions = []
     if first:
         conditions.append(("b.start_time >= %s", (first,)))
-    if last:        # all of the last day, so until the next one begins
-        conditions.append(("b.start_time < %s + INTERVAL 1 DAY", (last,)))
+    if last:        # all of the last day
+        conditions.append(("b.start_time <= TIMESTAMP(%s, '23:59:59')", (last,)))
     if filters["room"]:
         conditions.append(("b.room_id = %s", (filters["room"],)))
     if filters["person"]:
@@ -132,15 +144,12 @@ def index():
         FROM Booking b
         JOIN Room r ON r.room_id = b.room_id
         JOIN `User` c ON c.user_id = b.user_id""",
-        conditions, "b.start_time, r.room_name" if first else "b.start_time DESC, r.room_name")
+        conditions, f"{'' if first else 'DATE(b.start_time) DESC, '}b.start_time, r.room_name")
     # The list has one part for every day: groupby() puts neighbours with the same day together
     days = [(day, list(rows)) for day, rows in groupby(bookings, key=lambda row: row["start_time"].date())]
     rooms = query("SELECT room_id, room_name FROM Room ORDER BY room_name")
-    # The same days as on the reports page: "Last 7 days" ends yesterday
-    presets = {"Today": (today, today), "Next 7 days": (today, today + timedelta(days=6)),
-               "Last 7 days": (today - timedelta(days=7), today - timedelta(days=1)), "All days": ("", "")}
     return render_template("admin/bookings.html", days=days, page=page, filters=filters,
-                           first=first, last=last, today=today, presets=presets, rooms=rooms,
+                           first=first, last=last, today=today, periods=periods, rooms=rooms,
                            statuses=BOOKING_STATUSES, counts=counts)
 
 
