@@ -86,12 +86,20 @@ def calendar():
                   "WHERE status = 'Active' ORDER BY floor, room_name")
     length = form_choices(settings, now)["steps"] * QUARTER
     last = now + timedelta(days=int(settings["max_advance_days"]))
+    groups = {"Free": [], "Free for a shorter time": [], "Booked": []} if time else {}      # title -> its rooms
     for room in rooms:
         bookings = plan["busy"].get(room["room_id"], [])
         room["places"] = [bar_block(start, end, settings) for start, end
                           in free_places(bookings, opens, closes, now, last, length)]
+        title, room["place"] = f"Floor {room['floor']}", None      # all day: the booking form suggests a time
         if time:
-            room["is_free"], room["until"] = free_or_booked(bookings, time, closes)
-    return render_template("calendar.html", rooms=rooms, plan=plan, settings=settings, now=now, days=days,
-                           day=day, hours=hours, time=time, closes=closes, ban_end=active_ban(),
+            is_free, room["until"] = free_or_booked(bookings, time, closes)
+            title = "Booked"
+            if is_free:
+                title = "Free" if room["until"] >= chosen[1] else "Free for a shorter time"
+            # The chosen time, or the first free time after it
+            room["place"] = next((place for place in room["places"] if place["start"] >= time), None)
+        groups.setdefault(title, []).append(room)
+    return render_template("calendar.html", rooms=rooms, groups=groups, plan=plan, settings=settings, now=now,
+                           days=days, day=day, hours=hours, time=time, closes=closes, ban_end=active_ban(),
                            made=bookings_made(days))

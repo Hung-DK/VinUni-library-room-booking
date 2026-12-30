@@ -6,6 +6,7 @@ from datetime import timedelta
 
 import mysql.connector
 import pytest
+from conftest import text_of
 
 
 @pytest.fixture
@@ -137,6 +138,14 @@ def test_a_free_time_opens_the_filled_in_form(make_user, room, book, day):
     assert re.findall(r"<option selected>(.*?)<", page) == ["11:30", "12:30"]
 
 
+def test_all_day_the_name_of_a_room_opens_the_form_with_a_suggestion(make_user, room, book, day):
+    book("08:00", "10:15")
+    user = make_user()
+    link = link_of(room.name, calendar(user, day))
+    assert link == f"/bookings/new?room_id={room.id}&date={day:%Y-%m-%d}"
+    assert re.findall(r"<option selected>(.*?)<", user.client.get(link).text) == ["10:15", "11:15"]
+
+
 def test_cancelled_bookings_leave_the_room_free(make_user, room, book, day):
     book("10:00", "11:00", "Cancelled")
     assert places(row_of(room.name, calendar(make_user(), day))) == full(*range(8, 21))
@@ -181,7 +190,8 @@ def test_everything_is_drawn_in_the_right_place(make_user, room, book, day, sett
 @pytest.mark.parametrize("bookings, title, until, link", [
     ([], "Free", "closing", "&start=14:00&end=15:00"),
     ([("13:00", "14:00")], "Free", "closing", "&start=14:00&end=15:00"),
-    ([("14:15", "15:00")], "Free", "14:15", "&start=14:00&end=14:15"),
+    ([("14:15", "15:00")], "Free for a shorter time", "14:15", "&start=14:00&end=14:15"),
+    ([("15:00", "16:00")], "Free", "15:00", "&start=14:00&end=15:00"),
     # The room is booked: the link suggests the first free time after it
     ([("14:00", "15:00")], "Booked", "15:00", "&start=15:00&end=16:00"),
     ([("13:15", "14:30"), ("15:00", "16:00")], "Booked", "14:30", "&start=14:30&end=15:00"),
@@ -196,13 +206,16 @@ def test_free_or_booked_at_two(make_user, room, book, day, bookings, title, unti
     assert not places(page), "at one time, the whole row is one link"
 
 
-def test_counts_the_free_rooms(make_user, room, book, day, admin_sql):
+def test_counts_the_rooms_that_are_free_for_the_whole_hour(make_user, room, book, day, admin_sql):
     rooms = admin_sql("SELECT COUNT(*) AS n FROM Room WHERE status = 'Active'")[0]["n"]
     user = make_user()
-    page = calendar(user, day, "14:00")
-    free = int(re.search(rf"(\d+) of {rooms} rooms are free at 14:00\.", page).group(1))
-    book("14:00", "14:15")
-    assert f"{free - 1} of {rooms} rooms are free at 14:00." in calendar(user, day, "14:00")
+
+    def free():
+        text = text_of(calendar(user, day, "14:00"))
+        return int(re.search(rf"(\d+) of {rooms} rooms are free from 14:00 to 15:00\.", text).group(1))
+    before = free()
+    book("14:45", "15:15")
+    assert free() == before - 1
 
 
 def test_agrees_with_the_room_search_for_the_whole_week(make_user, admin_sql, now):

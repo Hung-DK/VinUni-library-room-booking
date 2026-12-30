@@ -39,7 +39,8 @@
     <h2 class="mb-1">{{ 'Today, ' if day == now }}{{ day.strftime('%A %d %B') }}{% if time %}, {{ time.hour }}:00{% endif %}</h2>
     <p class="mb-0">
       {% if plan.past == 100 %}The library is closed for today. Please choose another day.
-      {% elif time %}{{ rooms | selectattr('is_free') | list | length }} of {{ rooms | length }} rooms are free at {{ time.hour }}:00.
+      {% elif time %}{{ groups['Free'] | length }} of {{ rooms | length }} rooms are free from
+      {{ time.strftime('%H:%M') }} to {{ plan.chosen.end.strftime('%H:%M') }}.
       {% else %}Open from {{ settings.open_time }} to {{ settings.close_time }}.{% endif %}
       {# A booking may start at most max_advance_days times 24 hours from now, so the last day opens during today #}
       {% if not can_book %}Tap a room to see its bookings.
@@ -53,19 +54,18 @@
 </div>
 
 {# All day: one list for each floor. At one time: first the free rooms, then the booked ones. #}
-{% for key, group in (rooms | groupby('is_free') | reverse if time else rooms | groupby('floor')) %}
-<h3 class="mb-2">{{ ('Free' if key else 'Booked') if time else 'Floor ' ~ key }}</h3>
+{% for title, group in groups.items() if group %}
+<h3 class="mb-2">{{ title }}</h3>
 <ul class="day-grid">
   <li class="hours">{{ ui.day_hours(plan) }}</li>
   {% for room in group %}
   <li>
     <div class="name">
       {% if can_book %}
-      {# The chosen time, or the first free time after it. All day: the booking form suggests a time. #}
-      {% set place = room.places | selectattr('start', 'ge', time) | first | default(none) if time %}
       <a class="stretched-link" aria-label="Book {{ room.room_name }}" href="
-        {{- url_for('bookings.new', room_id=room.room_id, date=date, start=place and place.start.strftime('%H:%M'),
-                    end=place and place.end.strftime('%H:%M')) }}">{{ room.room_name }}</a>
+        {{- url_for('bookings.new', room_id=room.room_id, date=date,
+                    start=room.place and room.place.start.strftime('%H:%M'),
+                    end=room.place and room.place.end.strftime('%H:%M')) }}">{{ room.room_name }}</a>
       {% else %}
       <a class="stretched-link" aria-label="Bookings of {{ room.room_name }}"
          href="{{ url_for('admin.index', room=room.room_id, **{'from': date, 'to': date}) }}">{{ room.room_name }}</a>
