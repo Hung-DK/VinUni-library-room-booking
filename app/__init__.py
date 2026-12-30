@@ -30,7 +30,8 @@ ERROR_TEXT = {
 def read_settings(env_file):
     """Read the settings, and refuse to start if one is empty or still the example."""
     # interpolate=False: a $ in a password is just a character
-    values = dotenv_values(env_file, interpolate=False)
+    # Online there is no .env file: the host passes the settings as environment variables.
+    values = dotenv_values(env_file, interpolate=False) or os.environ
     missing = [name for name in SETTINGS
                if not values.get(name) or values[name].startswith("change-me")]
     if missing:

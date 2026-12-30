@@ -290,6 +290,20 @@ def test_a_page_shares_its_connections_and_closes_them(make_user, monkeypatch):
         assert not any(connection.is_connected() for _, connection in opened)
 
 
+def test_app_reads_the_settings_of_the_host_when_there_is_no_env_file(app, monkeypatch, tmp_path):
+    for name in SETTINGS:
+        monkeypatch.setenv(name, app.config[name])
+    other = create_app(tmp_path / "no-such.env")
+    assert other.config["DB_NAME"] == app.config["DB_NAME"]
+    assert other.test_client().get("/login").status_code == 200
+
+
+def test_env_file_wins_over_the_settings_of_the_host(monkeypatch):
+    """So the tests can never reach another database because of a variable in the terminal."""
+    monkeypatch.setenv("DB_NAME", "library_room_booking")
+    assert create_app(TEST_ENV).config["DB_NAME"].endswith("_test")
+
+
 def test_app_does_not_read_the_setup_account(app):
     assert "DB_USER" not in app.config and "DB_PASSWORD" not in app.config
 
