@@ -243,6 +243,15 @@ def test_far_away_dates_and_unknown_ids(librarian):
             assert librarian.client.get(f"/admin/{page}/{number}").status_code == 404, (page, number)
 
 
+def test_pages_about_one_thing_link_back_to_their_list(make_user, librarian, room, now, insert_booking):
+    user, day = make_user(), f"{now + timedelta(days=1):%Y-%m-%d}"
+    for page, its_list in [(f"/admin/bookings/{insert_booking(user)}", f"/admin/?from={day}&to={day}"),
+                           (f"/admin/users/{user.id}", "/admin/users"), (f"/admin/rooms/{room.id}", "/admin/rooms"),
+                           ("/admin/rooms/new", "/admin/rooms"), ("/admin/rooms/qr", "/admin/rooms"),
+                           ("/admin/amenities", "/admin/rooms")]:
+        assert f'class="list-link" href="{its_list}"' in html.unescape(librarian.client.get(page).text), page
+
+
 def test_booking_page_shows_everything(make_user, librarian, room, admin_sql, insert_booking):
     creator, member = make_user(), make_user()
     booking_id = insert_booking(creator, member, purpose="<b>Thesis</b>")
@@ -481,6 +490,19 @@ def test_user_filters(make_user, librarian, ban):
         page = librarian.client.get(f"/admin/users?person={user.email}{filters}").text
         assert (f"/admin/users/{user.id}" in page) == found, filters
         assert ("Banned until" in page) == (user is banned)
+
+
+def test_user_list_never_says_banned_and_active(make_user, librarian, ban, admin_sql):
+    user, banned = make_user(), make_user()
+    ban(banned)
+
+    def statuses(person):
+        text = text_of(librarian.client.get(f"/admin/users?person={person.email}")).split("1 user ")[1]
+        return [status for status in ("Banned until", "Active", "Inactive") if status in text]
+
+    assert statuses(user) == ["Active"] and statuses(banned) == ["Banned until"]
+    admin_sql("UPDATE `User` SET status = 'Inactive' WHERE user_id IN (%s, %s)", (user.id, banned.id))
+    assert statuses(user) == ["Inactive"] and statuses(banned) == ["Banned until", "Inactive"]
 
 
 def test_role_and_status_apply_at_once(make_user, librarian):
