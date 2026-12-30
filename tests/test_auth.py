@@ -9,6 +9,7 @@ from conftest import PASSWORD, TEST_ENV, log_in, new_email, post
 
 from app import SETTINGS, create_app
 from app.auth import password_matches
+from app.db import connect
 
 STUDENT = "student.demo@vinuni.edu.vn"
 STAFF = "staff.demo@vinuni.edu.vn"
@@ -265,6 +266,28 @@ def test_app_connects_before_the_first_page(start_with):
     when it starts. That is why a wrong password stops it there."""
     with pytest.raises(mysql.connector.Error, match="Access denied"):
         start_with("DB_MEMBER_PASSWORD", "wrong")
+
+
+def test_a_page_shares_its_connections_and_closes_them(make_user, monkeypatch):
+    """Opening a connection is the slow part, above all online: about 60 to 100 ms. The report page
+    has 13 queries. Only a procedure, like the search for free rooms, gets its own connection."""
+    student, librarian, opened = make_user(), make_user("Librarian"), []
+
+    def connect_and_remember(account):
+        connection = connect(account)
+        opened.append((account, connection))
+        return connection
+    monkeypatch.setattr("app.db.connect", connect_and_remember)
+
+    for user, url, code, accounts in [
+            (student, "/bookings", 200, ["member"]),
+            (student, "/bookings/999999999", 404, ["member"]),
+            (student, "/search?date=2030-01-01&start=10:00&end=11:00", 200, ["member", "member"]),
+            (librarian, "/admin/reports/", 200, ["librarian", "member", "report"])]:
+        opened.clear()
+        assert user.client.get(url).status_code == code
+        assert sorted(account for account, _ in opened) == accounts
+        assert not any(connection.is_connected() for _, connection in opened)
 
 
 def test_app_does_not_read_the_setup_account(app):

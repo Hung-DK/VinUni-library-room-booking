@@ -10,7 +10,7 @@ from flask_wtf.csrf import CSRFProtect
 from werkzeug.exceptions import HTTPException
 
 from app import admin, auth, bookings, home, reports, rooms
-from app.db import connect
+from app.db import close_connections, connect
 
 # The settings the app uses. DB_USER and DB_PASSWORD are left out on purpose:
 # that account is for setup only, so the app never even reads its password.
@@ -85,6 +85,7 @@ def create_app(env_file=None):
     CSRFProtect(app)   # every POST needs the token from our own form
 
     app.after_request(add_security_headers)
+    app.teardown_appcontext(close_connections)
 
     # Also covers unexpected errors: Flask logs them and turns them into a 500.
     app.register_error_handler(HTTPException, show_error)

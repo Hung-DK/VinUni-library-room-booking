@@ -56,15 +56,29 @@ def run(connection, sql, values=()):
 
 
 def query(sql, values=(), account=None):
-    """Run one statement on its own connection.
+    """Run one statement and return its rows.
 
-    A new connection takes about 3 ms. Reusing one is not safe: in one of the
-    driver's two modes, the statement after sp_create_booking fails.
+    All statements of one page share a connection: opening one takes longer than a query, and
+    online ten times longer than on your own computer. Only a procedure gets its own connection:
+    in one of the driver's two modes, the statement after sp_create_booking fails.
     """
-    connection = connect(account or current_account())
+    account = account or current_account()
+    if not sql.startswith("CALL"):
+        connections = g.setdefault("connections", {})
+        if account not in connections:
+            connections[account] = connect(account)
+        return run(connections[account], sql, values)
+
+    connection = connect(account)
     try:
         return run(connection, sql, values)
     finally:
+        connection.close()
+
+
+def close_connections(error=None):
+    """Flask calls this when a page is finished, also after an error."""
+    for connection in g.pop("connections", {}).values():
         connection.close()
 
 
