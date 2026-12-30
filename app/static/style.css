@@ -735,7 +735,7 @@ footer :focus-visible { outline-color: #fff; }
 }
 
 /* Facts between thin red lines, as on the room pages of VinUni's campus guide */
-.sheet { margin: 0 0 1.5rem; border-top: 1px solid var(--red); }
+.sheet { margin: 0; border-top: 1px solid var(--red); }
 
 .sheet > div {
   display: grid;
@@ -745,9 +745,9 @@ footer :focus-visible { outline-color: #fff; }
   border-bottom: 1px solid #ecc3c5;
 }
 
-.sheet dt { color: var(--red); font-weight: 600; }
+.sheet dt { color: var(--navy); font-weight: 600; }
 .sheet dd { margin: 0; }
-.panel > .room-plan { border-radius: var(--bs-border-radius); }
+.sheet + .room-plan { margin-top: 1.5rem; border-radius: var(--bs-border-radius); }
 
 .next-steps { margin: 0; padding: 0; list-style: none; }
 .next-steps li + li { margin-top: 1.75rem; padding-top: 1.75rem; border-top: 1px solid var(--line); }
@@ -939,7 +939,7 @@ ol.plain li + li { margin-top: 0.6rem; }
 }
 
 .poster h2 { font-size: 2rem; }
-.poster .sheet { margin: 0; text-align: left; }
+.poster .sheet { text-align: left; }
 .poster img { width: 100%; max-width: 20rem; }
 .code { font: 700 1.5rem ui-monospace, Consolas, monospace; letter-spacing: 0.15em; }
 
@@ -1093,6 +1093,7 @@ summary {
   .site-nav .icon { width: 1.4rem; height: 1.4rem; }
   .hero::after { left: 58%; background-position: right bottom; }      /* only the tower, or it is behind the text */
   .search-bar > .btn { padding-inline: 1rem; }
+  .sheet + .room-plan { display: none; }          /* so that "What happens next" comes earlier */
   .rooms .day-hours tspan { display: none; }      /* 8, 10, 12 instead of 8:00, 10:00, 12:00 */
   .has-nav { padding-bottom: calc(64px + env(safe-area-inset-bottom)); }
   :target, :focus { scroll-margin-bottom: 80px; }

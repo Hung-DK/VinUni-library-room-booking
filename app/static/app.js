@@ -23,6 +23,17 @@ window.addEventListener("pageshow", () => {
 // The Print button on the QR code page.
 document.querySelector("[data-print]")?.addEventListener("click", () => window.print());
 
+// "Copy details" on the page after booking, to paste them into a chat. The newer way,
+// navigator.clipboard, only works on https and localhost, so not on a phone in our network.
+const copyButton = document.querySelector("#copy");
+if (copyButton) {
+  copyButton.hidden = false;
+  copyButton.addEventListener("click", () => {
+    getSelection().selectAllChildren(document.querySelector("#details"));
+    copyButton.textContent = document.execCommand("copy") ? "Copied" : "Press Ctrl+C";
+  });
+}
+
 // "Show password" on the pages to log in and to register
 const showPassword = document.querySelector("#show-password input");
 if (showPassword) {

@@ -88,6 +88,7 @@ def test_page_after_booking_says_what_happens_next(make_user, room, tomorrow, bo
     assert f"With {friend.name}" in page and "between 09:40 and 10:05" in page and "you get a penalty" in page
     assert f"Cancel until {day:%A %d %B}, 09:15 to avoid a penalty" in page
 
+    assert f'id="details">{room.name}, {day:%A %d %B}, 10:00 to 11:00</p>' in user.client.get(address).text      # to copy
     links = [f"{address}/calendar.ics", f"{address}/edit", f"{address}/cancel"]
     assert [link in user.client.get(address).text for link in links] == [True, True, True]
     assert [link in friend.client.get(address).text for link in links] == [True, False, False]
@@ -108,7 +109,9 @@ def test_page_after_booking_is_only_for_a_booking_that_has_not_started(make_user
     assert user.client.get(f"/bookings/{started}").location == "/bookings"
     cancelled = book(user, friend).location
     post(user.client, f"{cancelled}/cancel")
-    assert user.client.get(cancelled).status_code == 404
+    # The Back button leads here after cancelling. The calendar file is gone.
+    assert user.client.get(cancelled).location == "/bookings"
+    assert user.client.get(f"{cancelled}/calendar.ics").status_code == 404
 
 
 def test_back_to_search_shows_the_same_search_again(make_user, room, tomorrow, admin_sql):

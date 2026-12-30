@@ -427,10 +427,12 @@ def my_bookings():
     return bookings
 
 
-def current_booking(booking_id):
-    """One booking that is not over yet, for its creator or a member. Anyone else gets 404."""
-    return next((row for row in my_bookings() if row["booking_id"] == booking_id and row["is_current"]),
-                None) or abort(404)
+def my_booking(booking_id):
+    """One booking, for its creator or a member. Anyone else gets 404."""
+    for booking in my_bookings():
+        if booking["booking_id"] == booking_id:
+            return booking
+    abort(404)
 
 
 def next_booking():
@@ -451,8 +453,8 @@ def index():
 @bp.route("/bookings/<int:booking_id>")
 def booked(booking_id):
     """The page after booking a room: what is booked, and what happens next."""
-    booking = current_booking(booking_id)
-    if not booking["can_change"]:       # it has started, so there is nothing to say about "next"
+    booking = my_booking(booking_id)
+    if not booking["can_change"]:       # it has started or is cancelled: there is no "next"
         return redirect(url_for("bookings.index"))
     return render_template("bookings/booked.html", booking=booking)
 
@@ -460,8 +462,11 @@ def booked(booking_id):
 @bp.route("/bookings/<int:booking_id>/calendar.ics")
 def calendar_file(booking_id):
     """The booking as a file for the user's own calendar app."""
+    booking = my_booking(booking_id)
+    if not booking["is_current"]:
+        abort(404)
     name = f"room-booking-{booking_id}.ics"
-    return Response(ics.write(current_booking(booking_id), mysql_now()), mimetype="text/calendar",
+    return Response(ics.write(booking, mysql_now()), mimetype="text/calendar",
                     headers={"Content-Disposition": f"inline; filename={name}"})
 
 

@@ -9,7 +9,7 @@
 <div class="hero">
   <div class="container">
     <h1 class="d-flex align-items-center"><span class="done">{{ ui.icon('check') }}</span>Your room is booked</h1>
-    <p class="mb-0">{{ booking.room_name }}, {{ day }}, {{ times }}</p>
+    <p class="mb-0" id="details">{{ booking.room_name }}, {{ day }}, {{ times }}</p>
   </div>
 </div>
 {% endblock %}
@@ -41,6 +41,8 @@
         <div class="actions">
           <a class="btn btn-primary" href="{{ url_for('bookings.calendar_file', booking_id=booking.booking_id) }}">
             {{- ui.icon('calendar') }}Add to calendar</a>
+          {# app.js shows this button, because it does not work without JavaScript #}
+          <button class="btn btn-outline-primary" type="button" id="copy" hidden>Copy details</button>
           <a class="btn btn-outline-primary" href="{{ url_for('bookings.index') }}">All my bookings</a>
         </div>
       </li>
