@@ -37,6 +37,13 @@ def form(user, url="/bookings/new"):
     return reply.text
 
 
+def test_form_knows_for_how_many_people_the_search_was(make_user):
+    """people.js says so if the group has another size."""
+    user = make_user()
+    for query, number in [("", 0), ("?people=4", 4), ("?people=x", 0)]:
+        assert f'data-searched="{number}"' in form(user, f"/bookings/new{query}"), query
+
+
 def test_most_frequent_people_first_then_the_latest(make_user, booked):
     user, often, long_ago, recent = [make_user() for _ in range(4)]
     booked(user, often, long_ago, days_ago=9)

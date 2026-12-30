@@ -38,15 +38,6 @@ def insert_booking(admin_sql, room, now):
 
 
 @pytest.fixture
-def ban(admin_sql):
-    def insert(user, days=7):
-        admin_sql("INSERT INTO Ban (user_id, start_date, end_date, reason) VALUES "
-                  "(%s, NOW() - INTERVAL 8 DAY, NOW() - INTERVAL 8 DAY + INTERVAL %s DAY, '3 penalties')",
-                  (user.id, 8 + days))
-    return insert
-
-
-@pytest.fixture
 def all_settings(admin_sql):
     """The settings as a form. They are put back after the test."""
     rows = admin_sql("SELECT setting_key, setting_value FROM System_Setting")

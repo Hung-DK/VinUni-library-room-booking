@@ -360,12 +360,11 @@ def test_only_the_creator_can_book_again(client, make_user, old_booking):
     assert log_in(client, "student.demo@vinuni.edu.vn", url=login).location == link
 
 
-def test_no_book_again_for_current_bookings_or_a_banned_user(make_user, add_booking, old_booking, admin_sql):
+def test_no_book_again_for_current_bookings_or_a_banned_user(make_user, add_booking, old_booking, ban):
     user = make_user()
     add_booking(user)
     assert "Book again" not in user.client.get("/bookings").text
     old_booking(user, status="Cancelled")
     assert user.client.get("/bookings").text.count(">Book again<") == 1
-    admin_sql("INSERT INTO Ban (user_id, start_date, end_date, reason) "
-              "VALUES (%s, NOW(), NOW() + INTERVAL 1 DAY, 'Test')", (user.id,))
+    ban(user)
     assert "Book again" not in user.client.get("/bookings").text

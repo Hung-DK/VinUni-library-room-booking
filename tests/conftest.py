@@ -116,6 +116,16 @@ def setting(admin_sql):
 
 
 @pytest.fixture
+def ban(admin_sql):
+    """Ban a user from booking, for this number of days from now. -1: until yesterday."""
+    def insert(user, days=7):
+        admin_sql("INSERT INTO Ban (user_id, start_date, end_date, reason) VALUES "
+                  "(%s, NOW() - INTERVAL 8 DAY, NOW() - INTERVAL 8 DAY + INTERVAL %s DAY, '3 penalties')",
+                  (user.id, 8 + days))
+    return insert
+
+
+@pytest.fixture
 def open_all_day(setting):
     setting("open_time", "00:00")
     setting("close_time", "23:59")

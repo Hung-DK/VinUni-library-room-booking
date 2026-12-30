@@ -230,7 +230,8 @@ def test_booking_refused_with_a_clear_message(make_user, book, bookings_of, chan
     user, friend = make_user(), make_user()
     response = book(user, friend, **changes)
     assert response.status_code == 200 and message in response.text
-    assert ("is-invalid" in response.text) == ("members" in changes)      # a problem with the group is also beside its field
+    # A problem with the group is also beside its field, and the page opens there
+    assert ("is-invalid" in response.text) == ("autofocus" in response.text) == ("members" in changes)
     assert bookings_of(user) == []
 
 
@@ -343,6 +344,7 @@ def test_edit(make_user, book, bookings_of, admin_sql):
     booking_id = bookings_of(user)[0]["booking_id"]
     page = user.client.get(f"/bookings/{booking_id}/edit").text
     assert "<option selected>10:00" in page and friend.email in page and 'value="Group project"' in page
+    assert "Other free rooms" not in page       # that link leads to a new booking
 
     reply = book(user, other, url=f"/bookings/{booking_id}/edit", start="10:15", end="12:00", purpose="New plan")
     assert reply.location == "/bookings"

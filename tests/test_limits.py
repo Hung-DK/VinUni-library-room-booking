@@ -254,21 +254,33 @@ def test_full_day_is_named(make_user, insert, now, setting, address):
     assert warnings(user.client.get(address.format(day)).text) == [text]
 
 
-def test_no_book_buttons_that_lead_to_a_refusal(make_user, insert, now, setting):
+def book_links(user, address):
+    return re.findall(r'href="/bookings/new\?[^"]+', user.client.get(address).text)
+
+
+def test_no_book_buttons_that_lead_to_a_refusal(make_user, insert, now, setting, open_all_day):
     """For today and tomorrow all bookings are used, but not for the day after."""
-    setting("open_time", "00:00")
-    setting("close_time", "23:59")
     setting("max_bookings_per_week", "10")
     user, days = make_user(), [now.date() + timedelta(days=number) for number in range(3)]
     for day in (days[0], days[0], days[1], days[1]):
         insert(user, day)
 
-    def book_links(address):
-        return re.findall(r'href="/bookings/new\?[^"]+', user.client.get(address).text)
     for day in days:
         for address in (CALENDAR, CALENDAR + "&time=23:00", SEARCH.replace("10:00", "23:00").replace("11:00", "23:45")):
-            assert (book_links(address.format(day)) != []) == (day == days[2]), (address, day)
-    assert not any("date=" in link for link in book_links("/")), "the home page offers times for today"
+            assert (book_links(user, address.format(day)) != []) == (day == days[2]), (address, day)
+    assert not any("date=" in link for link in book_links(user, "/")), "the home page offers times for today"
+
+
+def test_no_book_buttons_in_a_full_week_or_during_a_ban(make_user, insert, now, setting, ban):
+    setting("max_bookings_per_week", "1")
+    user, banned, day = make_user(), make_user(), now.date() + timedelta(days=1)
+    insert(user, day)
+    ban(banned)
+    for address in (CALENDAR, SEARCH):
+        assert book_links(make_user(), address.format(day)) != [], address
+        assert book_links(user, address.format(day)) == book_links(banned, address.format(day)) == [], address
+    # On the home page, the cards of a banned user have no buttons
+    assert "btn-soft" in user.client.get("/").text and "btn-soft" not in banned.client.get("/").text
 
 
 def test_calendar_crosses_out_full_days(make_user, insert, now):
