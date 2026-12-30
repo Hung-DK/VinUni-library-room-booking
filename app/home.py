@@ -31,8 +31,7 @@ def index():
         bookings = plan["busy"].get(room["room_id"], [])
         room["is_free"] = room["room_status"] == "Available"
         room["free_until"] = next((b["start"] for b in bookings if b["start"] > now), None)
-        places = free_places(bookings, opens, closes, now, closes, length)
-        room["times"] = [(start, end) for start, end in places if end - start == length][:TIMES_SHOWN]
+        room["times"] = free_places(bookings, opens, closes, now, closes, length, shortest=length)[:TIMES_SHOWN]
     return render_template("home.html", rooms=rooms, plan=plan, settings=settings, choices=choices,
                            values=next_hour(choices),
                            next_booking=None if g.user["role"] == "Librarian" else next_booking(),
@@ -52,15 +51,16 @@ def free_or_booked(bookings, moment, closes):
     return True, closes
 
 
-def free_places(bookings, opens, closes, first, last, length):
+def free_places(bookings, opens, closes, first, last, length, shortest=timedelta(0)):
     """The free times to tap on: in every hour one, which starts at the first quarter
-    that is free. It ends after length, or when the room is not free any more.
+    that is free. It ends after length, or when the room is not free any more. With
+    shortest, a quarter only counts if the room stays free for this long.
     A booking can start after first and until last."""
     places = {}      # hour -> (start, end)
     start = opens
     while start < closes:
         is_free, until = free_or_booked(bookings, start, closes)
-        if is_free and first < start <= last and start.hour not in places:
+        if is_free and until - start >= shortest and first < start <= last and start.hour not in places:
             places[start.hour] = (start, min(start + length, until))
         start += QUARTER
     return list(places.values())

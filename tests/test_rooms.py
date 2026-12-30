@@ -3,10 +3,12 @@
 import csv
 import html
 import re
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 import pytest
 from conftest import ROOT
+
+from app.home import free_places
 
 
 @pytest.fixture
@@ -74,7 +76,7 @@ def test_home_shows_a_room_in_use(make_user, room, now, open_all_day, insert_boo
 
 
 def test_home_offers_the_next_free_times(make_user, room, now, open_all_day, insert_booking):
-    """In every hour the first quarter that is free, if the room stays free for one hour."""
+    """In every hour the first quarter from which the room is free for one hour."""
     if now.hour == 23:
         pytest.skip("too close to midnight for this test")
     user = make_user()
@@ -83,10 +85,10 @@ def test_home_offers_the_next_free_times(make_user, room, now, open_all_day, ins
         insert_booking(user, start)
     first_of_hour = {}
     for start in (quarter(now, more=number) for number in range(2, 96)):
-        if start.date() == now.date() and start not in taken:
+        in_this_hour = [other for other in taken if start <= other < start + timedelta(hours=1)]
+        if start.date() == now.date() and start.hour < 23 and not in_this_hour:
             first_of_hour.setdefault(start.hour, start)
-    expected = [f"{start:%H:%M}" for start in first_of_hour.values()
-                if start.hour < 23 and not any(start < other < start + timedelta(hours=1) for other in taken)]
+    expected = [f"{start:%H:%M}" for start in first_of_hour.values()]
     row = row_of(room, user.client.get("/").text)
     links = re.findall(r'aria-label="Book ([^"]+)"\s+href="([^"]+)">(\d\d:\d\d)</a>', row)
     assert [time for *_, time in links] == expected[:3]
@@ -94,6 +96,23 @@ def test_home_offers_the_next_free_times(make_user, room, now, open_all_day, ins
         assert name.startswith(f"{room.name}, {time} to ")
         form = user.client.get(html.unescape(address)).text
         assert f'value="{room.id}" selected' in form and f"<option selected>{time}</option>" in form
+
+
+@pytest.mark.parametrize("bookings, expected", [
+    ([], ["08:00", "09:00", "10:00"]),
+    # At 10:00 only 15 minutes are free. But a whole hour is free from 10:30 on
+    ([(8, 10), (10.25, 10.5)], ["10:30", "11:00", "12:00"]),
+    ([(8, 19.75), (20.75, 21)], ["19:45"]),
+    ([(8, 20.25)], [])])
+def test_a_free_hour_can_begin_at_every_quarter(bookings, expected):
+    """With fixed times, so that this test is the same at every time of the day."""
+    def at(hour):
+        return datetime(2026, 12, 30) + timedelta(hours=hour)
+    busy = [{"start": at(start), "end": at(end)} for start, end in bookings]
+    hour = timedelta(hours=1)
+    places = free_places(busy, at(8), at(21), at(7), at(21), hour, shortest=hour)
+    assert [f"{start:%H:%M}" for start, _ in places][:3] == expected
+    assert all(end - start == hour for start, end in places)
 
 
 def test_home_says_when_no_time_is_left_today(make_user, room, now, setting):
