@@ -213,6 +213,14 @@ def test_the_search_starts_with_the_smallest_group(make_user, setting, url):
     assert 'min="3"' in field and 'value="3"' in field
 
 
+def test_the_first_search_is_for_the_smallest_group(make_user, room, setting):
+    """If the form shows 5 people, a room for 4 people is not in the list."""
+    client = make_user().client
+    assert room.name in client.get("/search").text
+    setting("min_group_size", "5")
+    assert room.name not in client.get("/search").text
+
+
 def test_page_shows_this_week_and_next_week(make_user, insert, monday):
     user, friend = make_user(), make_user()
     insert(user, monday)

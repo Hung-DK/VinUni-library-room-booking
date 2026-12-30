@@ -193,7 +193,7 @@ def search():
     nearest = []
     try:
         start, end = read_times(values)
-        wanted = start, end, request.args.get("people", 1, type=int), amenity_ids
+        wanted = start, end, request.args.get("people", int(settings["min_group_size"]), type=int), amenity_ids
         rooms = find_rooms(*wanted)
         rooms.sort(key=lambda room: room[sort])
         plan = day_plan(start, settings, now, chosen=(start, end))
