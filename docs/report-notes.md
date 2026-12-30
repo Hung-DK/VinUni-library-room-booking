@@ -480,7 +480,7 @@ On the Mac, 15 pages together went from 792 ms to 380 ms.
 |---|---|
 | All tests on a second MySQL 26.7.0 with the settings of the online version: case-sensitive table names like on Linux, accounts that may connect from anywhere, 64 MB cache | 439 of 439 passed |
 | All tests with the driver's other mode (pure Python) | 438 of 438 passed, before the last test was added |
-| Inside the online server: log in with the three demo accounts, open the pages, register, book and cancel | No errors. A student who opens a librarian page gets "403" |
+| Inside the online server: log in with the three demo accounts, open the pages, register, book and cancel | No errors. The staff account gets "403" on a librarian page |
 | QR codes online | They open the https address of the online version |
 | The event that closes expired bookings | It runs: no expired booking was still open |
 | New data and a new app, uploaded directly after each other | The app waited for MySQL. Both were ready after 90 seconds |
