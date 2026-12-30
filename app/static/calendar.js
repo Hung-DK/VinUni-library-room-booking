@@ -27,7 +27,8 @@ function openingHours() {
   return [Number(week.dataset.opens), Number(week.dataset.closes)];
 }
 
-function showChoice() {
+// whenFree is what to say if nothing is in the way
+function showChoice(whenFree = "This time is free") {
   const from = toMinutes(startField.value);
   const to = toMinutes(endField.value);
   if (from >= to) say("The end must be after the start.", true);
@@ -43,15 +44,19 @@ function showChoice() {
     chosen.setAttribute("height", `${100 * (to - from) / (closes - opens)}%`);
 
     // What is in the way? For "later" only the start counts, see week_plan() in rooms.py.
+    const isDuring = (block) => block.start < to && block.end > from;
     const problems = [
-      ...blocksOf(day, ".limit, .past, .busy, .mine").filter((block) => block.start < to && block.end > from),
+      ...blocksOf(day, ".limit, .past, .busy").filter(isDuring),
       ...blocksOf(day, ".later").filter((block) => block.start < from),
     ].map((block) => block.text);
     if (from < opens || to > closes) problems.push("The library is closed at this time");
     if (to - from > longest) problems.push(`A booking can take at most ${longest} minutes`);
     chosen.classList.toggle("conflict", problems.length > 0);
-    say(`${day.dataset.name}, ${startField.value} to ${endField.value}. `
-      + `${problems.join(". ") || "This time is free"}.`, problems.length > 0);
+    // Two rooms at the same time are allowed, so the user's own booking in another room is only a hint
+    const hints = blocksOf(day, ".mine:not(.busy)").filter(isDuring)
+      .map((block) => `${block.text}, is at the same time`);
+    const texts = problems.length > 0 ? problems : [whenFree, ...hints];
+    say(`${day.dataset.name}, ${startField.value} to ${endField.value}. ${texts.join(". ")}.`, problems.length > 0);
   }
   // The same in the summary next to the button, below the name of the room
   chosenRoom.textContent = roomField.selectedOptions[0].dataset.name ?? "";
@@ -66,7 +71,7 @@ calendar.addEventListener("click", (event) => {
   const box = day.getBoundingClientRect();
   const clicked = opens + (closes - opens) * (event.clientY - box.top) / box.height;
 
-  const taken = blocksOf(day, ".limit, .past, .busy");
+  const taken = blocksOf(day, ".limit, .past, .busy, .mine");
   const blocked = [...taken, ...blocksOf(day, ".later")]
     .find((block) => block.start <= clicked && block.end > clicked);
   if (blocked) {
@@ -95,14 +100,12 @@ calendar.addEventListener("click", (event) => {
   startField.value = start;
   endField.value = end;
   limitEnd();
-  showChoice();
-  if (length < wantedLength) {      // the next click tries the wanted length again
-    say(`${day.dataset.name}, ${start} to ${end}. Only ${length} minutes are free from here.`, true);
-  }
+  // The next click tries the wanted length again
+  showChoice(length < wantedLength ? `Only ${length} minutes are free from here` : undefined);
 });
 
 for (const field of [dateField, startField, endField]) {
-  field.addEventListener("change", showChoice);
+  field.addEventListener("change", () => showChoice());
 }
 
 // The room whose calendar is on the page. At first it is the one the server chose.

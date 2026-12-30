@@ -21,8 +21,9 @@
       <rect class="{{ block.kind }}" y="{{ block.top }}%" width="100%" height="{{ block.height }}%"
             data-start="{{ block.start }}" data-end="{{ block.end }}"><title>{{ block.text }}</title></rect>
       {% endfor %}
+      {# Only one "You" for two bookings at the same time #}
       {% for block in day.blocks if 'mine' in block.kind %}
-      <text x="50%" y="{{ block.top + block.height / 2 }}%">You</text>
+      {% if loop.first or loop.previtem.end <= block.start %}<text x="50%" y="{{ block.top + block.height / 2 }}%">You</text>{% endif %}
       {% endfor %}
       {% if loop.first and week.now is not none %}<line class="now" x2="100%" y1="{{ week.now }}%" y2="{{ week.now }}%"/>{% endif %}
       <rect class="chosen" width="100%" height="0"/>

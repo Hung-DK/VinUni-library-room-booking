@@ -3,6 +3,7 @@
 import html
 import re
 from datetime import timedelta
+from types import SimpleNamespace
 
 import mysql.connector
 import pytest
@@ -45,8 +46,8 @@ def minutes(moment):
 
 
 def is_free(blocks, start, end):
-    """The decision of calendar.js, written again in Python, without the user's own bookings
-    in other rooms. These tests do not run calendar.js. The times are in minutes."""
+    """The decision of calendar.js, written again in Python. The user's own bookings in other
+    rooms are only a hint. These tests do not run calendar.js. The times are in minutes."""
     return not any(begin < start if kind == "later" else begin < end and stop > start
                    for kind, begin, stop, _ in blocks if kind != "mine")
 
@@ -118,6 +119,13 @@ def add_booking(admin_sql, user, room, start, hours=1, status="Confirmed", membe
     for member in members:
         admin_sql("INSERT INTO Booking_Member (booking_id, user_id) VALUES (%s, %s)", (booking_id, member.id))
     return booking_id
+
+
+def test_one_label_for_two_of_my_bookings_at_the_same_time(student, room, busy_room, admin_sql, tomorrow_at):
+    for other_room, start, labels in ((room.id, 10, 1), (busy_room, 10.5, 1), (room.id, 12, 2)):
+        add_booking(admin_sql, student, SimpleNamespace(id=other_room), tomorrow_at(start))
+        page = student.client.get(f"/rooms/calendar?room={room.id}").text
+        assert len(re.findall(r"<text [^>]*>You</text>", page)) == labels, start
 
 
 @pytest.fixture
