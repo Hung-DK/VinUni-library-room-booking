@@ -37,15 +37,12 @@ if (showPassword) {
   showPassword.form.addEventListener("submit", () => show(false));
 }
 
-// "From" and "To" dates of the librarians. If a period would end before it starts, the other
-// date moves along. A year before 2000 is one that somebody is still typing.
+// "From" and "To" dates of the librarians. If "From" is after "To", "To" moves along, but only
+// when the cursor leaves the field: while somebody types a date, it is another one for a moment.
 const firstDay = document.querySelector("#from");
 const lastDay = document.querySelector("#to");
-firstDay?.addEventListener("change", () => {
-  if (lastDay.value > "2000" && lastDay.value < firstDay.value) lastDay.value = firstDay.value;
-});
-lastDay?.addEventListener("change", () => {
-  if (lastDay.value > "2000" && lastDay.value < firstDay.value) firstDay.value = lastDay.value;
+firstDay?.addEventListener("blur", () => {
+  if (lastDay.value && lastDay.value < firstDay.value) lastDay.value = firstDay.value;
 });
 
 // "From" and "To" times on the search form and the booking form
