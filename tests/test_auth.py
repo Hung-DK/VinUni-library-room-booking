@@ -313,6 +313,18 @@ def test_online_version_protects_the_login_and_stays_out_of_search_engines(monke
     assert "Secure" in cookie and "HttpOnly" in cookie and "SameSite=Lax" in cookie
 
 
+def test_online_version_waits_until_mysql_is_ready(app, monkeypatch):
+    answers = [mysql.connector.Error("Can't connect"), mysql.connector.Error("Can't connect"), app]
+
+    def answer():
+        if isinstance(answers[0], Exception):
+            raise answers.pop(0)
+        return answers[0]
+    monkeypatch.setattr("online.create_app", answer)
+    monkeypatch.setattr("online.time.sleep", lambda seconds: None)
+    assert online.create_app_when_mysql_is_ready() is app and answers == [app]
+
+
 def test_app_does_not_read_the_setup_account(app):
     assert "DB_USER" not in app.config and "DB_PASSWORD" not in app.config
 

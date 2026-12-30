@@ -1,8 +1,22 @@
 """Start the app online. The Dockerfile runs this file. On your own computer, use run.py."""
 
 import os
+import time
+
+import mysql.connector
 
 from app import create_app
+
+
+def create_app_when_mysql_is_ready():
+    """With new sample data, MySQL needs about a minute to start. The app must not give up."""
+    for _ in range(60):
+        try:
+            return create_app()
+        except mysql.connector.Error as error:
+            print("Waiting for MySQL:", error, flush=True)
+            time.sleep(3)
+    return create_app()
 
 
 def add_online_headers(response):
@@ -12,7 +26,7 @@ def add_online_headers(response):
 
 
 def create_online_app():
-    app = create_app()
+    app = create_app_when_mysql_is_ready()
     app.config["SESSION_COOKIE_SECURE"] = True      # send the login cookie only over https
     app.after_request(add_online_headers)
     return app
