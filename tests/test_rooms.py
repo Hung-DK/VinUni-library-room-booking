@@ -82,7 +82,7 @@ def test_home_offers_the_next_free_times(make_user, room, now, open_all_day, ins
     user = make_user()
     taken = [quarter(now, more=1), quarter(now, more=3)]       # the 15 minutes between them are free
     for start in taken:
-        insert_booking(user, start)
+        insert_booking(make_user(), start)
     first_of_hour = {}
     for start in (quarter(now, more=number) for number in range(2, 96)):
         in_this_hour = [other for other in taken if start <= other < start + timedelta(hours=1)]

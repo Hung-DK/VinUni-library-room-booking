@@ -199,7 +199,8 @@ def box(page):
 
 
 def warnings(page):
-    return [text_of(part) for part in re.findall(r'<div class="alert alert-warning">(.*?)</div>', page, re.S)]
+    return [text_of(part).replace(" .", ".")       # the space comes from the end of a link
+            for part in re.findall(r'<div class="alert alert-warning">(.*?)</div>', page, re.S)]
 
 
 def dates(monday):
@@ -244,6 +245,7 @@ def test_full_week_is_easy_to_notice(make_user, insert, monday, now, address):
                               "the limit is 4 a week, and you have made 4. "
                               f"The next day you can book is {next_monday:%A %d %B}."]
     assert warnings(user.client.get("/").text) == warnings(page)       # the home page, about today
+    assert f'href="/calendar?day={next_monday}">{next_monday:%A %d %B}</a>' in page
     assert warnings(user.client.get(address.format(next_monday)).text) == []
     if address == FORM:
         assert f"This week, {dates(monday)} 4 of 4 bookings made Full" in box(page)
@@ -260,6 +262,23 @@ def test_full_day_is_named(make_user, insert, now, setting, address):
         f"{text} The next day you can book is {day + timedelta(days=1):%A %d %B}."]
     setting("max_advance_days", "1")        # there is no later day
     assert warnings(user.client.get(address.format(day)).text) == [text]
+
+
+def test_no_book_buttons_that_lead_to_a_refusal(make_user, insert, now, setting):
+    """For today and tomorrow all bookings are used, but not for the day after."""
+    setting("open_time", "00:00")
+    setting("close_time", "23:59")
+    setting("max_bookings_per_week", "10")
+    user, days = make_user(), [now.date() + timedelta(days=number) for number in range(3)]
+    for day in (days[0], days[0], days[1], days[1]):
+        insert(user, day)
+
+    def book_links(address):
+        return re.findall(r'href="/bookings/new\?[^"]+', user.client.get(address).text)
+    for day in days:
+        for address in (CALENDAR, CALENDAR + "&time=23:00", SEARCH.replace("10:00", "23:00").replace("11:00", "23:45")):
+            assert (book_links(address.format(day)) != []) == (day == days[2]), (address, day)
+    assert not any("date=" in link for link in book_links("/")), "the home page offers times for today"
 
 
 def test_calendar_crosses_out_full_days(make_user, insert, now):

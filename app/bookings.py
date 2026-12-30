@@ -129,6 +129,13 @@ def active_ban():
     return rows[0]["end_date"] if rows else None
 
 
+def has_booking_left(date, ban_end, made):
+    """Can the user book another room on this date, for example "2026-12-31"? If not, the pages
+    leave out their Book buttons. made is what bookings_made() in rooms.py returns."""
+    full = [f"{day['day']}" for day in made if day["day_full"] or day["week_full"]]
+    return not ban_end and date not in full
+
+
 def booked_with_before():
     """The people this user added to their own bookings, the most frequent first.
     Someone else who added this user is not in the list."""
@@ -208,10 +215,11 @@ def search():
         problem = user_message(error)
 
     amenities = query("SELECT amenity_id, amenity_name FROM Amenity ORDER BY amenity_name")
+    ban_end, made = active_ban(), bookings_made(bookable_days(settings, now))
     return render_template("bookings/search.html", choices=choices, values=values, rooms=rooms, plan=plan,
                            problem=problem, nearest=nearest, amenities=amenities, amenity_ids=amenity_ids, sort=sort,
-                           sort_columns=SORT_COLUMNS, settings=settings, ban_end=active_ban(),
-                           made=bookings_made(bookable_days(settings, now)))
+                           sort_columns=SORT_COLUMNS, settings=settings, ban_end=ban_end, made=made,
+                           can_book=has_booking_left(values["date"], ban_end, made))
 
 
 # ---------- Book, edit, cancel ----------

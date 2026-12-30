@@ -56,7 +56,8 @@
   You cannot book another room on {{ day.day.strftime('%A %d %B') }}:
   the limit is {{ settings.max_bookings_per_day }} a day, and you have made {{ day.in_day }}.
   {% endif %}
-  {% if next %}The next day you can book is {{ next.day.strftime('%A %d %B') }}.{% endif %}</span></div>
+  {% if next %}The next day you can book is
+  <a href="{{ url_for('home.calendar', day=next.day) }}">{{ next.day.strftime('%A %d %B') }}</a>.{% endif %}</span></div>
 {% endfor %}
 {% endmacro %}
 

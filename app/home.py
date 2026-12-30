@@ -6,7 +6,7 @@ from datetime import timedelta
 from flask import Blueprint, g, render_template, request
 
 from app.auth import login_required
-from app.bookings import active_ban, form_choices, next_booking, next_hour
+from app.bookings import active_ban, form_choices, has_booking_left, next_booking, next_hour
 from app.db import query
 from app.rooms import (AMENITIES, bar_block, bookable_days, bookings_made, day_plan, get_settings,
                        mysql_now, opening_hours)
@@ -32,10 +32,12 @@ def index():
         room["is_free"] = room["room_status"] == "Available"
         room["free_until"] = next((b["start"] for b in bookings if b["start"] > now), None)
         room["times"] = free_places(bookings, opens, closes, now, closes, length, shortest=length)[:TIMES_SHOWN]
+    ban_end, made = active_ban(), bookings_made(bookable_days(settings, now))
     return render_template("home.html", rooms=rooms, plan=plan, settings=settings, choices=choices,
                            values=next_hour(choices),
                            next_booking=None if g.user["role"] == "Librarian" else next_booking(),
-                           ban_end=active_ban(), made=bookings_made(bookable_days(settings, now)))
+                           ban_end=ban_end, made=made,
+                           can_book_today=has_booking_left(choices["first_date"], ban_end, made))
 
 
 # ---------- The calendar ----------
@@ -100,6 +102,7 @@ def calendar():
             # The chosen time, or the first free time after it
             room["place"] = next((place for place in room["places"] if place["start"] >= time), None)
         groups.setdefault(title, []).append(room)
+    ban_end, made = active_ban(), bookings_made(days)
     return render_template("calendar.html", rooms=rooms, groups=groups, plan=plan, settings=settings, now=now,
-                           days=days, day=day, hours=hours, time=time, closes=closes, ban_end=active_ban(),
-                           made=bookings_made(days))
+                           days=days, day=day, hours=hours, time=time, closes=closes, ban_end=ban_end, made=made,
+                           can_book=has_booking_left(f"{day:%Y-%m-%d}", ban_end, made))

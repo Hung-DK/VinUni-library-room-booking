@@ -2,9 +2,9 @@
 {% import "_ui.html" as ui %}
 {% import "bookings/_parts.html" as parts %}
 {% block title %}Calendar{% endblock %}
-{% set can_book = g.user.role != 'Librarian' %}
+{% set for_librarian = g.user.role == 'Librarian' %}
 {# The menu of a librarian is full, so the calendar belongs to "Today" there #}
-{% set section = '' if can_book else 'home.index' %}
+{% set section = 'home.index' if for_librarian else '' %}
 
 {% block content %}
 {% set date = day.strftime('%Y-%m-%d') %}
@@ -43,7 +43,8 @@
       {{ time.strftime('%H:%M') }} to {{ plan.chosen.end.strftime('%H:%M') }}.
       {% else %}Open from {{ settings.open_time }} to {{ settings.close_time }}.{% endif %}
       {# A booking may start at most max_advance_days times 24 hours from now, so the last day opens during today #}
-      {% if not can_book %}Tap a room to see its bookings.
+      {% if for_librarian %}Tap a room to see its bookings.
+      {% elif not can_book %}{# The message above says why #}
       {% elif plan.later == 0 %}You can book this day from {{ settings.open_time }} today.
       {% elif plan.later < 100 %}For now you can only book start times up to {{ now.strftime('%H:%M') }}
       on this day. Tomorrow the whole day is open.
@@ -64,19 +65,21 @@
   {% for room in group %}
   <li>
     <div class="name">
-      {% if can_book %}
+      {% if for_librarian %}
+      <a class="stretched-link" aria-label="Bookings of {{ room.room_name }}"
+         href="{{ url_for('admin.index', room=room.room_id, **{'from': date, 'to': date}) }}">{{ room.room_name }}</a>
+      {% elif can_book %}
       <a class="stretched-link" aria-label="Book {{ room.room_name }}" href="
         {{- url_for('bookings.new', room_id=room.room_id, date=date,
                     start=room.place and room.place.start.strftime('%H:%M'),
                     end=room.place and room.place.end.strftime('%H:%M')) }}">{{ room.room_name }}</a>
       {% else %}
-      <a class="stretched-link" aria-label="Bookings of {{ room.room_name }}"
-         href="{{ url_for('admin.index', room=room.room_id, **{'from': date, 'to': date}) }}">{{ room.room_name }}</a>
+      <strong>{{ room.room_name }}</strong>
       {% endif %}
       {% if not time %}<br>{% endif %}<span class="muted">{{ room.capacity }} people</span>
       {% if time %}<br>until {{ 'closing' if room.until == closes else room.until.strftime('%H:%M') }}{% endif %}
     </div>
-    {% if time or not can_book %}
+    {% if time or for_librarian or not can_book %}
     {{ ui.day_bar(plan, room.room_id) }}
     {% else %}
     {% call ui.day_bar(plan, room.room_id) %}

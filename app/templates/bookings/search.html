@@ -55,9 +55,11 @@
         {{ ui.room_facts(room) }}
       </div>
       <div class="bar">{{ ui.day_bar(plan, room.room_id) }}</div>
+      {% if can_book %}
       <a class="btn btn-primary" aria-label="Book {{ room.room_name }}"
          href="{{ url_for('bookings.new', room_id=room.room_id, date=values.date, start=values.start,
                           end=values.end, people=values.people or none, amenity=amenity_ids, sort=sort) }}">Book</a>
+      {% endif %}
     </li>
     {% endfor %}
   </ul>

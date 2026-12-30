@@ -64,7 +64,9 @@
   {% call ui.room_card(room, link, label) %}
   {% if not can_book %}
   <a class="btn btn-soft w-100" aria-label="Bookings of {{ room.room_name }} today" href="{{ link }}">Bookings today</a>
-  {% elif room.times %}
+  {% elif ban_end %}
+  {# The message above says until when #}
+  {% elif room.times and can_book_today %}
   <span class="muted">Book today from</span>
   <div class="slots">
     {% for time in room.times %}
@@ -74,7 +76,7 @@
     {% endfor %}
   </div>
   {% else %}
-  <span class="muted">No free hour left today</span>
+  {% if not room.times %}<span class="muted">No free hour left today</span>{% endif %}
   <a class="btn btn-soft w-100" aria-label="Book {{ room.room_name }} on another day" href="{{ link }}">Another day</a>
   {% endif %}
   {% endcall %}
