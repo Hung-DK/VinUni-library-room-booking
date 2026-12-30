@@ -8,8 +8,12 @@ they agree with each other. Run check_seed.sql after loading to confirm it.
 
 Run from the repository root:
     .venv/bin/python database/generate_seed.py
+
+For a larger database, for example for benchmark.py:
+    .venv/bin/python database/generate_seed.py --days-past 700 --output /tmp/big.sql
 """
 
+import argparse
 import csv
 import random
 from datetime import datetime, timedelta
@@ -255,14 +259,14 @@ def status_at(now, outcome, start, end, cancel_at, checkin_at, checkout_at):
     return "CheckedIn" if now < (checkout_at or end) else "Completed"
 
 
-def simulate_bookings(rng, users, rooms, now):
+def simulate_bookings(rng, users, rooms, now, days_past):
     bookers = [u for u in users if u["status"] == "Active" and u["role"] != "Librarian"]
     weights = [u["activity"] for u in bookers]
     today = now.replace(hour=0, minute=0)
     latest_start = now + timedelta(days=MAX_ADVANCE_DAYS)
     bookings = []
 
-    for offset in range(-DAYS_PAST, DAYS_FUTURE + 1):
+    for offset in range(-days_past, DAYS_FUTURE + 1):
         day = today + timedelta(days=offset)
         day_factor = WEEKEND_FACTOR if day.weekday() >= 5 else 1.0
         slots = [s for room in rooms for s in room_timeline(rng, room, day, day_factor)]
@@ -388,18 +392,23 @@ def write_sql(path, now, users, rooms, room_amenities, bookings):
 
 
 def main():
+    parser = argparse.ArgumentParser(description="Generate sample data that obeys the booking rules.")
+    parser.add_argument("--days-past", type=int, default=DAYS_PAST, help="days of history")
+    parser.add_argument("--output", type=Path, default=OUTPUT, help="the SQL file to write")
+    args = parser.parse_args()
+
     rng = random.Random(RANDOM_SEED)
     now = datetime.now().replace(second=0, microsecond=0)
     users = make_users(rng)
     rooms = make_rooms(rng)
     room_amenities = make_room_amenities(rooms)
-    bookings = simulate_bookings(rng, users, rooms, now)
-    write_sql(OUTPUT, now, users, rooms, room_amenities, bookings)
+    bookings = simulate_bookings(rng, users, rooms, now, args.days_past)
+    write_sql(args.output, now, users, rooms, room_amenities, bookings)
 
     counts = {}
     for b in bookings:
         counts[b["status"]] = counts.get(b["status"], 0) + 1
-    print(f"Wrote {OUTPUT}: {len(users)} users, {len(rooms)} rooms, "
+    print(f"Wrote {args.output}: {len(users)} users, {len(rooms)} rooms, "
           f"{len(room_amenities)} room amenities, {len(bookings)} bookings {counts}, "
           f"{sum(len(u['bans']) for u in users)} bans")
 

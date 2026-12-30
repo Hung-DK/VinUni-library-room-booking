@@ -1,0 +1,406 @@
+{
+  "measured_at": "2026-12-30 11:56",
+  "mysql": "26.7.0",
+  "buffer_pool_mb": 128,
+  "system": "macOS-27.3-arm64-arm-64bit-Mach-O",
+  "python": "3.13.5",
+  "warm_up": 5,
+  "runs": 20,
+  "parameters": {
+    "now": "2026-12-30 12:25:00",
+    "start": "2026-12-31 14:00:00",
+    "end": "2026-12-31 15:00:00",
+    "room": "1",
+    "user": "107",
+    "people": "4",
+    "amenities": "[1, 2]",
+    "first_day": "2026-11-30",
+    "last_day": "2026-12-29",
+    "booking": "54707"
+  },
+  "databases": {
+    "library_bench_before": {
+      "rows": {
+        "Amenity": 3,
+        "Ban": 703,
+        "Booking": 55253,
+        "Booking_Log": 156806,
+        "Booking_Member": 133807,
+        "CheckIn": 46838,
+        "Penalty": 4743,
+        "Room": 19,
+        "Room_Amenity": 40,
+        "System_Setting": 13,
+        "User": 300
+      },
+      "indexes": {
+        "Booking.PRIMARY": {
+          "size_kb": 4624,
+          "columns": [
+            "booking_id"
+          ]
+        },
+        "Booking.fk_booking_user": {
+          "size_kb": 1552,
+          "columns": [
+            "user_id"
+          ]
+        },
+        "Booking.fk_booking_room": {
+          "size_kb": 1552,
+          "columns": [
+            "room_id"
+          ]
+        },
+        "Booking_Log.PRIMARY": {
+          "size_kb": 7696,
+          "columns": [
+            "log_id"
+          ]
+        },
+        "Booking_Log.fk_log_booking": {
+          "size_kb": 6672,
+          "columns": [
+            "booking_id"
+          ]
+        },
+        "Booking_Log.fk_log_user": {
+          "size_kb": 5648,
+          "columns": [
+            "changed_by"
+          ]
+        },
+        "Ban.PRIMARY": {
+          "size_kb": 80,
+          "columns": [
+            "ban_id"
+          ]
+        },
+        "Ban.uq_ban_user_start": {
+          "size_kb": 16,
+          "columns": [
+            "user_id",
+            "start_date"
+          ]
+        }
+      }
+    },
+    "library_bench_after": {
+      "rows": {
+        "Amenity": 3,
+        "Ban": 703,
+        "Booking": 55253,
+        "Booking_Log": 156806,
+        "Booking_Member": 133807,
+        "CheckIn": 46838,
+        "Penalty": 4743,
+        "Room": 19,
+        "Room_Amenity": 40,
+        "System_Setting": 13,
+        "User": 300
+      },
+      "indexes": {
+        "Booking.PRIMARY": {
+          "size_kb": 4624,
+          "columns": [
+            "booking_id"
+          ]
+        },
+        "Booking.idx_booking_room_time": {
+          "size_kb": 1552,
+          "columns": [
+            "room_id",
+            "start_time",
+            "end_time"
+          ]
+        },
+        "Booking.idx_booking_user_time": {
+          "size_kb": 1552,
+          "columns": [
+            "user_id",
+            "start_time"
+          ]
+        },
+        "Booking.idx_booking_status_time": {
+          "size_kb": 1552,
+          "columns": [
+            "status",
+            "start_time"
+          ]
+        },
+        "Booking_Log.PRIMARY": {
+          "size_kb": 7696,
+          "columns": [
+            "log_id"
+          ]
+        },
+        "Booking_Log.fk_log_user": {
+          "size_kb": 5648,
+          "columns": [
+            "changed_by"
+          ]
+        },
+        "Booking_Log.idx_log_booking_time": {
+          "size_kb": 4624,
+          "columns": [
+            "booking_id",
+            "changed_at"
+          ]
+        },
+        "Ban.PRIMARY": {
+          "size_kb": 80,
+          "columns": [
+            "ban_id"
+          ]
+        },
+        "Ban.uq_ban_user_start": {
+          "size_kb": 16,
+          "columns": [
+            "user_id",
+            "start_date"
+          ]
+        },
+        "Ban.idx_ban_user_end": {
+          "size_kb": 16,
+          "columns": [
+            "user_id",
+            "end_date"
+          ]
+        }
+      }
+    }
+  },
+  "queries": {
+    "Overlap check": {
+      "group": "main",
+      "rows_returned": 1,
+      "library_bench_before": {
+        "rows_read": 3389,
+        "median_ms": 2.788,
+        "min_ms": 2.682,
+        "max_ms": 3.267,
+        "all_ms": "3.162 2.878 2.916 2.865 2.738 2.722 2.718 2.840 3.242 2.781 2.755 2.697 2.795 2.904 2.782 2.775 2.705 2.682 2.954 3.267"
+      },
+      "library_bench_after": {
+        "rows_read": 3,
+        "median_ms": 0.266,
+        "min_ms": 0.235,
+        "max_ms": 0.782,
+        "all_ms": "0.365 0.244 0.314 0.258 0.270 0.259 0.252 0.261 0.307 0.248 0.276 0.241 0.478 0.309 0.271 0.248 0.243 0.235 0.782 0.450"
+      }
+    },
+    "Room search": {
+      "group": "main",
+      "rows_returned": 8,
+      "library_bench_before": {
+        "rows_read": 43034,
+        "median_ms": 29.696,
+        "min_ms": 28.64,
+        "max_ms": 33.324,
+        "all_ms": "28.640 32.732 33.324 29.400 29.430 29.700 30.205 29.891 29.693 30.192 29.797 30.799 29.951 30.310 29.179 29.197 28.999 29.201 28.878 29.006"
+      },
+      "library_bench_after": {
+        "rows_read": 55432,
+        "median_ms": 10.298,
+        "min_ms": 9.941,
+        "max_ms": 11.13,
+        "all_ms": "9.941 10.093 11.130 10.809 10.869 11.121 10.822 10.168 10.320 10.680 10.237 10.339 10.333 10.698 10.223 10.105 10.232 10.130 10.276 10.070"
+      }
+    },
+    "My bookings": {
+      "group": "main",
+      "rows_returned": 1924,
+      "library_bench_before": {
+        "rows_read": 34331,
+        "median_ms": 29.989,
+        "min_ms": 29.326,
+        "max_ms": 33.637,
+        "all_ms": "29.508 30.043 31.550 30.112 29.816 29.370 29.572 30.413 30.056 29.936 29.568 29.326 30.266 30.192 29.804 29.573 31.819 33.637 29.606 33.231"
+      },
+      "library_bench_after": {
+        "rows_read": 34331,
+        "median_ms": 30.127,
+        "min_ms": 29.216,
+        "max_ms": 33.506,
+        "all_ms": "33.506 30.117 30.836 32.362 30.078 29.647 29.484 29.216 30.948 30.138 29.320 30.753 29.572 30.316 30.279 29.722 31.252 29.296 30.976 29.563"
+      }
+    },
+    "No-show event": {
+      "group": "main",
+      "rows_returned": 4,
+      "library_bench_before": {
+        "rows_read": 55784,
+        "median_ms": 16.089,
+        "min_ms": 15.869,
+        "max_ms": 17.197,
+        "all_ms": "16.663 16.039 16.000 15.876 16.000 15.883 16.031 16.328 16.139 16.669 16.353 16.900 17.197 16.434 16.155 15.961 15.869 16.159 15.986 16.004"
+      },
+      "library_bench_after": {
+        "rows_read": 1068,
+        "median_ms": 4.552,
+        "min_ms": 4.413,
+        "max_ms": 5.584,
+        "all_ms": "4.765 4.527 4.653 5.091 4.446 4.490 4.644 4.550 4.762 4.531 4.736 5.028 5.068 4.541 5.584 4.457 4.555 4.528 4.512 4.413"
+      }
+    },
+    "Daily report": {
+      "group": "main",
+      "rows_returned": 30,
+      "library_bench_before": {
+        "rows_read": 59475,
+        "median_ms": 39.975,
+        "min_ms": 39.652,
+        "max_ms": 41.77,
+        "all_ms": "40.430 40.431 39.875 40.003 39.848 40.380 40.276 39.948 39.712 40.775 39.748 39.792 39.652 40.394 39.792 40.367 39.852 40.146 39.934 41.770"
+      },
+      "library_bench_after": {
+        "rows_read": 6617,
+        "median_ms": 11.729,
+        "min_ms": 11.366,
+        "max_ms": 12.53,
+        "all_ms": "11.671 11.561 12.094 11.764 11.884 11.754 11.707 11.738 11.548 11.425 11.457 11.366 11.476 11.720 11.793 12.391 11.455 12.530 12.262 11.967"
+      }
+    },
+    "Weekly limit": {
+      "group": "other",
+      "rows_returned": 1,
+      "library_bench_before": {
+        "rows_read": 403,
+        "median_ms": 0.614,
+        "min_ms": 0.559,
+        "max_ms": 0.793,
+        "all_ms": "0.570 0.574 0.563 0.559 0.563 0.714 0.723 0.793 0.780 0.784 0.743 0.591 0.665 0.667 0.742 0.583 0.586 0.597 0.592 0.630"
+      },
+      "library_bench_after": {
+        "rows_read": 5,
+        "median_ms": 0.32,
+        "min_ms": 0.265,
+        "max_ms": 0.528,
+        "all_ms": "0.305 0.392 0.279 0.265 0.440 0.451 0.438 0.419 0.528 0.466 0.447 0.334 0.320 0.319 0.320 0.271 0.305 0.293 0.291 0.286"
+      }
+    },
+    "Ban check": {
+      "group": "other",
+      "rows_returned": 1,
+      "library_bench_before": {
+        "rows_read": 3,
+        "median_ms": 0.195,
+        "min_ms": 0.167,
+        "max_ms": 0.288,
+        "all_ms": "0.288 0.266 0.269 0.249 0.277 0.265 0.286 0.213 0.204 0.188 0.185 0.187 0.185 0.167 0.186 0.185 0.185 0.201 0.176 0.178"
+      },
+      "library_bench_after": {
+        "rows_read": 1,
+        "median_ms": 0.192,
+        "min_ms": 0.167,
+        "max_ms": 0.312,
+        "all_ms": "0.277 0.281 0.312 0.250 0.277 0.235 0.246 0.198 0.199 0.190 0.171 0.173 0.184 0.167 0.194 0.188 0.171 0.176 0.178 0.178"
+      }
+    },
+    "Booking history": {
+      "group": "other",
+      "rows_returned": 3,
+      "library_bench_before": {
+        "rows_read": 5,
+        "median_ms": 0.144,
+        "min_ms": 0.137,
+        "max_ms": 0.197,
+        "all_ms": "0.160 0.163 0.158 0.197 0.155 0.145 0.144 0.141 0.142 0.138 0.137 0.146 0.141 0.146 0.139 0.141 0.139 0.146 0.145 0.142"
+      },
+      "library_bench_after": {
+        "rows_read": 5,
+        "median_ms": 0.142,
+        "min_ms": 0.135,
+        "max_ms": 0.163,
+        "all_ms": "0.154 0.155 0.156 0.159 0.143 0.147 0.137 0.137 0.139 0.137 0.141 0.162 0.142 0.163 0.139 0.137 0.136 0.144 0.135 0.137"
+      }
+    },
+    "Room search, with a hint": {
+      "group": "variants",
+      "rows_returned": 8,
+      "library_bench_before": {
+        "rows_read": 43034,
+        "median_ms": 28.935,
+        "min_ms": 28.675,
+        "max_ms": 31.741,
+        "all_ms": "28.904 28.950 29.459 28.934 29.156 31.741 30.395 31.352 30.762 29.459 29.615 28.798 28.833 28.907 28.817 28.675 28.846 28.856 28.935 28.716"
+      },
+      "library_bench_after": {
+        "rows_read": 199,
+        "median_ms": 0.856,
+        "min_ms": 0.594,
+        "max_ms": 1.384,
+        "all_ms": "0.920 0.703 0.839 0.666 0.799 0.645 1.384 1.074 1.059 0.894 1.150 0.874 1.098 0.902 0.795 0.633 0.915 0.739 0.763 0.594"
+      }
+    },
+    "No-show event, 10 instead of fn_setting()": {
+      "group": "variants",
+      "rows_returned": 4,
+      "library_bench_before": {
+        "rows_read": 55256,
+        "median_ms": 12.507,
+        "min_ms": 12.302,
+        "max_ms": 13.185,
+        "all_ms": "13.185 12.405 12.717 12.463 12.528 12.302 12.340 12.413 12.513 12.578 12.501 12.465 12.549 12.459 12.512 12.458 12.588 12.554 12.532 12.502"
+      },
+      "library_bench_after": {
+        "rows_read": 14,
+        "median_ms": 0.426,
+        "min_ms": 0.309,
+        "max_ms": 0.578,
+        "all_ms": "0.397 0.328 0.428 0.327 0.389 0.309 0.451 0.425 0.578 0.503 0.428 0.318 0.443 0.400 0.535 0.366 0.497 0.322 0.547 0.487"
+      }
+    },
+    "Report view, condition on DATE(start_time)": {
+      "group": "variants",
+      "rows_returned": 566,
+      "library_bench_before": {
+        "rows_read": 58271,
+        "median_ms": 46.975,
+        "min_ms": 44.907,
+        "max_ms": 48.268,
+        "all_ms": "47.151 47.448 46.848 45.267 45.386 48.268 44.907 46.732 46.155 47.537 47.258 47.722 47.312 47.865 48.159 47.102 45.093 45.124 45.295 45.116"
+      },
+      "library_bench_after": {
+        "rows_read": 5413,
+        "median_ms": 14.665,
+        "min_ms": 12.354,
+        "max_ms": 17.591,
+        "all_ms": "14.757 14.204 15.426 14.081 16.600 14.572 17.591 13.894 14.955 14.068 15.427 14.078 14.927 14.140 12.869 12.354 16.772 14.113 15.528 15.636"
+      }
+    },
+    "Report view, condition on start_time": {
+      "group": "variants",
+      "rows_returned": 566,
+      "library_bench_before": {
+        "rows_read": 60625,
+        "median_ms": 18.733,
+        "min_ms": 16.299,
+        "max_ms": 20.767,
+        "all_ms": "17.754 19.340 19.670 18.174 19.440 19.749 18.207 19.194 19.521 17.749 19.298 20.767 17.572 18.139 19.171 16.299 17.270 17.881 19.222 18.295"
+      },
+      "library_bench_after": {
+        "rows_read": 60625,
+        "median_ms": 18.986,
+        "min_ms": 17.619,
+        "max_ms": 29.565,
+        "all_ms": "19.106 18.206 18.117 19.074 17.955 18.931 19.159 18.198 18.618 19.464 18.107 19.041 17.619 19.155 19.697 29.565 18.092 19.608 18.252 20.791"
+      }
+    }
+  },
+  "insert": {
+    "rows": 500,
+    "library_bench_before": {
+      "median_ms": 17.494,
+      "min_ms": 15.028,
+      "max_ms": 19.224,
+      "all_ms": "17.612 18.054 18.363 16.362 17.571 18.719 16.028 19.224 15.028 17.663 17.004 17.341 17.417 16.433 15.113 17.838 16.814 18.594 16.527 17.581"
+    },
+    "library_bench_after": {
+      "median_ms": 20.839,
+      "min_ms": 18.62,
+      "max_ms": 23.208,
+      "all_ms": "20.633 21.486 20.021 20.948 20.186 21.335 19.637 20.864 21.081 20.990 20.814 19.241 20.669 23.208 19.697 22.812 18.620 21.787 19.461 22.230"
+    }
+  }
+}
