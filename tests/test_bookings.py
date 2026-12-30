@@ -469,11 +469,11 @@ def test_check_in_page_shows_the_next_booking(make_user, soon, book, room, now):
     user, friend = make_user(), make_user()
     assert "You have no upcoming bookings." in user.client.get("/checkin").text
     book(user, friend, start="16:00", end="17:00")
-    page = friend.client.get("/checkin").text
-    assert "Your next booking" in page and room.name in page and "16:00" in page
+    page = text_of(friend.client.get("/checkin").text)
+    assert "Your next booking" in page and room.name in page and "16:00 to 17:00" in page
     soon(user, friend)          # before the other one, so now this is the next booking
-    page = friend.client.get(f"/checkin/{room.code}").text
-    assert "Starts soon" in page and "16:00" not in page
+    page = text_of(friend.client.get(f"/checkin/{room.code}").text)
+    assert "Starts soon" in page and "16:00 to 17:00" not in page
     # Also if the check-in is refused
     assert "Starts soon" in post(friend.client, "/checkin", {"code": "WRONG"}).text
 
