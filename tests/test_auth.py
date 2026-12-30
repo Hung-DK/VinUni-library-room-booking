@@ -3,10 +3,11 @@
 import mimetypes
 import re
 
+import mysql.connector
 import pytest
 from conftest import PASSWORD, TEST_ENV, log_in, new_email, post
 
-from app import create_app
+from app import SETTINGS, create_app
 from app.auth import password_matches
 
 STUDENT = "student.demo@vinuni.edu.vn"
@@ -233,17 +234,29 @@ def test_error_pages_say_what_went_wrong(client, url, code, title):
 
 # ---------- Settings and errors ----------
 
+@pytest.fixture
+def start_with(app, tmp_path):
+    """Start another copy of the app in which one setting is different."""
+    def start(name, value):
+        settings = {key: app.config[key] for key in SETTINGS} | {name: value}
+        env_file = tmp_path / "other.env"
+        env_file.write_text("".join(f"{key}={text}\n" for key, text in settings.items()))
+        return create_app(env_file)
+    return start
+
+
 @pytest.mark.parametrize("name", ["PASSWORD_KEY", "SECRET_KEY", "DB_MEMBER_PASSWORD"])
 @pytest.mark.parametrize("value", ["", "change-me"])
-def test_app_refuses_to_start_without_a_setting(app, tmp_path, name, value):
-    settings = {key: app.config[key] for key in
-                ("SECRET_KEY", "PASSWORD_KEY", "DB_HOST", "DB_NAME", "DB_MEMBER_PASSWORD",
-                 "DB_LIBRARIAN_PASSWORD", "DB_REPORT_PASSWORD")}
-    settings[name] = value
-    env_file = tmp_path / "broken.env"
-    env_file.write_text("".join(f"{key}={text}\n" for key, text in settings.items()))
+def test_app_refuses_to_start_without_a_setting(start_with, name, value):
     with pytest.raises(RuntimeError, match=name):
-        create_app(env_file)
+        start_with(name, value)
+
+
+def test_app_connects_before_the_first_page(start_with):
+    """Two first connections at the same time crash the driver. So the app makes the first one
+    when it starts. That is why a wrong password stops it there."""
+    with pytest.raises(mysql.connector.Error, match="Access denied"):
+        start_with("DB_MEMBER_PASSWORD", "wrong")
 
 
 def test_app_does_not_read_the_setup_account(app):

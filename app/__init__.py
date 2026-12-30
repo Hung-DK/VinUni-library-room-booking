@@ -10,6 +10,7 @@ from flask_wtf.csrf import CSRFProtect
 from werkzeug.exceptions import HTTPException
 
 from app import admin, auth, bookings, home, reports, rooms
+from app.db import connect
 
 # The settings the app uses. DB_USER and DB_PASSWORD are left out on purpose:
 # that account is for setup only, so the app never even reads its password.
@@ -68,6 +69,12 @@ def create_app(env_file=None):
     app.config.update(read_settings(env_file))
     app.config.update(SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Lax",
                       WTF_CSRF_TIME_LIMIT=None)   # a form stays valid until logout
+
+    # Connect once before anybody opens a page. The driver prepares itself during its first
+    # connection, and Python crashes if two people need that first connection at the same time.
+    # This also shows a wrong password, or a MySQL that is not running, at the start.
+    with app.app_context():
+        connect("member").close()
 
     app.register_blueprint(auth.bp)
     app.register_blueprint(home.bp)
