@@ -442,3 +442,57 @@ A107 and A113 have two boards. `Room_Amenity` only says that a room has somethin
 One new test compares every room in the database with the list. It fails if somebody changes the list and forgets to run the generator.
 
 Ten tests book a room for a few minutes from now. Late in the evening such a booking would end on the next day, and the constraint `chk_booking_same_day` refuses it. These tests are now skipped at that time and say why. The 332 were run with a clock that is 7 hours behind.
+
+## The online version
+
+How it works and how to use it is in [online.md](online.md). These are the reasons and results.
+
+### Decisions
+- **Railway as the host.** It runs the official image of MySQL 26.7.0, so the online database is built by the same scripts as ours. It has a location in Singapore, and a trial of 30 days without a credit card in which the app never sleeps. On 30 Dec 2026, the free plan of Render slept after 15 minutes and lost its files, so MySQL would have needed a paid plan. Aiven had stopped its free MySQL nine days before.
+- **MySQL has no address on the internet.** Only the app reaches it, through the private network of the host.
+- **waitress instead of Flask's own server.** Flask's documentation says that its own server is only for development.
+- **The database builds itself.** After an upload of new SQL files, MySQL runs our `reset_db.sh`. Nobody has to open a connection to the online database, and no setup password leaves the host.
+- **Only made-up people are online**, with a private password for the demo accounts. The login page asks people not to use their VinUni password.
+
+### Speed: one connection per page
+The app used to open a new connection for every query. On one computer nobody notices that. Online, the app and MySQL run on two computers, and every message between them takes time:
+
+| | On Hieu's Mac | Online |
+|---|---|---|
+| One query on an open connection | 0.3 ms | 9 ms |
+| A new connection | 5 ms | 57 to 97 ms |
+
+The home page had 8 queries and the report page 13. Now all queries of a page share one connection for each MySQL account. Only the procedures still get their own, because in one of the driver's two modes, the statement after `sp_create_booking` fails. The time of the pages, measured inside the online server, one run each:
+
+| Page | Before | After |
+|---|---|---|
+| Home | 1,366 ms | 530 ms |
+| Search for free rooms | 1,120 ms | 487 ms |
+| Calendar of one day | 684 ms | 229 ms |
+| My bookings | 685 ms | 192 ms |
+| Reports | 2,401 ms | 1,119 ms |
+| All 27 pages and forms of the check | 16.2 s | 8.9 s |
+
+On the Mac, 15 pages together went from 792 ms to 380 ms.
+
+### Test results, 30 Dec 2026
+| Check | Result |
+|---|---|
+| All tests on a second MySQL 26.7.0 with the settings of the online version: case-sensitive table names like on Linux, accounts that may connect from anywhere, 64 MB cache | 439 of 439 passed |
+| All tests with the driver's other mode (pure Python) | 438 of 438 passed, before the last test was added |
+| Inside the online server: log in with the three demo accounts, open the pages, register, book and cancel | No errors. A student who opens a librarian page gets "403" |
+| QR codes online | They open the https address of the online version |
+| The event that closes expired bookings | It runs: no expired booking was still open |
+| New data and a new app, uploaded directly after each other | The app waited for MySQL. Both were ready after 90 seconds |
+| Restart of MySQL | Ready after about 10 seconds, and it kept the database |
+| Memory and disk | MySQL 208 MB, app 82 MB, disk 178 of 500 MB |
+
+### Found and fixed while going online
+- The app gave up when MySQL was not ready yet. Now it waits.
+- We wanted to save memory by switching off MySQL's binary log. Then 28 to 38 tests failed: this version sometimes stored 0 instead of NULL as the user in `Booking_Log`, and the foreign key refused it. With the binary log on, they all pass, so it stays on.
+- Two tests failed only at certain moments: one between 15:30 and 16:00, one when the clock moved on to the next second between two requests. Both were mistakes in the tests, not in the app.
+
+### Limitations to mention
+- Anybody who knows the address can register with a made-up address that ends in `@vinuni.edu.vn`. A real version would send an email to check it, or use the university's own login.
+- There is no limit on wrong login attempts.
+- There is no backup of the online database, and there is only one server for each part.
