@@ -415,8 +415,26 @@ def test_room_list_sorts_and_filters(librarian, room, admin_sql):
     for sort in ("room_name", "floor", "capacity"):
         expected = admin_sql(f"SELECT room_name FROM Room WHERE status = 'Active' ORDER BY {sort}, room_name LIMIT 25")
         assert names(sort=sort, status="Active") == [row["room_name"] for row in expected]
+    most = admin_sql("SELECT r.room_name FROM Room r LEFT JOIN Booking b ON b.room_id = r.room_id "
+                     "AND b.status = 'Confirmed' AND b.start_time > NOW() WHERE r.status = 'Active' "
+                     "GROUP BY r.room_id ORDER BY COUNT(b.booking_id) DESC, r.room_name LIMIT 25")
+    assert names(sort="upcoming DESC", status="Active") == [row["room_name"] for row in most]
     assert names(name=room.name.upper()) == [room.name]
     assert names(name=room.name, status="Inactive") == []
+
+
+def test_links_from_a_room_to_its_upcoming_bookings(make_user, librarian, room, now, insert_booking):
+    """In the list of the rooms and on the page of the room. The next booking is on top."""
+    user = make_user()
+    insert_booking(user, purpose="From tomorrow", status="Cancelled")
+    for days in (3, 1, 2):
+        insert_booking(user, start=now.replace(minute=0, second=0, microsecond=0) + timedelta(days=days),
+                       purpose=f"Number {days}.")
+    for address, text in [(f"/admin/rooms?name={room.name}", "3 upcoming"), (f"/admin/rooms/{room.id}", "See the bookings")]:
+        page = librarian.client.get(address).text
+        link = html.unescape(re.search(rf'href="(/admin/[^"]*)"[^>]*>{text}</a>', page)[1])
+        page = librarian.client.get(link).text
+        assert re.findall(r"Number (\d)\.", page) == ["1", "2", "3"] and "From tomorrow" not in page
 
 
 def test_qr_code_opens_the_checkin_page(make_user, librarian, room):

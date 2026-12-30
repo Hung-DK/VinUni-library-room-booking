@@ -27,7 +27,8 @@
     <div class="main"><strong>{{ room.room_name }}</strong><br>
       <span class="muted">Floor {{ room.floor }}, up to {{ room.capacity }} people.
         {{ room.amenities or 'No extra equipment' }}</span></div>
-    <span>{{ room.upcoming }} upcoming</span>
+    <a href="{{ url_for('admin.index', room=room.room_id, status='Confirmed', to='') }}"
+       aria-label="{{ room.upcoming }} upcoming bookings of {{ room.room_name }}">{{ room.upcoming }} upcoming</a>
     {{ ui.status('free', 'check', 'Active') if room.status == 'Active' else ui.status('busy', 'cross', 'Inactive') }}
     <div class="actions">
       <a class="btn btn-outline-primary" href="{{ url_for('admin.room', room_id=room.room_id) }}"

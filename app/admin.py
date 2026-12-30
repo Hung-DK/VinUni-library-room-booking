@@ -28,7 +28,7 @@ ROLES = ("Student", "Staff", "Librarian")
 STATUSES = ("Active", "Inactive")       # of a room or a user
 
 # What the room list may be sorted by. Anything else means room_name.
-ROOM_SORT = {"room_name": "Name", "floor": "Floor", "capacity": "Size", "upcoming": "Bookings"}
+ROOM_SORT = {"room_name": "Name", "floor": "Floor", "capacity": "Size", "upcoming DESC": "Most bookings"}
 
 # No 0 and O, or 1, I and L: they are easy to mix up when typing
 CODE_LETTERS = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
