@@ -79,7 +79,7 @@ def day_plan(day, settings, now, chosen=None, hour_step=2):
     A bar goes from opening time (0%) to closing time (100%). chosen is the
     (start, end) the user searched for. Every hour_step hours there is a line.
     """
-    first = day.replace(hour=0, minute=0, second=0, microsecond=0)
+    first = day.replace(hour=0, minute=0, second=0)
     user_id = g.user["user_id"]
     rows = query(f"SELECT b.room_id, b.start_time, b.end_time, {IS_MINE} FROM Booking b "
                  "WHERE b.start_time >= %s AND b.start_time < %s "
@@ -152,7 +152,7 @@ def week_plan(room_id, settings, now, made, leave_out=0):
         return {"kind": kind, "start": start, "end": end, "text": text,
                 "top": top, "height": round(percent(end, settings) - top, 2)}
 
-    first = now.replace(hour=0, minute=0, second=0, microsecond=0)
+    first = now.replace(hour=0, minute=0, second=0)
     days = [{"date": day, "blocks": []} for day in bookable_days(settings, now)]
 
     # A closed room is only shown if someone edits a booking that was made before

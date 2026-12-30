@@ -6,7 +6,7 @@
   <div class="auth-form">
     <h1>Create an account</h1>
     <form method="post">
-      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      {{ ui.csrf() }}
       <div class="mb-3">
         <label class="form-label" for="full_name">Full name</label>
         <input class="form-control" id="full_name" name="full_name" maxlength="100"

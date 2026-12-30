@@ -40,20 +40,6 @@
   {{ room.amenities or 'No extra equipment' }}</p>
 {% endmacro %}
 
-{# A room as a card. label is its status, and the caller adds the buttons. #}
-{% macro room_card(room, link, label='') %}
-<li class="room-card">
-  <div class="about">
-    {# The whole card opens this link, except its buttons #}
-    <a class="name stretched-link" href="{{ link }}">{{ room.room_name }}</a>
-    {{ room_facts(room) }}
-  </div>
-  {{ room_plan(room, label_space=true) }}
-  {{ label }}
-  <div class="foot">{{ caller() }}</div>
-</li>
-{% endmacro %}
-
 {# One room's day, from opening to closing time. Screen readers get the times as text.
    The caller can put links into the bar. #}
 {% macro day_bar(plan, room_id) %}

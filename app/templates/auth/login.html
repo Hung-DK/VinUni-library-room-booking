@@ -6,7 +6,7 @@
   <div class="auth-form">
     <h1>Log in</h1>
     <form method="post">
-      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      {{ ui.csrf() }}
       <div class="mb-3">
         <label class="form-label" for="email">VinUni email</label>
         <input class="form-control" type="email" id="email" name="email" maxlength="255"

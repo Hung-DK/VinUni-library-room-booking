@@ -25,7 +25,7 @@ def load_user():
     g.user = None
     if "user_id" not in session or request.endpoint == "static":
         return
-    rows = query("SELECT user_id, full_name, email, role FROM `User` "
+    rows = query("SELECT user_id, full_name, role FROM `User` "
                  "WHERE user_id = %s AND status = 'Active'",
                  (session["user_id"],), account="member")
     if rows:

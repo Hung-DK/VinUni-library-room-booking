@@ -6,7 +6,7 @@
 <div class="narrow">
   <h1>Check in or out</h1>
   <form method="post" action="{{ url_for('bookings.check_in') }}" class="panel">
-    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    {{ ui.csrf() }}
     <label class="form-label" for="code">Room code</label>
     <input class="form-control room-code" id="code" name="code" maxlength="10" value="{{ code }}"
            autocomplete="off" autocapitalize="characters" spellcheck="false" aria-describedby="code-help" required>
@@ -19,7 +19,7 @@
   </form>
   {% if next_booking %}
   <h2 class="mt-4">Your next booking</h2>
-  {% call parts.booking_card(next_booking) %}{% endcall %}
+  {{ parts.booking_card(next_booking) }}
   {% else %}
   <p class="mt-4">You have no upcoming bookings.</p>
   {% endif %}

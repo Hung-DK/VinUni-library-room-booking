@@ -35,7 +35,7 @@
       you from booking for {{ settings.ban_days }} days.</p>
     {% endif %}
     <form method="post" class="actions">
-      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      {{ ui.csrf() }}
       <button class="btn btn-danger">Cancel the booking</button>
       <a class="btn btn-outline-primary" href="{{ back_url }}">Keep it</a>
     </form>

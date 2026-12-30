@@ -53,33 +53,41 @@
 <ul class="cards">
   {# The free rooms come first #}
   {% for room in rooms | sort(attribute='is_free', reverse=true) %}
-  {% if plan.now is none %}
-  {% set label = '' %}
-  {% elif room.is_free %}
-  {% set label = ui.status('free', 'check', 'Free until ' ~ (room.free_until.strftime('%H:%M') if room.free_until else 'closing')) %}
-  {% else %}
-  {% set label = ui.status('busy', 'clock', room.room_status ~ ' until ' ~ room.busy_until.strftime('%H:%M')) %}
-  {% endif %}
   {% set link = url_for('bookings.new', room_id=room.room_id) if can_book else url_for('admin.index', room=room.room_id) %}
-  {% call ui.room_card(room, link, label) %}
-  {% if not can_book %}
-  <a class="btn btn-soft w-100" aria-label="Bookings of {{ room.room_name }} today" href="{{ link }}">Bookings today</a>
-  {% elif ban_end %}
-  {# The message above says until when #}
-  {% elif room.times and can_book_today %}
-  <span class="muted">Book today from</span>
-  <div class="slots">
-    {% for time in room.times %}
-    <a class="btn btn-soft" aria-label="Book {{ room.room_name }}, {{ time[0].strftime('%H:%M') }} to {{ time[1].strftime('%H:%M') }}"
-       href="{{ url_for('bookings.new', room_id=room.room_id, date=time[0].strftime('%Y-%m-%d'),
-                        start=time[0].strftime('%H:%M'), end=time[1].strftime('%H:%M')) }}">{{ time[0].strftime('%H:%M') }}</a>
-    {% endfor %}
-  </div>
-  {% else %}
-  {% if not room.times %}<span class="muted">No free hour left today</span>{% endif %}
-  <a class="btn btn-soft w-100" aria-label="Book {{ room.room_name }} on another day" href="{{ link }}">Another day</a>
-  {% endif %}
-  {% endcall %}
+  <li class="room-card">
+    <div class="about">
+      {# The whole card opens this link, except its buttons #}
+      <a class="name stretched-link" href="{{ link }}">{{ room.room_name }}</a>
+      {{ ui.room_facts(room) }}
+    </div>
+    {{ ui.room_plan(room, label_space=true) }}
+    {% if plan.now is none %}
+    {# Closed: no status #}
+    {% elif room.is_free %}
+    {{ ui.status('free', 'check', 'Free until ' ~ (room.free_until.strftime('%H:%M') if room.free_until else 'closing')) }}
+    {% else %}
+    {{ ui.status('busy', 'clock', room.room_status ~ ' until ' ~ room.busy_until.strftime('%H:%M')) }}
+    {% endif %}
+    <div class="foot">
+      {% if not can_book %}
+      <a class="btn btn-soft w-100" aria-label="Bookings of {{ room.room_name }} today" href="{{ link }}">Bookings today</a>
+      {% elif ban_end %}
+      {# The message above says until when #}
+      {% elif room.times and can_book_today %}
+      <span class="muted">Book today from</span>
+      <div class="slots">
+        {% for start, end in room.times %}
+        <a class="btn btn-soft" aria-label="Book {{ room.room_name }}, {{ start.strftime('%H:%M') }} to {{ end.strftime('%H:%M') }}"
+           href="{{ url_for('bookings.new', room_id=room.room_id, date=start.strftime('%Y-%m-%d'),
+                            start=start.strftime('%H:%M'), end=end.strftime('%H:%M')) }}">{{ start.strftime('%H:%M') }}</a>
+        {% endfor %}
+      </div>
+      {% else %}
+      {% if not room.times %}<span class="muted">No free hour left today</span>{% endif %}
+      <a class="btn btn-soft w-100" aria-label="Book {{ room.room_name }} on another day" href="{{ link }}">Another day</a>
+      {% endif %}
+    </div>
+  </li>
   {% endfor %}
 </ul>
 </div>

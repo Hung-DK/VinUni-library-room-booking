@@ -94,7 +94,7 @@
     <p class="mb-1">{{ booking.purpose }}</p>
     <p class="muted mb-0">Booked by {{ 'you' if booking.is_creator else booking.creator }}
       {%- if booking.members %}, with {{ booking.members }}{% endif %}</p>
-    {{ caller() }}
+    {{ caller() if caller }}
   </div>
   {% if booking.is_current %}{{ ui.room_plan(booking) }}{% endif %}
 </div>
