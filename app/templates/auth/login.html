@@ -17,7 +17,10 @@
         <label class="form-label" for="password">Password</label>
         {# After a wrong password, the email is still there and the user can type the password at once #}
         <input class="form-control" type="password" id="password" name="password"
-               autocomplete="current-password" required {{ 'autofocus' if request.form.email }}>
+               autocomplete="current-password" aria-describedby="password-help" required
+               {{ 'autofocus' if request.form.email }}>
+        <div class="form-text" id="password-help">This is a student project: do not use the password of
+          your real VinUni account.</div>
       </div>
       {{ ui.show_password() }}
       <button class="btn btn-primary w-100">Log in</button>
