@@ -178,13 +178,14 @@
       <h3>People with the most penalties</h3>
       <div class="table-responsive">
       <table class="table numbers" id="penalties" aria-label="People with the most penalties">
-        <thead><tr><th scope="col">Name</th><th scope="col">All penalties</th><th scope="col">Count for a ban</th></tr></thead>
+        <thead><tr><th scope="col">Name</th><th scope="col">All</th><th scope="col">Count for a ban</th></tr></thead>
         <tbody>
           {% for person in penalties[:10] %}
           <tr><th scope="row"><span class="muted">{{ person.penalty_rank }}.</span>
               <a href="{{ url_for('admin.user', user_id=person.user_id) }}">{{ person.full_name }}</a></th>
             <td>{{ person.total_penalties }}</td>
-            <td>{% if person.is_banned %}{{ ui.status('bad', 'alert', 'Banned') }}{% else %}{{ person.active_penalties }}{% endif %}</td></tr>
+            <td>{% if person.is_banned %}{{ ui.status('bad', 'alert', 'Banned') }}{% else %}
+              {{- person.active_penalties }} of {{ ban_threshold }}{% endif %}</td></tr>
           {% endfor %}
         </tbody>
       </table>

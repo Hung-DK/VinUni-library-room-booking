@@ -3,6 +3,7 @@
 {% set section = 'admin.rooms' %}
 {% block title %}Amenities{% endblock %}
 {% block content %}
+{{ ui.list_link(url_for('admin.rooms'), 'All rooms') }}
 <h1>Amenities</h1>
 <form method="post" class="panel mb-4">
   {{ ui.csrf() }}
@@ -33,5 +34,4 @@
   <li>There are no amenities yet.</li>
   {% endfor %}
 </ul>
-<a class="btn btn-outline-primary" href="{{ url_for('admin.rooms') }}">Back to rooms</a>
 {% endblock %}

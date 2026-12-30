@@ -3,7 +3,10 @@
 {% import "bookings/_parts.html" as parts %}
 {% block title %}Bookings{% endblock %}
 {% block content %}
-<h1>Bookings</h1>
+<div class="list-top">
+  <h1 class="mb-0">Bookings</h1>
+  <a class="btn btn-outline-primary" href="{{ url_for('home.calendar') }}">{{ ui.icon('calendar') }}Calendar of all rooms</a>
+</div>
 <form id="filter" action="#results">
   <input type="hidden" name="status" value="{{ filters.status }}">
   <div class="search-bar">

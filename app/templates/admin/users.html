@@ -22,8 +22,10 @@
     <span>{{ user.role }}</span>
     {% if user.banned_until %}
     {{ ui.status('bad', 'alert', 'Banned until ' ~ user.banned_until.strftime('%d %b, %H:%M')) }}
+    {% elif user.status == 'Active' %}
+    {{ ui.status('free', 'check', 'Active') }}
     {% endif %}
-    {{ ui.status('free', 'check', 'Active') if user.status == 'Active' else ui.status('busy', 'cross', 'Inactive') }}
+    {% if user.status == 'Inactive' %}{{ ui.status('busy', 'cross', 'Inactive') }}{% endif %}
     <a class="btn btn-outline-primary" href="{{ url_for('admin.user', user_id=user.user_id) }}"
        aria-label="View {{ user.full_name }}">View</a>
   </li>

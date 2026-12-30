@@ -71,6 +71,11 @@
 </svg>
 {% endmacro %}
 
+{# Above the title of a page about one thing: a link to the list it belongs to #}
+{% macro list_link(address, text) %}
+<a class="list-link" href="{{ address }}">&larr; {{ text }}</a>
+{% endmacro %}
+
 {% macro day_hours(plan) %}
 <svg class="day-hours" aria-hidden="true">
   {% for left, hour in plan.hours %}<text x="{{ left }}%" y="75%">{{ hour }}<tspan>:00</tspan></text>{% endfor %}

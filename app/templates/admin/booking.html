@@ -4,6 +4,8 @@
 {% set section = 'admin.index' %}
 {% block title %}Booking {{ booking.booking_id }}{% endblock %}
 {% block content %}
+{% set date = booking.start_time.strftime('%Y-%m-%d') %}
+{{ ui.list_link(url_for('admin.index', **{'from': date, 'to': date}), 'All bookings on ' ~ booking.start_time.strftime('%A %d %B')) }}
 <h1>Booking {{ booking.booking_id }}</h1>
 <div class="row g-4">
   <div class="col-lg-7">
@@ -28,10 +30,10 @@
     <div class="panel">
       <h2>People</h2>
       <ul class="plain">
-        <li><a href="{{ url_for('admin.user', user_id=booking.user_id) }}">{{ booking.creator }}</a>
-          <span class="muted">{{ booking.creator_email }}, made the booking</span></li>
+        <li><a href="{{ url_for('admin.user', user_id=booking.user_id) }}">{{ booking.creator }}</a> (made the booking)<br>
+          <span class="muted">{{ booking.creator_email }}</span></li>
         {% for member in members %}
-        <li><a href="{{ url_for('admin.user', user_id=member.user_id) }}">{{ member.full_name }}</a>
+        <li><a href="{{ url_for('admin.user', user_id=member.user_id) }}">{{ member.full_name }}</a><br>
           <span class="muted">{{ member.email }}</span></li>
         {% endfor %}
       </ul>

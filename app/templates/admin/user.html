@@ -3,6 +3,7 @@
 {% set section = 'admin.users' %}
 {% block title %}{{ user.full_name }}{% endblock %}
 {% block content %}
+{{ ui.list_link(url_for('admin.users'), 'All users') }}
 <h1 class="mb-1">{{ user.full_name }}</h1>
 <p>{{ user.email }}.
   <a href="{{ url_for('admin.index', person=user.email, **{'from': '', 'to': ''}) }}">See the bookings this user made</a></p>

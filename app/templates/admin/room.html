@@ -3,6 +3,7 @@
 {% set section = 'admin.rooms' %}
 {% block title %}{{ room.room_name if room else 'Add a room' }}{% endblock %}
 {% block content %}
+{{ ui.list_link(url_for('admin.rooms'), 'All rooms') }}
 <h1>{{ room.room_name if room else 'Add a room' }}</h1>
 {% if room and room.upcoming %}
 <div class="alert alert-warning">{{ ui.icon('alert') }}<span>This room has {{ room.upcoming }} upcoming
@@ -36,10 +37,7 @@
         {% endfor %}
       </div>
     </fieldset>
-    <div class="col-12 actions">
-      <button class="btn btn-primary">{{ ui.icon('check') }}Save</button>
-      <a class="btn btn-outline-primary" href="{{ url_for('admin.rooms') }}">Back to rooms</a>
-    </div>
+    <div class="col-12"><button class="btn btn-primary">{{ ui.icon('check') }}Save</button></div>
   </div>
 </form>
 

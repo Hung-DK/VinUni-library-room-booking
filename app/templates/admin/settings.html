@@ -10,13 +10,14 @@
   'Penalties and bans': ['ban_threshold', 'ban_window_days', 'ban_days'],
 } %}
 <h1>Settings</h1>
-<p>Changes apply at once. Bookings that already exist stay, even if they no longer fit the new limits.</p>
+<p>Nothing changes until you press &ldquo;Save all settings&rdquo;. Then the new limits apply at once.
+  Bookings that already exist stay, even if they no longer fit.</p>
 <form method="post">
   {{ ui.csrf() }}
   {% for group, keys in groups.items() %}
   <fieldset class="panel mb-4">
     <legend><h2 class="mb-0">{{ group }}</h2></legend>
-    <div class="row g-3">
+    <div class="row g-3 align-items-end">
       {% for key in keys %}
       <div class="col-md-6">
         <label class="form-label" for="{{ key }}">{{ names[key] }}</label>
@@ -32,6 +33,6 @@
     </div>
   </fieldset>
   {% endfor %}
-  <button class="btn btn-primary">{{ ui.icon('check') }}Save all settings</button>
+  <div class="save-bar"><button class="btn btn-primary">{{ ui.icon('check') }}Save all settings</button></div>
 </form>
 {% endblock %}

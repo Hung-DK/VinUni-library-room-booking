@@ -858,7 +858,6 @@ footer :focus-visible { outline-color: #fff; }
   margin-bottom: 1rem;
 }
 
-.list-top h2 { margin: 0; }
 
 /* The status of the bookings in a list, each with its number */
 .tabs {
@@ -916,12 +915,14 @@ footer :focus-visible { outline-color: #fff; }
 .plain { margin: 0; }
 ol.plain li + li { margin-top: 0.6rem; }
 
-/* More space around these links, so that they are easy to tap */
+/* More space above these links, so that they are easy to tap */
 .plain a,
-.list-top > a {
+.list-link {
   display: inline-block;
-  padding: 0.65rem 0;
+  padding: 1rem 0 0.2rem;
 }
+
+.list-link { margin-top: -1rem; }
 
 .poster {
   max-width: 28rem;
@@ -996,6 +997,9 @@ summary {
   header, footer, .no-print, .alert { display: none; }
   .poster { border: 0; break-after: page; }
 }
+
+/* The button for a long form stays on the screen, above the menu of a phone */
+.save-bar { position: sticky; bottom: 0; padding: 0.75rem 0; background: var(--page); }
 
 /* ---------- Check-in, login, registration ---------- */
 
@@ -1088,6 +1092,7 @@ summary {
   .sheet + .room-plan { display: none; }          /* so that "What happens next" comes earlier */
   .rooms .day-hours tspan { display: none; }      /* 8, 10, 12 instead of 8:00, 10:00, 12:00 */
   .has-nav { padding-bottom: calc(64px + env(safe-area-inset-bottom)); }
+  .save-bar { bottom: calc(64px + env(safe-area-inset-bottom)); }
   :target, :focus { scroll-margin-bottom: 80px; }
 }
 
@@ -1150,6 +1155,7 @@ summary {
   .tile strong { font-size: 1.5rem; }
   .heat { font-size: 0.75rem; }
   .numbers { font-size: 0.9rem; }
+  .numbers th, .numbers td { padding-inline: 0.2rem; }
   .numbers .bar { display: none; }      /* the numbers need the space */
 
   .booking { gap: 0.9rem; }

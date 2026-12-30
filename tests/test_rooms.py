@@ -138,7 +138,7 @@ def test_home_says_when_the_library_is_closed(make_user, room, now, setting):
     setting("open_time", opens)
     setting("close_time", closes)
     page = make_user().client.get("/").text
-    assert f"They open from {opens} to {closes}" in page
+    assert f"They are open from {opens} to {closes}" in page
     assert room.name in page and " until " not in page
 
 

@@ -379,8 +379,8 @@ def test_years(older_bookings, read_report, today, past):
 
 def test_people_with_the_most_penalties(read_report, admin_sql):
     now = admin_sql("SELECT NOW() AS now")[0]["now"]
-    window = int(admin_sql("SELECT setting_value FROM System_Setting "
-                           "WHERE setting_key = 'ban_window_days'")[0]["setting_value"])
+    settings = {row["setting_key"]: row["setting_value"] for row in admin_sql("SELECT * FROM System_Setting")}
+    window = int(settings["ban_window_days"])
     names = {u["user_id"]: u["full_name"] for u in admin_sql("SELECT user_id, full_name FROM `User`")}
     last_ban = {}
     for ban in admin_sql("SELECT user_id, end_date FROM Ban"):
@@ -395,7 +395,7 @@ def test_people_with_the_most_penalties(read_report, admin_sql):
         counted = sum(day >= now - timedelta(days=window) and (ban_end is None or day >= ban_end) for day in given)
         place = 1 + sum(len(other) > len(given) for other in dates.values())
         expected.append((place, names[user], str(len(given)),
-                         "Banned" if ban_end and ban_end > now else str(counted)))
+                         "Banned" if ban_end and ban_end > now else f"{counted} of {settings['ban_threshold']}"))
     expected = sorted(expected, key=lambda row: row[0])
     page = read_report()
     rows = table(page, "penalties")
