@@ -1,7 +1,6 @@
 """Register, log in, log out, and decide who may open a page."""
 
 import re
-from functools import wraps
 
 import mysql.connector
 from flask import (Blueprint, abort, current_app, flash, g, redirect,
@@ -35,21 +34,15 @@ def load_user():
         session.clear()
 
 
-def role_required(*roles):
-    """Allow only these roles. Others get 403; logged-out users go to login."""
-    def decorator(view):
-        @wraps(view)
-        def wrapped(*args, **kwargs):
-            if g.user is None:
-                return redirect(url_for("auth.login", next=request.full_path.rstrip("?")))
-            if g.user["role"] not in roles:
-                abort(403)
-            return view(*args, **kwargs)
-        return wrapped
-    return decorator
+def check_role(*roles):
+    """Allow only these roles. Others get 403; logged-out users go to login.
 
-
-login_required = role_required("Student", "Staff", "Librarian")
+    Every file with pages calls this in a before_request function. If such a
+    function returns something, Flask sends that and does not open the page."""
+    if g.user is None:
+        return redirect(url_for("auth.login", next=request.full_path.rstrip("?")))
+    if g.user["role"] not in roles:
+        abort(403)
 
 
 def password_matches(stored_hash, password):

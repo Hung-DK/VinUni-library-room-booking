@@ -5,7 +5,7 @@ from datetime import timedelta
 
 from flask import Blueprint, abort, g, render_template, request
 
-from app.auth import login_required
+from app.auth import check_role
 from app.db import query
 
 bp = Blueprint("rooms", __name__)
@@ -18,6 +18,12 @@ AMENITIES = """(SELECT GROUP_CONCAT(a.amenity_name ORDER BY a.amenity_name SEPAR
 # Is the user in this booking, as its creator or as a member? For a query in which b is the booking.
 IS_MINE = """(b.user_id = %s OR EXISTS (SELECT * FROM Booking_Member m
               WHERE m.booking_id = b.booking_id AND m.user_id = %s)) AS is_mine"""
+
+
+@bp.before_request
+def logged_in_only():
+    """Runs before every page in this file."""
+    return check_role("Student", "Staff", "Librarian")
 
 
 def get_settings():
@@ -193,7 +199,6 @@ def week_plan(room_id, settings, now, made, leave_out=0):
 
 
 @bp.route("/rooms/calendar")
-@login_required
 def calendar():
     """Only the calendar, not a whole page. calendar.js puts it into the
     booking form when the user chooses another room."""

@@ -5,7 +5,7 @@ from datetime import timedelta
 
 from flask import Blueprint, g, render_template, request
 
-from app.auth import login_required
+from app.auth import check_role
 from app.bookings import active_ban, form_choices, has_booking_left, next_booking, next_hour
 from app.db import query
 from app.rooms import (AMENITIES, bar_block, bookable_days, bookings_made, day_plan, get_settings,
@@ -17,8 +17,13 @@ QUARTER = timedelta(minutes=15)
 TIMES_SHOWN = 3         # on the card of a room
 
 
+@bp.before_request
+def logged_in_only():
+    """Runs before every page in this file."""
+    return check_role("Student", "Staff", "Librarian")
+
+
 @bp.route("/")
-@login_required
 def index():
     settings, now = get_settings(), mysql_now()
     choices = form_choices(settings, now)
@@ -69,7 +74,6 @@ def free_places(bookings, opens, closes, first, last, length, shortest=timedelta
 
 
 @bp.route("/calendar")
-@login_required
 def calendar():
     settings, now = get_settings(), mysql_now()
     days = bookable_days(settings, now)

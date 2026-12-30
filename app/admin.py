@@ -12,7 +12,7 @@ import segno
 from flask import (Blueprint, abort, flash, g, redirect, render_template,
                    request, url_for)
 
-from app.auth import role_required
+from app.auth import check_role
 from app.bookings import (cancel_booking, edit_booking, find_booking,
                           find_members)
 from app.db import query, transaction, user_message
@@ -51,9 +51,9 @@ TIME_SETTINGS = ("open_time", "close_time")
 
 
 @bp.before_request
-@role_required("Librarian")
 def librarians_only():
     """Runs before every page in this file, so no page can be left open by mistake."""
+    return check_role("Librarian")
 
 
 def join_conditions(conditions):

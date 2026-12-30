@@ -169,9 +169,17 @@ def test_only_librarians_open_librarian_pages(client, email, status):
     assert client.get("/admin/").status_code == status
 
 
-def test_logged_out_users_go_to_login(client):
+def test_logged_out_users_go_to_login(app, client):
     assert client.get("/").location == "/login?next=/"
-    assert client.get("/admin/").location == "/login?next=/admin/"
+    assert client.get("/admin/?person=an").location == "/login?next=/admin/?person%3Dan"
+    # Every address of the app, found automatically, so a new page is tested too
+    rules = [rule for rule in app.url_map.iter_rules() if not rule.endpoint.startswith(("auth.", "static"))]
+    assert len(rules) >= 30
+    for rule in rules:
+        address = re.sub(r"<int:\w+>", "1", rule.rule)
+        for method in rule.methods & {"GET", "POST"}:
+            reply = client.get(address) if method == "GET" else post(client, address)
+            assert (reply.location or "").startswith("/login?next="), (method, address)
 
 
 def test_logout(client):

@@ -87,12 +87,6 @@ def test_others_get_403_on_every_page(app, make_user, role):
         assert reply.status_code == 403, (method, address)
 
 
-def test_logged_out_users_go_to_login(app, client):
-    for method, address in admin_addresses(app):
-        reply = client.get(address) if method == "GET" else post(client, address)
-        assert reply.location.startswith("/login"), (method, address)
-
-
 def test_every_form_needs_a_csrf_token(app, librarian):
     for method, address in admin_addresses(app):
         if method == "POST":

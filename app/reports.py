@@ -8,7 +8,7 @@ from datetime import date, datetime, timedelta
 
 from flask import Blueprint, render_template, request
 
-from app.auth import role_required
+from app.auth import check_role
 from app.db import query
 from app.rooms import get_settings, mysql_now, to_minutes
 
@@ -18,9 +18,9 @@ WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", 
 
 
 @bp.before_request
-@role_required("Librarian")
 def librarians_only():
     """Runs before every page in this file."""
+    return check_role("Librarian")
 
 
 def report(sql, values=()):

@@ -13,7 +13,7 @@ from flask import (Blueprint, Response, abort, flash, g, redirect,
 from werkzeug.datastructures import CombinedMultiDict, MultiDict
 
 from app import ics
-from app.auth import role_required
+from app.auth import check_role
 from app.db import query, user_message
 from app.rooms import (AMENITIES, bookable_days, bookings_made, day_plan, get_settings,
                        mysql_now, to_minutes, week_plan)
@@ -44,9 +44,9 @@ class FormError(Exception):
 
 
 @bp.before_request
-@role_required("Student", "Staff")
 def members_only():
     """Runs before every page in this file. Librarians cannot book rooms."""
+    return check_role("Student", "Staff")
 
 
 # ---------- Reading and preparing forms ----------
