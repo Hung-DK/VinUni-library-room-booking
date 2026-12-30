@@ -159,13 +159,14 @@ def test_search_filters(make_user, room, tomorrow, admin_sql):
 def test_search_sorting(make_user, room, tomorrow):
     client = make_user().client
 
-    def sizes(sort):
-        page = client.get(search_url(tomorrow, more=f"&sort={sort}")).text
+    def sizes(more):
+        page = client.get(search_url(tomorrow, more=more)).text
         return [int(size) for size in re.findall(r"up to (\d+) people", page)]
 
-    assert sizes("capacity") == sorted(sizes("room_name")) != sizes("room_name")
-    assert 'value="capacity" selected' in client.get(search_url(tomorrow, more="&sort=capacity")).text
-    assert sizes("checkin_code") == sizes("room_name")      # not in the allowed list
+    assert sizes("&sort=capacity") == sorted(sizes("&sort=room_name")) != sizes("&sort=room_name")
+    assert 'value="room_name" selected' in client.get(search_url(tomorrow, more="&sort=room_name")).text
+    # The smallest rooms first, also if the wanted order is not in the allowed list
+    assert sizes("") == sizes("&sort=checkin_code") == sizes("&sort=capacity")
 
 
 @pytest.mark.parametrize("day, start, end, message", [

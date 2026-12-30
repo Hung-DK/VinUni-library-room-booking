@@ -20,8 +20,9 @@ from app.rooms import (AMENITIES, bookable_days, bookings_made, day_plan, get_se
 
 bp = Blueprint("bookings", __name__)
 
-# What the search results may be sorted by. Anything else means room_name.
-SORT_COLUMNS = {"room_name": "Name", "floor": "Floor", "capacity": "Size"}
+# What the search results may be sorted by. Anything else means capacity: the smallest
+# rooms come first, so that small groups leave the large rooms to large groups.
+SORT_COLUMNS = {"capacity": "Size", "room_name": "Name", "floor": "Floor"}
 
 # With these refusals of sp_check_booking_rules, another room can help
 ROOM_PROBLEMS = ["The room is already booked at this time",
@@ -197,7 +198,7 @@ def search():
     amenity_ids = request.args.getlist("amenity", type=int)
     sort = request.args.get("sort")
     if sort not in SORT_COLUMNS:
-        sort = "room_name"
+        sort = "capacity"
 
     rooms = plan = problem = None    # rooms is None: the time was refused. An empty list: nothing found.
     nearest = []
