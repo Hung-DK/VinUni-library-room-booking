@@ -157,6 +157,8 @@ ENV_FILE=test.env ./database/reset_db.sh
 .venv/Scripts/python -m pytest   # macOS / Linux: .venv/bin/python -m pytest
 ```
 
+To measure what the indexes do on 55,000 bookings, run `.venv/Scripts/python database/benchmark.py` (macOS / Linux: `.venv/bin/python`). The results are in [docs/performance.md](docs/performance.md).
+
 ---
 
 ## 👥 Team Members and Roles
