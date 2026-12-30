@@ -1,5 +1,5 @@
-/* Our design, on top of Bootstrap. The colours come from vinuni.edu.vn:
-   change one here and it changes everywhere. */
+/* Our design, on top of Bootstrap. The colours come from vinuni.edu.vn. Three things below repeat a
+   colour as numbers: --lift and the two link colours. The SVG files in img/ have their own colours. */
 :root {
   --navy: #002b5b;
   --blue: #134d8b;
@@ -670,7 +670,7 @@ footer :focus-visible { outline-color: #fff; }
 .hero h1 { color: #fff; font-size: 2rem; margin-bottom: 0.35rem; }
 .hero p { color: #fff; }
 
-/* The search bar floats: half of it is on the photo, half of it is below */
+/* The search bar floats: half of it is on the navy part, half of it is below */
 .hero .search-bar {
   position: relative;
   margin: 1.5rem 0 -4.6rem;

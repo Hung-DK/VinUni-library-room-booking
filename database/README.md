@@ -154,7 +154,6 @@ Files load in this order:
 5. `security.sql`, last because it can only grant rights on tables, procedures and views that already exist
 
 Sample data goes in **before** the triggers, procedures and events exist, because:
-- the triggers will reject bookings that start in the past, which is exactly what historical sample data is;
 - the logging trigger would stamp every Booking_Log row with the load time, not the time the change actually happened;
 - the ban trigger would hand out bans based on load order, not the timeline.
 

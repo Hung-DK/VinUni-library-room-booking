@@ -1,7 +1,7 @@
 """Search for rooms, book, change and cancel bookings, check in and out.
 
-There are no booking rules here. The stored procedures check them, and the
-pages show the procedures' messages.
+The stored procedures decide about every booking, and the pages show their
+messages. Python only works out what a page offers or warns about.
 """
 
 import json
