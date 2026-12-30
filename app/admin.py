@@ -4,7 +4,6 @@ import json
 import re
 import secrets
 from datetime import datetime, timedelta
-from itertools import groupby
 from math import ceil
 
 import mysql.connector
@@ -62,8 +61,11 @@ def join_conditions(conditions):
     The SQL texts are always written in this file. What the user typed is only
     in the values.
     """
-    return (" AND ".join(text for text, _ in conditions) or "TRUE",
-            [value for _, some in conditions for value in some])
+    texts, values = ["TRUE"], []        # TRUE, because the list of conditions can be empty
+    for text, some_values in conditions:
+        texts.append(text)
+        values.extend(some_values)
+    return " AND ".join(texts), values
 
 
 def read_page(sql, conditions, order):
@@ -136,6 +138,7 @@ def index():
         JOIN `User` c ON c.user_id = b.user_id
         WHERE {where}
         GROUP BY b.status""", values)}
+    counts[""] = sum(counts.values())       # the tab "All"
     if filters["status"]:
         conditions.append(("b.status = %s", (filters["status"],)))
     bookings, page = read_page("""
@@ -145,12 +148,13 @@ def index():
         JOIN Room r ON r.room_id = b.room_id
         JOIN `User` c ON c.user_id = b.user_id""",
         conditions, f"{'' if first else 'DATE(b.start_time) DESC, '}b.start_time, r.room_name")
-    # The list has one part for every day: groupby() puts neighbours with the same day together
-    days = [(day, list(rows)) for day, rows in groupby(bookings, key=lambda row: row["start_time"].date())]
+    days = {}       # the list has one part for every day: day -> its bookings
+    for row in bookings:
+        days.setdefault(row["start_time"].date(), []).append(row)
     rooms = query("SELECT room_id, room_name FROM Room ORDER BY room_name")
     return render_template("admin/bookings.html", days=days, page=page, filters=filters,
                            first=first, last=last, today=today, periods=periods, rooms=rooms,
-                           statuses=BOOKING_STATUSES, counts=counts)
+                           tabs={"": "All", **BOOKING_STATUSES}, counts=counts)
 
 
 @bp.route("/bookings/<int:booking_id>")

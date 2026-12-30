@@ -52,12 +52,12 @@
   {%- else %}All days
   {%- endif %}: {{ '{:,}'.format(page.total) }} booking{{ '' if page.total == 1 else 's' }}</h2>
 <div class="tabs" role="group" aria-label="Status">
-  {% for status, name in [('', 'All')] + statuses.items() | list %}
+  {% for status, name in tabs.items() %}
   <button form="filter" name="tab" value="{{ status }}" {% if status == filters.status %}aria-current="true"{% endif %}>
-    {{- name }} <span>{{ '{:,}'.format(counts.get(status, 0) if status else counts.values() | sum) }}</span></button>
+    {{- name }} <span>{{ '{:,}'.format(counts.get(status, 0)) }}</span></button>
   {% endfor %}
 </div>
-{% for day, bookings in days %}
+{% for day, bookings in days.items() %}
 {% if not one_day %}<h3 class="day-name">{{ 'Today, ' if day == today }}{{ day.strftime('%A %d %B %Y') }}</h3>{% endif %}
 <ul class="rows">
   {% for booking in bookings %}

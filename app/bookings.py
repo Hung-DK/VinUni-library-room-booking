@@ -10,7 +10,7 @@ from datetime import datetime, timedelta
 import mysql.connector
 from flask import (Blueprint, Response, abort, flash, g, redirect,
                    render_template, request, url_for)
-from werkzeug.datastructures import CombinedMultiDict, MultiDict
+from werkzeug.datastructures import MultiDict
 
 from app import ics
 from app.auth import check_role
@@ -275,8 +275,8 @@ def show_booking_form(title, values, booking=None, back_url=None, problem=None):
         suggestion = first_free_hour(week, choices, values.get("date"))
         if suggestion and "date" not in values and suggestion["date"] != choices["first_date"]:
             flash("This room has no free hour for you today. The form shows the next one.", "warning")
-    # Suggest a time for what the link or form did not fill in
-    values = CombinedMultiDict([values, MultiDict(suggestion or next_hour(choices))])
+    # The suggested time only counts where the link or form did not fill in something
+    values = {**(suggestion or next_hour(choices)), **values.to_dict()}
     return render_template("bookings/form.html", title=title, values=values, rooms=rooms, room=room,
                            week=week, settings=settings, choices=choices, booking=booking, back_url=back_url,
                            people=booked_with_before(), ban_end=active_ban(), made=made, problem=problem,

@@ -30,7 +30,7 @@
 {% endif %}
 {{ parts.cannot_book(ban_end, made, values.date, settings) }}
 <form method="post" class="row g-4">
-  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  {{ ui.csrf() }}
   <div class="col-lg-8">
     <div class="panel mb-4">
       <h2><span class="step" aria-hidden="true">01/</span>Room and time</h2>
@@ -46,7 +46,7 @@
       <select class="form-select" id="room_id" name="room_id" required>
         <option value="">Choose a room</option>
         {% for option in rooms %}
-        <option value="{{ option.room_id }}" {{ 'selected' if option.room_id | string == values.room_id | string }}
+        <option value="{{ option.room_id }}" {{ 'selected' if option == room }}
                 data-name="{{ option.room_name }}" data-capacity="{{ option.capacity }}">
           {{ option.room_name }} (floor {{ option.floor }}, up to {{ option.capacity }} people)</option>
         {% endfor %}
@@ -144,5 +144,5 @@
 
 {% block scripts %}
 <script src="{{ url_for('static', filename='calendar.js') }}"></script>
-{% if g.user.role != 'Librarian' %}<script src="{{ url_for('static', filename='people.js') }}"></script>{% endif %}
+{% if not for_librarian %}<script src="{{ url_for('static', filename='people.js') }}"></script>{% endif %}
 {% endblock %}
