@@ -20,7 +20,7 @@ Results are only listed if they were measured. Please repeat them on the final v
 | Script in a name (XSS) | Jinja2 escapes every value |
 | Stolen session cookie | `HttpOnly` and `SameSite=Lax`. A new session starts at login |
 | Changed or deactivated user | The role and status are read again on every request |
-| Hidden links are not access control | One check covers every librarian page and returns 403 |
+| Hidden links are not access control | `check_role()` in `app/auth.py` runs before every page that needs a login. The wrong role gets a 403. A test finds all addresses of the app by itself and opens each one without a login |
 | Link that leaves the site after login | Only addresses inside the site are accepted |
 | Shared library computers | Pages are not stored, so Back shows nothing after logout |
 | Injected scripts, or our page inside another site | A Content-Security-Policy header: the browser loads scripts and styles only from our own site, and refuses to show our pages in a frame (added in phase 3) |
@@ -56,13 +56,15 @@ Also on a temporary MySQL 26.7.0 database, on 29 Dec 2026, before the app existe
 ### Possible exam questions
 - *Why encrypt a hash?* A stolen copy of the database is useless without the key, even for guessing passwords.
 - *Why two accounts?* If a student page had a bug, MySQL itself would still refuse to change rooms or read check-in codes.
-- *Why is there no booking rule in Python?* Two places can disagree, and only the database can lock rows against simultaneous bookings.
+- *Who decides about a booking, Python or MySQL?* Only the stored procedure. Two places could disagree, and only the database can lock rows against simultaneous bookings. Python reads the same settings to hide buttons and to warn early, but it never accepts or refuses a booking.
+- *What if a student types the address of a librarian page?* `check_role()` answers with 403. Even without this check, MySQL would refuse: the account for students has no right to change rooms, users or settings.
+- *Why does the app connect to MySQL once at its start?* The driver prepares itself during its first connection. If two visitors need that first connection at the same moment, Python can crash. See "Four independent reviews".
 
 ## Phase 3: search, booking and check-in
 
 ### How it works
-- Students and staff can search, book, edit, cancel, check in and check out. Librarians get a 403 on these pages.
-- The app contains no booking rules. It sends the form to a stored procedure and shows the procedure's message if it is refused. The form then still holds everything the user typed.
+- Students and staff can search, book, edit, cancel, check in and check out. Librarians get a 403 on these pages. They have their own addresses to edit and cancel (phase 4).
+- The stored procedures decide about every booking. The app sends the form to a procedure and shows its message if it refuses. The form then still holds everything the user typed. Python only works out what a page offers or warns about.
 - The dates and times in the forms come from the settings table and MySQL's clock, so they change when a librarian changes a setting.
 - Members are typed as email addresses. One query turns the whole list into user ids with `JSON_TABLE`, so nothing is added to the SQL text.
 - "My bookings" uses a `UNION` of the bookings a user made and the ones they were added to.
@@ -94,7 +96,7 @@ Every field has a label, status is shown in words and not only by colour, and ke
 
 ### Limitations to mention
 - "My bookings" shows the latest 20 past bookings.
-- The search does not check the user's own limits or other bookings. The booking procedure does that.
+- The search shows every free room. If the user has no booking left on that day, it says so and leaves out the "Book" buttons. It does not say that the user has another booking at the same time: the booking form does.
 
 ## Design
 
@@ -104,9 +106,9 @@ The library's own [room booking page](https://library.vinuni.edu.vn/room-booking
 ### How it looks and why
 - Colours, logo and photo come from vinuni.edu.vn, so the app feels familiar. The footer says it is a student project, not an official service, and links to the library's real booking page.
 - The home page works like a booking website: one search bar, then a card for each room with a drawing, the size, the equipment and its next three free hours. The free rooms come first. A tap on an hour opens the booking form with everything filled in.
-- The **day bar** shows one room from opening to closing time. Green is free, grey is booked, dark blue is the time you searched for and a red line is now. You see at once when a room is free, instead of trying one time after another.
-- The booking form has two numbered steps. The chosen room and time, the button and the rules (check-in, cancelling, penalties) are next to it and stay in view. The numbers come from the settings table.
-- After booking, a page says what is booked and what happens next: tell your group, check in, or cancel in time.
+- The **day bar** shows one room from opening to closing time. Green is free, grey is booked, light blue is your own booking, dark blue is the time you searched for and a red line is now. You see at once when a room is free, instead of trying one time after another.
+- The booking form has two numbered steps. On a computer, the chosen room and time, the button and the rules (check-in, cancelling, penalties) are in a column next to it that stays in view. On a phone they come after the steps. The limits in the rules come from the settings table.
+- After booking, a page says what is booked and what happens next: tell your group, check in, or cancel in time. A button copies the details for a chat.
 - On phones and tablets the menu is a bar at the bottom of the screen.
 
 ### What we took from booking websites
@@ -139,14 +141,35 @@ The pages behind a login could not be seen: confirmation, "my bookings", and the
 
 | Check | Result |
 |---|---|
-| All app tests | 378 of 378 passed, in both driver modes |
+| All app tests, on the final version | 393 of 393 passed, in both driver modes, and also with a clock that says 1 am, when the library is closed |
+| Account limits (`check_security.py`) | 37 of 37 passed |
 | 45 bugs added on purpose to the new pages | The tests first caught 37. We added checks for the other 8, and now they catch all |
-| 35 pages of members and librarians, at 320, 375, 768, 1,024 and 1,280 pixels | Nothing wider than the screen, no weak contrast, no button smaller than 44 pixels |
+| 43 more bugs, in the code that changed after the reviews below | The tests first caught 37. We added checks for the other 6, and now they catch all |
+| 39 pages, for members, librarians and logged-out users, at 320, 375, 768, 1,024 and 1,280 pixels | Nothing wider than the screen, no weak contrast. Everything you tap is about 44 pixels tall or more, except links inside a sentence |
+| The main pages in the browser engine of Safari (WebKit), on a Mac | Nothing wider than the screen, nothing broken. Not tried on a real iPhone |
 | QR posters printed to a PDF file | One page for each of the 19 rooms |
+| Time for a page, before and after the new design, on a busy computer | Home page 64 to 99 ms before, 108 to 112 ms now. The other pages take the same time, 43 to 110 ms |
 
 Found and fixed while testing:
 - The test for the first and the last day of a period had never run. It made a booking until midnight, which the database refuses, and then skipped itself with the message "too close to midnight". It now runs at every hour, and passes.
 - On the check-in page, the card of the next booking had no space for the new drawing.
+
+### Four independent reviews, 30 Dec 2026
+Four AI agents read the finished app without knowing each other's results. One looked for bugs, one checked the pages of students, one the pages of librarians, and one looked for code that is hard to explain. These are the most important things they found. All are fixed, and those that a test can see have a test.
+
+| Problem | What we changed |
+|---|---|
+| If several people opened the app in the moment after its start, Python could crash. In a test that forces this, it crashed in 18 of 90 starts | The app connects to MySQL once before it accepts visitors. The same test: 0 of 90 |
+| While a librarian typed a "To" date, the "From" date changed, because a half-typed date is another date for a moment | "To" moves along with "From", and only when the cursor leaves the field |
+| After a filter, the button "Search" did nothing. Our protection against double clicks had switched it off | The protection is only for forms that change something |
+| After two quick clicks on filters, the answer to the first one could stay on the page | Only the answer to the last click counts |
+| The home page left out a free hour, for example from 14:45, if the room was also free for a few minutes at 14:00 | It looks for the first time in every hour that is long enough |
+| The calendar counted a room as free at 14:00 even if somebody had booked it from 14:15 | It counts only rooms that are free for the whole hour. The others are in a group "Free for a shorter time" |
+| The tabs of the librarian's list forgot what was typed into the form but not sent yet | The tabs are buttons of the same form |
+| A user without a booking left could press "Book" and learned it only from the refusal | No "Book" buttons on such a day, and a link to the next day that is possible |
+| The page for cancelling did not say until when it is free. Librarians could think that the person gets a message | It names the time. After a change, it asks the librarian to tell the person, with name and address |
+| The search sorted by name, so a group of 2 saw rooms for 8 people first | The smallest rooms that fit come first |
+| The check of the user's role was a function inside a function inside a function | One plain function, `check_role()` |
 
 ### Checks of the first design on 29 Dec 2026
 
@@ -158,12 +181,12 @@ Found and fixed while testing:
 | Member pages at 320 pixels wide, and some pages at 768, 1000 and 1200 | No sideways scrolling |
 | Screen readers | Every field has a label, and each day bar has its booked times as text. Not tried with a real screen reader |
 
-Found and fixed while checking: menu words broke in the middle on a tablet, and text on the photo was hard to read on a phone.
+Found and fixed while checking: menu words broke in the middle on a tablet, and the text on the photo, which was then on the home page, was hard to read on a phone.
 
 ### Limitations to mention
 - **Ask before submitting: may we show the VinUni logo?** VinUni's [Code of Conduct](https://policy.vinuni.edu.vn/all-policies/student-affairs-regulations-code-of-conduct/), item F1, forbids "using the VinUni name, logo or affiliation" without written approval. It does not say whether a course project counts, and our repository is public. Ask the instructor or Student Affairs. Without the logo, one line in `app/templates/base.html` becomes plain text.
 - The photo on the login page belongs to VinUniversity too.
-- Only the list of rooms on the home page and in the calendar updates by itself, once a minute.
+- Only the home page (the next booking and the list of rooms) and the calendar of all rooms update by themselves, once a minute. Every other page shows what was true when it was opened.
 
 ## Phase 4: librarian pages
 
@@ -171,15 +194,15 @@ Found and fixed while checking: menu words broke in the middle on a tablet, and 
 | Page | Features | Requirement |
 |---|---|---|
 | Bookings | Today first. Choose the first and the last day, or a button such as "Next 7 days". Filter by room and person. One tab for each status with its number, a heading for each day, 25 bookings per page. See members, check-in, penalty and the full history of a booking. Edit or cancel it | FR11 |
-| Rooms and amenities | Search, sort, add, edit, make inactive, delete. Print a QR code poster for one room or for all | FR6, FR9 |
+| Rooms and amenities | Search, sort, add, edit, make inactive, delete. See the bookings that are still to come. Print a QR code poster for one room or for all | FR6, FR9 |
 | Users | Search, change role and status, see penalties, lift a ban | FR8 (librarians can override) |
 | Settings | All 13 booking rules | FR10 |
 
 ### How it works
-- One check at the top of `app/admin.py` protects every page in the file. A test finds all its addresses by itself, so a page added later is tested too.
+- One check at the top of each file protects all pages in it: `check_role("Librarian")` in `app/admin.py` and `app/reports.py`. A test finds all addresses by itself, so a page added later is tested too.
 - Librarians edit and cancel with the same pages and the same procedures as students. The booking rules also apply to them. The history shows who made the change.
 - `sp_lift_ban` ends a ban by setting its end date to now, so the ban stays in the history. The librarian account cannot change the `Ban` table directly. Penalties from before that moment do not count toward the next ban.
-- If a librarian cancels less than 30 minutes before the start, the person who booked gets the penalty. The page warns about this by name.
+- If a librarian cancels less than 30 minutes before the start, the person who booked gets the penalty. The page warns about this by name. After every change it asks the librarian to tell the person, because the app sends no messages.
 - A room and its amenities are saved in one **transaction**, and so are the 13 settings: everything is saved, or nothing is.
 - A room with bookings cannot be deleted: the **foreign key** refuses it, because the reports need the old bookings. The page offers to make the room inactive instead.
 - Lists use `COUNT(*) OVER ()`, a **window function**, to get one page of rows and the total number in one query.
@@ -202,7 +225,7 @@ Measured on 29 Dec 2026, on MySQL 26.7.0 on Hieu's Mac.
 A whole number with 30 digits in an address, for example `/bookings/999...9/edit`, crashed the MySQL driver and gave a "Something went wrong" page. It is now treated like any other number that does not exist or is too large. This also affected the student pages.
 
 ### Limitations to mention
-- The person who booked does not get a message when a librarian changes or cancels the booking.
+- The person who booked does not get a message when a librarian changes or cancels the booking. The librarian has to write to them.
 - `Booking_Log` records status changes only. A new time or room is not in the history.
 - The QR codes contain the address the app was opened at. Open the app at its final address before printing.
 - The printed layout was checked on screen, not on paper.
@@ -261,14 +284,14 @@ Measured on 29 Dec 2026, on MySQL 26.7.0 on Hieu's Mac.
 - There is one button for each day that can be booked, one for "All day" and one for each full hour. So every question takes one or two taps, and nothing has to be typed.
 - All day shows one row for each room, like the day bars, with a line for each hour. A tap on a free hour opens the booking form with the room, the day and the time filled in.
 - One time shows the free rooms first, then the booked ones, each with "until 16:30". A tap on a booked room suggests the first free time after it.
-- Past hours, and times that are still too far ahead, are grey and cannot be tapped.
+- Past hours, and times that are still too far ahead, have stripes and cannot be tapped.
 - Librarians reach the calendar from their "Today" page. There, a tap shows the bookings of that room.
 - `calendar()` in `app/home.py` needs one query for the rooms and one for all bookings of the day. `free_places()` then looks at each quarter of an hour. The page is plain HTML and SVG, so it also works without JavaScript.
 
 ### The week calendar on the booking page
 - It shows one room: a column for every day that can be booked, with the booked times, the user's own bookings in all rooms, the current time and the chosen time.
 - A tap on a free place fills in the date, From and To. If the free time there is shorter than the user wants, the page says how many minutes are free.
-- If the chosen time cannot be booked, the calendar turns it red and a sentence says why: booked, over, outside the opening hours, too long, a closed room, or no booking left.
+- If the chosen time cannot be booked, the calendar turns it red and a sentence says why: booked, over, outside the opening hours, too long, a closed room, or no booking left. If the user has a booking in another room at the same time, the sentence only mentions it.
 - `app/rooms.py` reads the booked times in one query and the user's limits in a second one. The page draws them as SVG with percentages, like the day bars. `app/static/calendar.js` only draws the chosen time and reads the taps.
 - If the user chooses another room, the script loads only the calendar of that room, not the whole page.
 - Names and purposes of other people's bookings are never sent to the browser.
@@ -284,9 +307,11 @@ Measured on 29 Dec 2026, on MySQL 26.7.0 on Hieu's Mac.
 | Suggested hour | The booking page starts with the first hour in which the chosen room is free, the user has no other booking, and the limits allow one more |
 | "To" follows "From" | Changing the start keeps the length of the booking. "To" offers only times up to the longest booking that is allowed |
 | Bookings left | The booking page says how many bookings the user has made in each week, for example "1 of 4" |
-| Warning before the form | The home page, the calendar, the search and the booking page say if the user is banned or has used all bookings for the chosen day. They also name the next day that is possible |
+| Warning before the form | The home page, the calendar, the search and the booking page say if the user is banned or has used all bookings for the chosen day. They link to the next day that is possible, and show no "Book" buttons until then |
 | Size of the group | While the user types, the page counts the people and says if they are too many for the room |
-| Other free rooms | A button on the booking page. It shows the same search again: time, number of people, equipment and order |
+| Other free rooms | A link next to the room in the booking form. It shows the same search again: time, number of people, equipment and order |
+| Smallest rooms first | The search sorts by size, so a group of 3 does not take a room for 8 people. Sorting by name or floor is possible too |
+| Copy the details | After booking, one button copies the room, the day and the time for a chat |
 | Check-in page | Shows the next booking and, on its day, from when to when to check in |
 | People you booked with before | Buttons add or remove the email addresses of up to 8 people, the most frequent first. They are only people whom the user added before, so the page never shows an address that the user did not know |
 | Home page and calendar stay up to date | Every minute, `home.js` loads the page again in the background and replaces only the next booking and the list of rooms. It does nothing while the tab is hidden |
@@ -305,14 +330,13 @@ These features need no new table. The scripts are plain JavaScript without a lib
 | Ten requests at the same time from a user who may make 2 more bookings | Exactly 2 accepted |
 | Check-in times on the card compared with `sp_check_in`, one second around both ends | The same answers |
 | Calendar file | Read correctly by the calendar software of macOS |
-| Time for a page | Home 31 ms, My bookings 23 ms, calendar file 16 ms. The calendar of all rooms takes about as long as the home page |
+| Time for a page, before the new design | Home 31 ms, My bookings 23 ms, calendar file 16 ms. The calendar of all rooms takes about as long as the home page |
 | Bugs added on purpose in the home page, search, cards and people buttons | The tests caught all 62 |
 | Bugs added on purpose in the calendar of all rooms | The tests caught 42 of 46. We added tests for the other 4, and now they catch all |
 | Bugs added on purpose in the changes after the check with published guides | The tests caught 34 of 35. We added a test for the other one |
-| All app tests, 30 Dec 2026 | 368 of 368 passed, in both driver modes, in the evening and after midnight. In the last minutes before midnight, a few of them skip themselves |
+| All app tests, before the new design | 368 of 368 passed, in both driver modes, in the evening and after midnight. In the last minutes before midnight, a few of them skip themselves. The newest numbers are in "Checks of the new design" |
 | Account limits (`check_security.py`) | 37 of 37 passed |
 | Automatic check of the changed pages, 320 to 1,024 pixels wide | Nothing wider than the screen, no weak contrast, no button smaller than 44 pixels, no field without a label |
-| The same check for 30 pages of members and librarians, at 320, 375, 768, 1,024 and 1,280 pixels | Nothing wider than the screen, no weak contrast, no button smaller than 44 pixels |
 
 ### Found and fixed while testing
 - During the first minute after a quarter of an hour, the page still offered the time that had just passed.
@@ -356,18 +380,18 @@ Left out on purpose: "Forgot password" needs emails or a new procedure. Wrong fi
 
 ### Click through this before the demo
 The tests check what the server sends, but they do not run the scripts in the browser. These steps take about seven minutes:
-1. On the home page, search for tomorrow, 14:00 to 15:30, 4 people. Tap "TV screen": the list of rooms changes, but the page does not load again.
+1. On the home page, search for tomorrow, 14:00 to 15:30, 4 people. Tap "TV screen": the list of rooms changes, but the page does not load again. The smallest rooms come first.
 2. Open "Book" for a room and tap a free place in the calendar. Date, From and To change, and the sentence says "This time is free." The same sentence with the name of the room is next to "Confirm booking".
 3. Tap a short gap between two bookings. The sentence says how many minutes are free.
 4. Choose another room: its drawing and calendar appear. Open "My bookings" and press Back. The list and the calendar show the same room.
 5. Change From. To moves along.
 6. Tap a person you booked with before. The address appears in the box, and the number changes.
 7. Send the form for a time that is taken. Free rooms appear. Tap one: the room changes, and the purpose is still there.
-8. Confirm the booking. The next page says "Your room is booked" and until when you can cancel without a penalty.
+8. Confirm the booking. The next page says "Your room is booked" and until when you can cancel without a penalty. Press "Copy details" and paste them into a chat.
 9. Leave the home page open and book a room for now with another account. Within a minute, the list changes by itself.
 10. Open "Calendar", choose tomorrow and 14:00. The free rooms come first. Choose "All day" and tap a free hour: the booking form has the room, the day and the time.
 11. Log out, type a password and choose "Show password". The password can be read, and the login works.
-12. As a librarian, open "Bookings". Choose a From date after the To date: the To date moves along. Tap the tab "No-show": only these bookings stay, and the dates are kept.
+12. As a librarian, open "Bookings". Choose a From date after the To date and leave the field: the To date moves along. Tap the tab "No-show": only these bookings stay, and the dates are kept.
 13. Open the reports and point at a bar. The number appears.
 
 ### Limitations to mention
