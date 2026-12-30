@@ -12,17 +12,6 @@ from app.home import free_places
 
 
 @pytest.fixture
-def now(admin_sql):
-    return admin_sql("SELECT NOW() AS now")[0]["now"]
-
-
-@pytest.fixture
-def open_all_day(setting):
-    setting("open_time", "00:00")
-    setting("close_time", "23:59")
-
-
-@pytest.fixture
 def insert_booking(admin_sql, room):
     def insert(user, start, status="Confirmed"):
         admin_sql("INSERT INTO Booking (user_id, room_id, start_time, end_time, purpose, status) "

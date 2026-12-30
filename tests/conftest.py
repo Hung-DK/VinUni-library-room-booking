@@ -69,6 +69,11 @@ def admin_sql():
 
 
 @pytest.fixture
+def now(admin_sql):
+    return admin_sql("SELECT NOW() AS now")[0]["now"]
+
+
+@pytest.fixture
 def make_user(app, admin_sql):
     """Create users. Each one has an id, an email and a logged-in browser."""
     def make(role="Student"):
@@ -110,8 +115,14 @@ def setting(admin_sql):
         admin_sql("UPDATE System_Setting SET setting_value = %s WHERE setting_key = %s", (value, key))
 
 
+@pytest.fixture
+def open_all_day(setting):
+    setting("open_time", "00:00")
+    setting("close_time", "23:59")
+
+
 def text_of(page):
-    """The visible text of a page, with single spaces."""
+    """The visible text of a page, or of a part of it, with single spaces."""
     return " ".join(html.unescape(re.sub(r"<[^>]+>", " ", page)).split())
 
 

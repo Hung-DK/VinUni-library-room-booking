@@ -12,11 +12,6 @@ LIBRARIAN = "librarian.demo@vinuni.edu.vn"
 
 
 @pytest.fixture
-def now(admin_sql):
-    return admin_sql("SELECT NOW() AS now")[0]["now"]
-
-
-@pytest.fixture
 def tomorrow(now):
     return f"{now + timedelta(days=1):%Y-%m-%d}"
 

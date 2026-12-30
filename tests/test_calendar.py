@@ -20,11 +20,6 @@ def student(make_user):
 
 
 @pytest.fixture
-def now(admin_sql):
-    return admin_sql("SELECT NOW() AS now")[0]["now"]
-
-
-@pytest.fixture
 def busy_room(admin_sql):
     """The room with the most bookings in the next days."""
     return admin_sql("SELECT room_id FROM Booking WHERE status = 'Confirmed' AND start_time > NOW() "

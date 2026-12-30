@@ -1,21 +1,15 @@
 """The daily and the weekly booking limit, and the page that shows how much of them is used."""
 
-import html
 import re
 import uuid
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
 
 import pytest
-from conftest import log_in, post
+from conftest import log_in, post, text_of
 from flask import g
 
 from app.rooms import bookings_made
-
-
-@pytest.fixture
-def now(admin_sql):
-    return admin_sql("SELECT NOW() AS now")[0]["now"]
 
 
 @pytest.fixture
@@ -187,10 +181,6 @@ def test_full_is_exactly_what_the_rule_refuses(make_user, book, room, limits, no
 CALENDAR, SEARCH, FORM = "/calendar?day={}", "/search?date={}&start=10:00&end=11:00&people=2", "/bookings/new?date={}"
 
 JOINED = "Bookings you only joined do not count."
-
-
-def text_of(part):
-    return " ".join(html.unescape(re.sub(r"<[^>]+>", " ", part)).split())
 
 
 def box(page):

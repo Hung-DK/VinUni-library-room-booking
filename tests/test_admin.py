@@ -18,11 +18,6 @@ ODD_TEXTS = ["' OR 1=1 -- ", "%", "\\", "<script>alert(1)</script>", "9" * 40]
 
 
 @pytest.fixture
-def now(admin_sql):
-    return admin_sql("SELECT NOW() AS now")[0]["now"]
-
-
-@pytest.fixture
 def librarian(make_user):
     return make_user("Librarian")
 

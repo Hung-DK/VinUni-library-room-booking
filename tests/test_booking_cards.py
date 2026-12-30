@@ -13,11 +13,6 @@ from app.db import connect, run
 
 
 @pytest.fixture
-def now(admin_sql):
-    return admin_sql("SELECT NOW() AS now")[0]["now"]
-
-
-@pytest.fixture
 def add_booking(admin_sql, room, now):
     """Insert a booking of this room: by default tomorrow from 10:00 to 11:00."""
     tomorrow = (now + timedelta(days=1)).replace(hour=10, minute=0, second=0)

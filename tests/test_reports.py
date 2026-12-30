@@ -11,7 +11,7 @@ from datetime import date, timedelta
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
-from conftest import ROOT
+from conftest import ROOT, text_of
 
 
 @pytest.fixture
@@ -80,11 +80,6 @@ def read_report(make_user):
         assert reply.status_code == 200
         return reply.text
     return read
-
-
-def text_of(part):
-    """The visible text of a piece of HTML, with single spaces."""
-    return " ".join(html.unescape(re.sub(r"<[^>]+>", " ", part)).split())
 
 
 def table(page, table_id):

@@ -10,11 +10,6 @@ from conftest import text_of
 
 
 @pytest.fixture
-def now(admin_sql):
-    return admin_sql("SELECT NOW() AS now")[0]["now"]
-
-
-@pytest.fixture
 def day(now):
     """The day after tomorrow. Nothing on it is over, and all of it can be booked."""
     return now + timedelta(days=2)
@@ -28,12 +23,6 @@ def book(admin_sql, make_user, room, day):
                   "VALUES (%s, %s, %s, %s, 'Group project', %s)",
                   (make_user().id, room.id, f"{day:%Y-%m-%d} {start}", f"{day:%Y-%m-%d} {end}", status))
     return insert
-
-
-@pytest.fixture
-def open_all_day(setting):
-    setting("open_time", "00:00")
-    setting("close_time", "23:59")
 
 
 def calendar(user, day="", time=""):

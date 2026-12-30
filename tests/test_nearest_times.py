@@ -16,11 +16,6 @@ SUGGESTED = "There is a free room at these times"
 
 
 @pytest.fixture
-def now(admin_sql):
-    return admin_sql("SELECT NOW() AS now")[0]["now"]
-
-
-@pytest.fixture
 def fill(admin_sql, make_user):
     """Book every room for this time, so that a search finds nothing. The
     bookings are deleted after the test, because the other tests need free rooms."""
