@@ -127,7 +127,7 @@ def test_nearest_times_in_a_full_library(make_user, now, fill, free_rooms, setti
                  + nearest(timedelta(days=1), 7, 3)):
         day = "" if a.date() == tomorrow else f"{a:%a %d %b}, "
         rooms = free_rooms(a, b)
-        expected.append((search_url(a, b) + "&sort=room_name#results",
+        expected.append((search_url(a, b) + "&sort=capacity#results",
                          f"{day}{a:%H:%M} to {b:%H:%M}, {rooms} room{'' if rooms == 1 else 's'}"))
     page = make_user().client.get(search_url(start, end)).text
     assert "0 free rooms" in page
