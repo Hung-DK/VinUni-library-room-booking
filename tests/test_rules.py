@@ -1,0 +1,373 @@
+"""The booking rules in the database itself: the procedures, the triggers, the event and the constraints.
+
+Many rules depend on the time. MySQL lets one connection have its own clock (SET timestamp), so
+these tests can ask what happens one second before and after a limit, without waiting for it.
+Everybody else keeps the real time, also the event that closes expired bookings every minute.
+"""
+
+import json
+import os
+import subprocess
+import sys
+import uuid
+from concurrent.futures import ThreadPoolExecutor
+from datetime import timedelta
+from threading import Barrier
+
+import mysql.connector
+import pytest
+from conftest import PASSWORD, ROOT, TEST_ENV, log_in, new_email, post
+
+from app.db import connect, run
+
+SECOND, HOUR, DAY = timedelta(seconds=1), timedelta(hours=1), timedelta(days=1)
+CLOSE = "CALL sp_close_expired_bookings()"      # what the event does every minute
+
+
+@pytest.fixture
+def at(admin_sql):
+    """Set the clock of the connection that admin_sql uses."""
+    def set_clock(moment):
+        admin_sql("SET timestamp = UNIX_TIMESTAMP(%s)", (moment,))
+    yield set_clock
+    admin_sql("SET timestamp = DEFAULT")
+
+
+@pytest.fixture
+def ten(now):
+    """Tomorrow at 10:00."""
+    return now.replace(hour=10, minute=0, second=0) + DAY
+
+
+@pytest.fixture
+def book(admin_sql, room):
+    """Call sp_create_booking: this room, for one hour. Returns the id of the booking."""
+    def call(user, *members, start, end=None):
+        return admin_sql("CALL sp_create_booking(%s, %s, %s, %s, 'Test', %s)",
+                         (user.id, room.id, start, end or start + HOUR,
+                          json.dumps([member.id for member in members])))[0]["booking_id"]
+    return call
+
+
+@pytest.fixture
+def insert(admin_sql, room):
+    """Put a booking of one hour in the table without checking any rule. Returns its id."""
+    def run(user, start, status="Confirmed"):
+        admin_sql("INSERT INTO Booking (user_id, room_id, start_time, end_time, purpose, status) "
+                  "VALUES (%s, %s, %s, %s, 'Test', %s)", (user.id, room.id, start, start + HOUR, status))
+        return admin_sql("SELECT LAST_INSERT_ID() AS id")[0]["id"]
+    return run
+
+
+@pytest.fixture
+def status_of(admin_sql):
+    def read(booking_id):
+        return admin_sql("SELECT status FROM Booking WHERE booking_id = %s", (booking_id,))[0]["status"]
+    return read
+
+
+@pytest.fixture
+def penalties_of(admin_sql):
+    """The reasons of all penalties of this user."""
+    def read(user):
+        rows = admin_sql("SELECT reason FROM Penalty JOIN Booking USING (booking_id) WHERE user_id = %s", (user.id,))
+        return [row["reason"] for row in rows]
+    return read
+
+
+def refused(message):
+    """The next statement must break a booking rule (error 1644) with this message."""
+    return pytest.raises(mysql.connector.Error, match=f"1644.*{message}")
+
+
+# ---------- Rule 5: no-shows, and the event ----------
+
+def test_the_event_is_switched_on(admin_sql):
+    assert admin_sql("SELECT status AS status, event_definition AS does, @@event_scheduler AS scheduler "
+                     "FROM information_schema.events WHERE event_schema = DATABASE() "
+                     "AND event_name = 'ev_close_expired_bookings'") == \
+        [{"status": "ENABLED", "does": CLOSE, "scheduler": "ON"}]
+
+
+def test_no_show_gives_the_creator_one_penalty(make_user, admin_sql, insert, status_of, penalties_of, ten):
+    """The booking was yesterday. If the real event closes it before we do, the result is the same."""
+    creator, member = make_user(), make_user()
+    booking_id = insert(creator, ten - 2 * DAY)
+    admin_sql("INSERT INTO Booking_Member VALUES (%s, %s)", (booking_id, member.id))
+    for _ in range(2):      # the second call must change nothing
+        admin_sql(CLOSE)
+        assert status_of(booking_id) == "NoShow"
+        assert penalties_of(creator) == ["NoShow"] and penalties_of(member) == []
+        assert admin_sql("SELECT old_status, new_status, changed_by FROM Booking_Log "
+                         "WHERE booking_id = %s AND old_status IS NOT NULL", (booking_id,)) == \
+            [{"old_status": "Confirmed", "new_status": "NoShow", "changed_by": None}]
+
+
+@pytest.mark.parametrize("status, minutes, seconds, expected", [
+    ("Confirmed", 9, 59, "Confirmed"), ("Confirmed", 10, 0, "NoShow"),
+    ("CheckedIn", 59, 59, "CheckedIn"), ("CheckedIn", 60, 0, "Completed")])
+def test_when_a_booking_is_closed(make_user, admin_sql, insert, at, status_of, penalties_of, ten,
+                                  status, minutes, seconds, expected):
+    """The clock says yesterday, this long after the start. The booking is in a transaction that is
+    still open, so the real event cannot see it and close it first."""
+    user, start = make_user(), ten - 2 * DAY
+    admin_sql("START TRANSACTION")
+    try:
+        booking_id = insert(user, start, status)
+        at(start + timedelta(minutes=minutes, seconds=seconds))
+        admin_sql(CLOSE)
+        assert status_of(booking_id) == expected
+        assert penalties_of(user) == (["NoShow"] if expected == "NoShow" else [])
+    finally:
+        admin_sql("ROLLBACK")
+
+
+# ---------- Rule 15: bans ----------
+
+@pytest.fixture
+def penalize(admin_sql, insert, ten):
+    """Give this user penalties at these moments. The trigger only looks at the time of the penalty."""
+    def run(user, *moments):
+        for moment in moments:
+            admin_sql("INSERT INTO Penalty (booking_id, reason, created_at) VALUES (%s, 'NoShow', %s)",
+                      (insert(user, ten - 2 * DAY, "NoShow"), moment))
+    return run
+
+
+@pytest.fixture
+def bans_of(admin_sql):
+    """All bans of this user as (start, end)."""
+    def read(user):
+        rows = admin_sql("SELECT start_date, end_date FROM Ban WHERE user_id = %s ORDER BY start_date", (user.id,))
+        return [(row["start_date"], row["end_date"]) for row in rows]
+    return read
+
+
+def test_third_penalty_bans_for_seven_days(make_user, penalize, bans_of, now):
+    user = make_user()
+    penalize(user, now - 2 * DAY, now - DAY)
+    assert bans_of(user) == []
+    penalize(user, now)
+    assert bans_of(user) == [(now, now + 7 * DAY)]
+
+
+@pytest.mark.parametrize("first, banned", [(30 * DAY, False), (30 * DAY - SECOND, True)])
+def test_only_penalties_of_the_last_30_days_count(make_user, penalize, bans_of, now, first, banned):
+    user = make_user()
+    penalize(user, now - first, now - DAY, now)
+    assert len(bans_of(user)) == banned
+
+
+@pytest.mark.parametrize("lifted, days_ago", [(False, (13, 12, 11)), (True, (16, 15, 14))])
+def test_penalties_from_before_the_end_of_a_ban_do_not_count(make_user, admin_sql, at, penalize, bans_of, now,
+                                                             lifted, days_ago):
+    """The ban is from 20 to 13 days ago, or a librarian lifts it 16 days ago. All of these
+    penalties are within 30 days, so without this rule the next one would be a new ban."""
+    user = make_user()
+    penalize(user, *(now - days * DAY for days in (22, 21, 20)))
+    penalize(user, *(now - days * DAY for days in (19, 18, 17)))     # during the ban: no second ban
+    if lifted:
+        at(now - 16 * DAY)
+        admin_sql("CALL sp_lift_ban(%s, %s)", (make_user("Librarian").id, user.id))
+    first_ban = (now - 20 * DAY, now - (16 if lifted else 13) * DAY)
+    assert bans_of(user) == [first_ban]
+
+    first, second, third = (now - days * DAY for days in days_ago)
+    penalize(user, first, second)
+    assert bans_of(user) == [first_ban]
+    penalize(user, third)
+    assert bans_of(user) == [first_ban, (third, third + 7 * DAY)]
+
+
+def test_a_ban_ends_on_time(make_user, ban, bans_of, at, book, ten):
+    user, friend = make_user(), make_user()
+    ban(user)
+    end = bans_of(user)[0][1]
+    at(end - SECOND)
+    with refused("banned from booking"):
+        book(user, friend, start=ten + 7 * DAY)
+    at(end)
+    assert book(user, friend, start=ten + 7 * DAY)
+
+
+# ---------- Exactly at a limit, and just past it ----------
+
+@pytest.mark.parametrize("start, end, ahead, message", [
+    # Rules 1 and 10: "ahead" is how long before the start the user books
+    ("10:00", "11:00", 7 * DAY, None), ("10:00", "11:00", 7 * DAY + SECOND, "too far ahead"),
+    ("10:00", "11:00", 0 * DAY, None), ("10:00", "11:00", -SECOND, "cannot start in the past"),
+    # Rule 2: 120 minutes
+    ("10:00", "12:00", HOUR, None), ("10:00", "12:15", HOUR, "longer than allowed"),
+    # Rule 17: from 8:00 to 21:00
+    ("08:00", "09:00", HOUR, None), ("07:45", "08:45", HOUR, "outside opening hours"),
+    ("20:00", "21:00", HOUR, None), ("20:15", "21:15", HOUR, "outside opening hours")])
+def test_limits_of_the_time(make_user, at, book, status_of, ten, start, end, ahead, message):
+    start, end = (ten.replace(hour=int(text[:2]), minute=int(text[3:])) for text in (start, end))
+    user, friend = make_user(), make_user()
+    at(start - ahead)
+    if message:
+        with refused(message):
+            book(user, friend, start=start, end=end)
+    else:
+        assert status_of(book(user, friend, start=start, end=end)) == "Confirmed"
+
+
+def test_a_group_can_fill_the_room(make_user, book, ten):
+    """Rule 11. The room is for 4 people, and the creator is one of them."""
+    user, *others = [make_user() for _ in range(5)]
+    assert book(user, *others[:3], start=ten)
+    with refused("larger than the room capacity"):
+        book(user, *others, start=ten + 2 * HOUR)
+
+
+def test_bookings_can_follow_each_other(make_user, book, ten):
+    """Rule 4. One booking can start when the other one ends, but not 15 minutes earlier."""
+    user, other, friend = make_user(), make_user(), make_user()
+    assert book(user, friend, start=ten) and book(other, friend, start=ten + HOUR)
+    for start in (ten - timedelta(minutes=45), ten + timedelta(minutes=105)):
+        with refused("already booked at this time"):
+            book(other, friend, start=start)
+
+
+@pytest.mark.parametrize("late, reasons", [(0 * SECOND, []), (SECOND, ["LateCancel"])])
+def test_cancelling_30_minutes_before(make_user, admin_sql, at, book, status_of, penalties_of, ten, late, reasons):
+    """Rule 14, and rule 12: only the creator gets the penalty."""
+    user, friend = make_user(), make_user()
+    booking_id = book(user, friend, start=ten)
+    at(ten - timedelta(minutes=30) + late)
+    admin_sql("CALL sp_cancel_booking(%s, %s)", (user.id, booking_id))
+    assert status_of(booking_id) == "Cancelled"
+    assert penalties_of(user) == reasons and penalties_of(friend) == []
+
+
+# ---------- Rules 12 and 16: who can book ----------
+
+def test_students_and_staff_can_book(make_user, book, status_of, ten):
+    student, staff = make_user("Student"), make_user("Staff")
+    assert status_of(book(student, staff, start=ten)) == "Confirmed"
+    assert status_of(book(staff, student, start=ten + HOUR)) == "Confirmed"
+
+
+def test_who_and_what_cannot_be_booked(make_user, admin_sql, book, room, ten):
+    """The procedure itself refuses, also if a page of the app forgets to check."""
+    student, inactive = make_user(), make_user()
+    admin_sql("UPDATE `User` SET status = 'Inactive' WHERE user_id = %s", (inactive.id,))
+    for user in (inactive, make_user("Librarian")):
+        with refused("Only active students and staff can book rooms"):
+            book(user, student, start=ten)
+    admin_sql("UPDATE Room SET status = 'Inactive' WHERE room_id = %s", (room.id,))
+    with refused("This room is not available for booking"):
+        book(student, inactive, start=ten)
+
+
+def test_joining_a_booking_uses_no_quota(make_user, book, ten):
+    """The limit is 2 a day. This user is in two bookings of a friend, and can still make two."""
+    user, friend = make_user(), make_user()
+    for hours in (0, 1):
+        book(friend, user, start=ten + hours * HOUR)
+    for hours in (2, 3):
+        assert book(user, friend, start=ten + hours * HOUR)
+    with refused("daily booking limit"):
+        book(user, friend, start=ten + 4 * HOUR)
+
+
+# ---------- Rules 6, 7 and 9: the constraints refuse wrong rows, without any procedure ----------
+
+@pytest.mark.parametrize("start, end, purpose, constraint", [
+    ("10:05:00", "11:00:00", "Test", "chk_booking_start_quarter"),
+    ("10:00:30", "11:00:00", "Test", "chk_booking_start_quarter"),
+    ("10:00:00", "10:50:00", "Test", "chk_booking_end_quarter"),
+    ("10:00:00", "10:00:00", "Test", "chk_booking_times"),
+    ("10:00:00", "09:00:00", "Test", "chk_booking_times"),
+    ("23:00:00", "25:00:00", "Test", "chk_booking_same_day"),        # until 1:00 on the next day
+    ("10:00:00", "11:00:00", "   ", "chk_booking_purpose")])
+def test_constraints_on_a_booking(make_user, admin_sql, room, at, ten, start, end, purpose, constraint):
+    at(ten)     # admin_sql skips a test that breaks chk_booking_same_day after 20:00. Here it is always 10:00
+    with pytest.raises(mysql.connector.Error, match=f"3819.*'{constraint}'"):
+        admin_sql("INSERT INTO Booking (user_id, room_id, start_time, end_time, purpose) "
+                  "VALUES (%s, %s, ADDTIME(%s, %s), ADDTIME(%s, %s), %s)",
+                  (make_user().id, room.id, f"{ten:%Y-%m-%d} 00:00:00", start, f"{ten:%Y-%m-%d} 00:00:00", end, purpose))
+
+
+def test_constraints_on_an_email(make_user, admin_sql):
+    taken = make_user().email
+    for email, error in (("someone@gmail.com", "3819.*'chk_user_email'"),
+                         ("@vinuni.edu.vn", "3819.*'chk_user_email'"),
+                         (taken, "1062.*uq_user_email"), (taken.upper(), "1062.*uq_user_email")):
+        with pytest.raises(mysql.connector.Error, match=error):
+            admin_sql("INSERT INTO `User` (full_name, email, password_hash, password_iv, role) "
+                      "VALUES ('Test', %s, 'none', REPEAT('0', 16), 'Student')", (email,))
+
+
+# ---------- At the same time ----------
+
+@pytest.mark.parametrize("action", ["book", "move"])
+def test_ten_requests_for_one_room_at_once(app, make_user, admin_sql, room, insert, ten, action):
+    """Ten new bookings, or ten different bookings that are moved to the same time. Everybody has
+    another friend: a shared friend would be locked first, and then the requests would wait for
+    each other even without the lock on the room."""
+    people, start = [(make_user(), make_user()) for _ in range(10)], ten + DAY
+    old_bookings = [insert(user, ten + (number - 2) * HOUR) for number, (user, _) in enumerate(people)]
+    with app.app_context():
+        connections = [connect("member") for _ in people]
+    all_ready = Barrier(10)
+
+    def send(number):
+        user, friend = people[number]
+        values = [room.id, start, start + HOUR, "Test", json.dumps([friend.id])]
+        all_ready.wait()        # nobody starts before all ten are here
+        try:
+            if action == "book":
+                run(connections[number], "CALL sp_create_booking(%s, %s, %s, %s, %s, %s)", [user.id] + values)
+            else:
+                run(connections[number], "CALL sp_modify_booking(%s, %s, %s, %s, %s, %s, %s)",
+                    [user.id, old_bookings[number]] + values)
+            return "accepted"
+        except mysql.connector.Error as error:
+            return error.msg
+        finally:
+            connections[number].close()
+
+    with ThreadPoolExecutor(10) as pool:
+        answers = sorted(pool.map(send, range(10)))
+    assert answers == ["The room is already booked at this time"] * 9 + ["accepted"]
+    assert admin_sql("SELECT COUNT(*) AS n FROM Booking WHERE room_id = %s AND start_time = %s",
+                     (room.id, start))[0]["n"] == 1
+
+
+# ---------- Security: what each MySQL account may do ----------
+
+def test_mysql_accounts_have_only_their_rights():
+    """Runs database/check_security.py, which tries every statement with the real accounts."""
+    result = subprocess.run([sys.executable, ROOT / "database" / "check_security.py"],
+                            env={**os.environ, "ENV_FILE": str(TEST_ENV)}, capture_output=True, text=True)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "checks passed on database 'library_test'" in result.stdout
+
+
+# ---------- The whole path through the web app ----------
+
+def test_from_registration_to_the_reports(app, client, make_user, admin_sql, room, setting, status_of, ten):
+    setting("checkin_open_minutes", "2880")     # 2 days, so a booking of tomorrow can be used now
+    email, friend, day = new_email(), make_user(), f"{ten:%Y-%m-%d}"
+    post(client, "/register", {"full_name": "New Student", "email": email,
+                               "password": PASSWORD, "password_again": PASSWORD})
+    assert log_in(client, email).location == "/"
+    assert room.name in client.get(f"/search?date={day}&start=10:00&end=11:00&people=2").text
+    reply = post(client, "/bookings/new", {"room_id": room.id, "date": day, "start": "10:00", "end": "11:00",
+                                           "purpose": "Study", "members": friend.email})
+    booking_id = int(reply.location.split("/")[-1])
+    assert status_of(booking_id) == "Confirmed"
+    post(client, "/checkin", {"code": room.code})
+    assert status_of(booking_id) == "CheckedIn"
+    post(client, "/checkout", {"code": room.code})
+    assert status_of(booking_id) == "Completed"
+
+    librarian, name = app.test_client(), f"Lab {uuid.uuid4().hex[:8]}"
+    log_in(librarian, "librarian.demo@vinuni.edu.vn")
+    try:
+        post(librarian, "/admin/rooms/new", {"room_name": name, "floor": "3", "capacity": "6", "status": "Active"})
+        assert name in librarian.get("/admin/rooms", query_string={"name": name}).text
+        assert name in librarian.get("/admin/reports/").text        # in the list of all rooms
+    finally:
+        admin_sql("DELETE FROM Room WHERE room_name = %s", (name,))
