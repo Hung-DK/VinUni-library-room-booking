@@ -7,6 +7,7 @@ import mysql.connector
 import pytest
 from conftest import PASSWORD, TEST_ENV, log_in, new_email, post
 
+import online
 from app import SETTINGS, create_app
 from app.auth import password_matches
 from app.db import connect
@@ -302,6 +303,14 @@ def test_env_file_wins_over_the_settings_of_the_host(monkeypatch):
     """So the tests can never reach another database because of a variable in the terminal."""
     monkeypatch.setenv("DB_NAME", "library_room_booking")
     assert create_app(TEST_ENV).config["DB_NAME"].endswith("_test")
+
+
+def test_online_version_protects_the_login_and_stays_out_of_search_engines(monkeypatch):
+    monkeypatch.setenv("ENV_FILE", str(TEST_ENV))
+    response = online.create_online_app().test_client().get("/login", base_url="https://localhost")
+    assert response.headers["X-Robots-Tag"] == "noindex"
+    cookie = response.headers["Set-Cookie"]
+    assert "Secure" in cookie and "HttpOnly" in cookie and "SameSite=Lax" in cookie
 
 
 def test_app_does_not_read_the_setup_account(app):

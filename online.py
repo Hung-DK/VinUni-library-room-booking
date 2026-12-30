@@ -1,0 +1,28 @@
+"""Start the app online. The Dockerfile runs this file. On your own computer, use run.py."""
+
+import os
+
+from app import create_app
+
+
+def add_online_headers(response):
+    # This is a student project, so search engines must not list it
+    response.headers["X-Robots-Tag"] = "noindex"
+    return response
+
+
+def create_online_app():
+    app = create_app()
+    app.config["SESSION_COOKIE_SECURE"] = True      # send the login cookie only over https
+    app.after_request(add_online_headers)
+    return app
+
+
+if __name__ == "__main__":
+    # Flask's own server is only for development. waitress is installed by the Dockerfile.
+    from waitress import serve
+
+    # The host receives the https request and passes it on to us as http. The X-Forwarded
+    # headers say what the visitor asked for. Links in the QR codes need this.
+    serve(create_online_app(), host="0.0.0.0", port=int(os.environ["PORT"]), threads=8,
+          trusted_proxy="*", trusted_proxy_headers="x-forwarded-host x-forwarded-proto")
