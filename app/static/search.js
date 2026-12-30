@@ -1,11 +1,14 @@
 // The search page. As on the big booking websites, an amenity or another order works at
 // once. Like home.js, this loads the page in the background and takes only one part from it.
 const searchForm = document.getElementById("search");
+let lastSearch = 0;
 
 async function showResults() {
+  const number = ++lastSearch;
   const address = "?" + new URLSearchParams(new FormData(searchForm));
   const reply = await fetch(address);
   const page = new DOMParser().parseFromString(await reply.text(), "text/html");
+  if (number !== lastSearch) return;      // a later click has another answer, which can come first
   const results = page.getElementById("results");
   if (!results) {      // the login page, or an error: let the browser show it
     searchForm.requestSubmit();

@@ -5,7 +5,9 @@ document.addEventListener("submit", (event) => {
     event.preventDefault();
     return;
   }
-  // Stop a double click from sending the same form twice.
+  // Stop a double click from sending the same form twice. Not for a search: it changes
+  // nothing, and if its address stays the same, no new page would switch the button on again.
+  if (form.method === "get") return;
   for (const button of form.querySelectorAll("button")) {
     button.disabled = true;
   }
