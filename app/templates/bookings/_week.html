@@ -1,4 +1,4 @@
-{# One room and its week calendar. calendar.js draws the chosen time and reads the clicks. #}
+{# One room and its week calendar. calendar.js draws the chosen time, drag.js reads the mouse. #}
 {% import "_ui.html" as ui %}
 <div class="chosen-room">
   {{ ui.room_plan(room) }}
@@ -32,7 +32,8 @@
   {% endfor %}
 </div>
 <ul class="legend mt-2">
-  <li><span class="key key-free"></span>Free: tap to choose</li>
+  {# With a finger, dragging scrolls the page #}
+  <li><span class="key key-free"></span>Free: tap <span class="d-lg-none">to choose</span><span class="d-none d-lg-inline">or drag</span></li>
   <li><span class="key key-busy"></span>Booked</li>
   {{ ui.closed_key() }}
   {% if g.user.role != 'Librarian' %}<li><span class="key key-mine"></span>Your bookings</li>{% endif %}

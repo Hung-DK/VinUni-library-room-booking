@@ -1,6 +1,7 @@
 // The week calendar on the booking page. The server draws the days of one room.
-// This script shows the chosen time in them, and fills in the form after a click.
-// startField, endField, longest, wantedLength, toMinutes(), lastEnd() and limitEnd() are in app.js.
+// This script shows the chosen time in them, and fills in the form after a drag or a tap.
+// The From and To fields, longest, wantedLength, toMinutes(), limitEnd() and rememberLength() are
+// in app.js. How dragging works is in drag.js.
 const calendar = document.querySelector("#calendar");
 const roomField = document.querySelector("#room_id");
 const dateField = document.querySelector("#date");
@@ -8,23 +9,9 @@ const note = document.querySelector("#calendar-note");
 const chosenRoom = document.querySelector("#chosen-room");
 const choice = document.querySelector("#choice");
 
-// The coloured parts of a day, for example all booked times
-function blocksOf(day, kinds) {
-  return [...day.querySelectorAll(kinds)].map((block) => ({
-    start: Number(block.dataset.start),
-    end: Number(block.dataset.end),
-    text: block.textContent,
-  }));
-}
-
 function say(text, isProblem) {
   note.textContent = text;
   note.classList.toggle("problem", isProblem);
-}
-
-function openingHours() {
-  const week = calendar.querySelector(".week");
-  return [Number(week.dataset.opens), Number(week.dataset.closes)];
 }
 
 // whenFree is what to say if nothing is in the way
@@ -39,7 +26,7 @@ function showChoice(whenFree = "This time is free") {
       chosen.setAttribute("height", 0);
       continue;
     }
-    const [opens, closes] = openingHours();
+    const [opens, closes] = openingHours(day);
     chosen.setAttribute("y", `${100 * (from - opens) / (closes - opens)}%`);
     chosen.setAttribute("height", `${100 * (to - from) / (closes - opens)}%`);
 
@@ -64,44 +51,18 @@ function showChoice(whenFree = "This time is free") {
   choice.classList.toggle("problem", note.classList.contains("problem"));
 }
 
-calendar.addEventListener("click", (event) => {
-  const day = event.target.closest(".week-bar");
-  if (!day) return;
-  const [opens, closes] = openingHours();
-  const box = day.getBoundingClientRect();
-  const clicked = opens + (closes - opens) * (event.clientY - box.top) / box.height;
-
-  const taken = blocksOf(day, ".limit, .past, .busy, .mine");
-  const blocked = [...taken, ...blocksOf(day, ".later")]
-    .find((block) => block.start <= clicked && block.end > clicked);
-  if (blocked) {
-    say(`${blocked.text}. Please tap a free time.`, true);
-    return;
-  }
-  // The free time around the click, from the end of one booking to the start of the next
-  let freeFrom = opens;
-  let freeTo = closes;
-  for (const block of taken) {
-    if (block.end <= clicked) freeFrom = Math.max(freeFrom, block.end);
-    if (block.start > clicked) freeTo = Math.min(freeTo, block.start);
-  }
-
-  // Start at the last half hour before the click, and keep the length if it fits
-  const times = [...startField.options].map((option) => option.value);
-  const start = times.find((time) => toMinutes(time) >= Math.max(freeFrom, clicked - clicked % 30));
-  const end = lastEnd(Math.min(freeTo, toMinutes(start) + wantedLength));
-  const length = toMinutes(end) - toMinutes(start);
-  if (length <= 0) {
-    say("There is not enough free time here.", true);
-    return;
-  }
-
+chooseByDragging(calendar, ".week-bar", (day, start, end, isTap) => {
   dateField.value = day.dataset.date;
-  startField.value = start;
-  endField.value = end;
-  limitEnd();
-  // The next click tries the wanted length again
-  showChoice(length < wantedLength ? `Only ${length} minutes are free from here` : undefined);
+  startField.value = toTime(start);
+  endField.value = toTime(end);
+  // The next tap takes the length of this drag. After a tap in a short gap, it tries the wanted length again.
+  if (isTap) limitEnd();
+  else rememberLength();
+  const length = end - start;
+  showChoice(length < wantedLength ? `Only ${length} minutes are free here` : undefined);
+}, (day, minute) => {
+  const blocked = blocksOf(day, "[data-start]").find((block) => block.start <= minute && block.end > minute);
+  say(`${blocked?.text ?? "There is not enough free time here"}. Please choose a free time.`, true);
 });
 
 for (const field of [dateField, startField, endField]) {

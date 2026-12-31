@@ -154,6 +154,10 @@ def test_who_can_drag(make_user, room, day, setting, ban):
     for time in ("", "14:00"):
         assert can_drag(student, time) and can_drag(make_user("Staff"), time)
         assert not can_drag(banned, time) and not can_drag(make_user("Librarian"), time)
+    # all-rooms.js and calendar.js use functions of app.js and drag.js, so they come after them
+    for address, script in ((f"/calendar?day={day:%Y-%m-%d}", "all-rooms.js"), ("/bookings/new", "calendar.js")):
+        page = student.client.get(address).text
+        assert page.index("app.js") < page.index("drag.js") < page.index(script)
     setting("max_bookings_per_day", "0")
     assert not can_drag(student, "")
 

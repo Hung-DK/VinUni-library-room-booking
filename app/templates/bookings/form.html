@@ -143,6 +143,7 @@
 {% endblock %}
 
 {% block scripts %}
+<script src="{{ url_for('static', filename='drag.js') }}"></script>
 <script src="{{ url_for('static', filename='calendar.js') }}"></script>
 {% if not for_librarian %}<script src="{{ url_for('static', filename='people.js') }}"></script>{% endif %}
 {% endblock %}

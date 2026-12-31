@@ -291,14 +291,15 @@ Measured on 29 Dec 2026, on MySQL 26.7.0 on Hieu's Mac.
 - The script only helps to choose. MySQL checks the time again when the user books.
 
 ### Changed after the first try of the online version (31 Dec 2026)
-- **Drag instead of fixed hours.** Before, a tap in the calendar of all rooms could only choose one hour. Every other time had to be changed in the form.
+- **Drag instead of fixed hours.** Before, a tap in the calendar of all rooms could only choose one hour. Every other time had to be changed in the form. The week calendar on the booking page works the same way now, with the same script.
 - **The time you choose is amber.** It was navy, and next to the grey-blue of the booked times it looked like one more booking. We measured five other colours against everything else in the bars, for normal sight and for three kinds of colour blindness. Amber kept the largest distance: 19 to the colour closest to it. For gold it was 17, orange 14, violet 10 and blue 6 (OKLab distance times 100).
 
 ### The week calendar on the booking page
 - It shows one room: a column for every day that can be booked, with the booked times, the user's own bookings in all rooms, the current time and the chosen time.
-- A tap on a free place fills in the date, From and To. If the free time there is shorter than the user wants, the page says how many minutes are free.
+- Dragging over a free time fills in the date, From and To. So does a tap, with the length the user chose before. If the free time there is shorter than that, the page says how many minutes are free.
+- On a phone, a finger that moves over the calendar scrolls the page. So there a tap chooses the time, and From and To change its length.
 - If the chosen time cannot be booked, the calendar turns it red and a sentence says why: booked, over, outside the opening hours, too long, a closed room, or no booking left. If the user has a booking in another room at the same time, the sentence only mentions it.
-- `app/rooms.py` reads the booked times in one query and the user's limits in a second one. The page draws them as SVG with percentages, like the day bars. `app/static/calendar.js` only draws the chosen time and reads the taps.
+- `app/rooms.py` reads the booked times in one query and the user's limits in a second one. The page draws them as SVG with percentages, like the day bars. `calendar.js` draws the chosen time, and `drag.js` reads the mouse.
 - If the user chooses another room, the script loads only the calendar of that room, not the whole page.
 - Names and purposes of other people's bookings are never sent to the browser.
 - A day is crossed out if the user has no booking left on it. The page and the booking rule count with the same database function, `fn_bookings_made`, so they always agree.
@@ -331,7 +332,8 @@ These features need no new table. The scripts are plain JavaScript without a lib
 | Calendar of one room compared with the search procedure, for every quarter of an hour of a whole week | 392 of 392 times agree |
 | Calendar of all rooms compared with the search procedure: 19 rooms, 8 days, every quarter of an hour | The same free times for every room on every day |
 | Dragging, in the browser: the free times of the script compared with the search procedure, for 19 rooms, 8 days and every quarter of an hour | 7,904 of 7,904 agree |
-| 608 random drags, also at the ends of the block and beyond the bar | All 262 times that the script allowed are free in MySQL, and 15 to 120 minutes long |
+| 912 random taps and drags in the calendar of all rooms, also at the ends of the block and beyond the bar | All 403 times that the script allowed are free in MySQL, and 15 to 120 minutes long |
+| 600 random taps and drags in the week calendar of 10 rooms | The same for all 293 times that it allowed |
 | First and last possible start, at 8 different clock times, for example one second after opening | Correct |
 | Search with nothing to suggest (the slowest case, 32 calls) | 0.17 to 0.34 seconds, on a busy computer |
 | Bookings counted by the function and by Python, for more than 100 people and 3 weeks | 0 differences |
@@ -390,7 +392,7 @@ Left out on purpose: "Forgot password" needs emails or a new procedure. Wrong fi
 ### Click through this before the demo
 The tests check what the server sends, but they do not run the scripts in the browser. These steps take about seven minutes:
 1. On the home page, search for tomorrow, 14:00 to 15:30, 4 people. Tap "TV screen": the list of rooms changes, but the page does not load again. The smallest rooms come first.
-2. Open "Book" for a room and tap a free place in the calendar. Date, From and To change, and the sentence says "This time is free." The same sentence with the name of the room is next to "Confirm booking".
+2. Open "Book" for a room and drag over a free time in the calendar. Date, From and To change, and the sentence says "This time is free." The same sentence with the name of the room is next to "Confirm booking".
 3. Tap a short gap between two bookings. The sentence says how many minutes are free.
 4. Choose another room: its drawing and calendar appear. Open "My bookings" and press Back. The list and the calendar show the same room.
 5. Change From. To moves along.
