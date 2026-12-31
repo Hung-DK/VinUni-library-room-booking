@@ -2,6 +2,7 @@
 
 import html
 import re
+import time
 import uuid
 from datetime import timedelta
 
@@ -440,7 +441,7 @@ def test_qr_code_opens_the_checkin_page(make_user, librarian, room):
     assert f'value="{room.code}"' in make_user().client.get(link).text
     address = "http://192.168.1.20:5001"
     with librarian.client.session_transaction(base_url=address) as session:
-        session["user_id"] = librarian.id
+        session["user_id"], session["login_at"] = librarian.id, time.time()
     page = librarian.client.get("/admin/rooms/qr", base_url=address).text
     assert room.code in page and "works on this computer" not in page
 

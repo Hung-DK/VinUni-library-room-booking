@@ -22,6 +22,8 @@ def create_app_when_mysql_is_ready():
 def add_online_headers(response):
     # This is a student project, so search engines must not list it
     response.headers["X-Robots-Tag"] = "noindex"
+    # For a year, the browser opens this site only with https, also if somebody types http
+    response.headers["Strict-Transport-Security"] = "max-age=31536000"
     return response
 
 

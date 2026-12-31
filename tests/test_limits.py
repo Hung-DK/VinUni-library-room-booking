@@ -1,6 +1,7 @@
 """The daily and the weekly booking limit, and the page that shows how much of them is used."""
 
 import re
+import time
 import uuid
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
@@ -88,7 +89,7 @@ def book(app, now):
     def send(user, friend, room_id, **changes):
         browser = app.test_client()
         with browser.session_transaction() as session:
-            session["user_id"] = user.id
+            session["user_id"], session["login_at"] = user.id, time.time()
         return post(browser, "/bookings/new", {
             "room_id": room_id, "date": f"{now + timedelta(days=1):%Y-%m-%d}", "start": "14:00", "end": "15:00",
             "purpose": "Group project", "members": friend.email, **changes})

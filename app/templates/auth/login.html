@@ -2,7 +2,8 @@
 {% block title %}Log in{% endblock %}
 {% block content %}
 <div class="panel auth">
-  <div class="auth-side"><p>See when a room is free, book it for your group, and check in when you arrive.</p></div>
+  <div class="auth-side"><p>See when a room is free, book it for your group, and check in when you arrive.
+    {% if free_now and free_now.rooms %}<span>{{ free_now.free }} of {{ free_now.rooms }} rooms are free right now.</span>{% endif %}</p></div>
   <div class="auth-form">
     <h1>Log in</h1>
     <form method="post">

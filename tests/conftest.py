@@ -7,6 +7,7 @@ Create test.env first (a copy of .env with DB_NAME=library_test), then run:
 
 import html
 import re
+import time
 import uuid
 from pathlib import Path
 from types import SimpleNamespace
@@ -15,7 +16,7 @@ import mysql.connector
 import pytest
 from dotenv import dotenv_values
 
-from app import create_app
+from app import auth, create_app
 
 ROOT = Path(__file__).parent.parent
 TEST_ENV = ROOT / "test.env"
@@ -39,6 +40,12 @@ def app():
 @pytest.fixture
 def client(app):
     return app.test_client()
+
+
+@pytest.fixture(autouse=True)
+def no_wrong_passwords_before():
+    """The wrong passwords of one test must not make a user of the next test wait."""
+    auth.wrong_passwords.clear()
 
 
 @pytest.fixture(scope="session")
@@ -84,7 +91,7 @@ def make_user(app, admin_sql):
                   (user.name, user.email, role))
         user.id = admin_sql("SELECT user_id FROM `User` WHERE email = %s", (user.email,))[0]["user_id"]
         with user.client.session_transaction() as session:
-            session["user_id"] = user.id
+            session["user_id"], session["login_at"] = user.id, time.time()
         return user
     return make
 

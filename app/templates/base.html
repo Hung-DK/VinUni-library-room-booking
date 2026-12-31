@@ -5,6 +5,13 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>{% block title %}Study rooms{% endblock %} · VinUni Library</title>
+  {# What a chat shows when somebody shares a link to this site #}
+  {% set about = 'See when a study room is free, book it for your group, and check in when you arrive. A student project for COMP3030.' %}
+  <meta name="description" content="{{ about }}">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Study rooms · VinUni Library">
+  <meta property="og:description" content="{{ about }}">
+  <meta property="og:image" content="{{ url_for('static', filename='img/preview.png', _external=True) }}">
   <link rel="icon" href="{{ url_for('static', filename='img/tab-icon.svg') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='vendor/bootstrap.min.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">

@@ -2,13 +2,14 @@
 
 import mimetypes
 import re
+import time
 
 import mysql.connector
 import pytest
 from conftest import PASSWORD, TEST_ENV, log_in, new_email, post
 
 import online
-from app import SETTINGS, create_app
+from app import SETTINGS, auth, create_app
 from app.auth import password_matches
 from app.db import connect
 
@@ -16,6 +17,7 @@ STUDENT = "student.demo@vinuni.edu.vn"
 STAFF = "staff.demo@vinuni.edu.vn"
 LIBRARIAN = "librarian.demo@vinuni.edu.vn"
 FAILED = "Wrong email or password."
+WAIT = "Too many wrong passwords. Please wait a minute"
 
 
 def register(client, email, name="Test User", password=PASSWORD, again=PASSWORD):
@@ -24,10 +26,10 @@ def register(client, email, name="Test User", password=PASSWORD, again=PASSWORD)
 
 
 @pytest.fixture
-def new_user(client):
-    """The email of a newly registered student."""
+def new_user(app):
+    """The email of a newly registered student. Registering also logs in, so it uses another browser."""
     email = new_email()
-    assert register(client, email).status_code == 302
+    assert register(app.test_client(), email).location == "/"
     return email
 
 
@@ -62,6 +64,59 @@ def test_after_a_wrong_password_only_the_password_is_missing(client):
     assert field_with_the_keyboard(client.get("/login").text) == ["email"]
     page = log_in(client, STUDENT, "wrong password").text
     assert f'value="{STUDENT}"' in page and field_with_the_keyboard(page) == ["password"]
+
+
+def test_after_five_wrong_passwords_a_user_has_to_wait(app, new_user, monkeypatch):
+    """Every try can come from another browser, and the address can be written in another way."""
+    clock = [1000.0]
+    monkeypatch.setattr("app.auth.time.monotonic", lambda: clock[0])
+
+    def answer(email, password="wrong password"):
+        return log_in(app.test_client(), email, password)
+    for email in (new_user, new_user.upper(), new_user, new_user.replace("e", "é"), new_user):
+        assert FAILED in answer(email).text
+    # Also with the right password, or a program would notice when it has found it
+    refused = answer(new_user, PASSWORD)
+    assert refused.status_code == 429 and WAIT in refused.text and FAILED not in refused.text
+    assert answer(STUDENT, PASSWORD).location == "/", "nobody else has to wait"
+    clock[0] += auth.PAUSE_SECONDS - 1
+    assert WAIT in answer(new_user, PASSWORD).text
+    clock[0] += 2
+    assert answer(new_user, PASSWORD).location == "/"
+
+
+def test_waiting_does_not_show_who_is_registered(app):
+    for email in ("nobody@vinuni.edu.vn", ""):
+        texts = [log_in(app.test_client(), email, "wrong password").text for _ in range(6)]
+        assert [WAIT in text for text in texts] == [False] * 5 + [True]
+
+
+def test_a_login_ends_after_twelve_hours(app, client, monkeypatch):
+    """Also a copy of the login cookie is worthless then."""
+    log_in(client, STUDENT)
+    now = time.time()
+    monkeypatch.setattr("app.auth.time.time", lambda: now + 12 * 3600 - 60)
+    assert client.get("/").status_code == 200       # opening pages does not make it longer
+    monkeypatch.setattr("app.auth.time.time", lambda: now + 12 * 3600 + 60)
+    assert client.get("/").location == "/login?next=/"
+
+
+def test_login_page_says_how_many_rooms_are_free(client, make_user, open_all_day, setting):
+    text = "rooms are free right now"
+    home = make_user().client.get("/").text
+    number = re.search(rf"\d+ of \d+ {text}", home).group()
+    assert number in client.get("/login").text
+    setting("open_time", "00:00")
+    setting("close_time", "00:01")
+    assert text not in client.get("/login").text, "the library is closed"
+
+
+def test_a_shared_link_has_a_text_and_a_picture(client):
+    page = client.get("/login", base_url="https://rooms.example").text
+    tags = dict(re.findall(r'<meta (?:name|property)="([\w:]+)" content="([^"]+)">', page))
+    assert tags["og:title"] and tags["og:description"] == tags["description"]
+    assert tags["og:image"] == "https://rooms.example/static/img/preview.png"
+    assert client.get("/static/img/preview.png").status_code == 200
 
 
 @pytest.mark.parametrize("url", ["/login", "/register"])
@@ -124,6 +179,12 @@ def test_login_never_leaves_the_site(client, address, goes_to):
 
 
 # ---------- Registration ----------
+
+def test_registering_also_logs_in(client):
+    assert register(client, new_email(), name="Ngo Thi Mai").location == "/"
+    page = client.get("/").text
+    assert "Your account is ready, and you are logged in." in page and "Hello, Ngo Thi Mai" in page
+
 
 def test_register_then_log_in(client, new_user, admin_sql):
     row = admin_sql("SELECT role, status, password_hash FROM `User` WHERE email = %s", (new_user,))[0]
@@ -309,6 +370,7 @@ def test_online_version_protects_the_login_and_stays_out_of_search_engines(monke
     monkeypatch.setenv("ENV_FILE", str(TEST_ENV))
     response = online.create_online_app().test_client().get("/login", base_url="https://localhost")
     assert response.headers["X-Robots-Tag"] == "noindex"
+    assert response.headers["Strict-Transport-Security"] == "max-age=31536000"      # only https
     cookie = response.headers["Set-Cookie"]
     assert "Secure" in cookie and "HttpOnly" in cookie and "SameSite=Lax" in cookie
 
