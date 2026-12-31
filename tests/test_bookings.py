@@ -276,6 +276,10 @@ def test_other_free_rooms_are_suggested(make_user, book, room, tomorrow, admin_s
                          (people, f"{tomorrow} 11:00", f"{tomorrow} 10:00"))
         return [row["room_id"] for row in rows]
 
+    # Two rooms that are certainly free: in the sample data, every room could be booked at this time
+    for capacity in (2, 8):
+        admin_sql("INSERT INTO Room (room_name, floor, capacity, checkin_code) VALUES (%s, 9, %s, %s)",
+                  (f"{room.name} for {capacity}", capacity, f"{room.code}{capacity}"))
     user, other, friend, *more = [make_user() for _ in range(7)]
     book(user, friend)
     page = book(other, friend, friend, purpose="Thesis").text       # typed twice, but one person
@@ -294,6 +298,7 @@ def test_other_free_rooms_are_suggested(make_user, book, room, tomorrow, admin_s
     admin_sql("UPDATE Room SET status = 'Inactive' WHERE room_id = %s", (room.id,))
     page = book(other, friend, url=url).text
     assert "not available for booking" in page and suggested(page) == free_rooms(2)
+    admin_sql("UPDATE Room SET status = 'Inactive' WHERE room_name LIKE %s", (f"{room.name} for %",))
 
 
 def test_no_rooms_are_suggested_if_another_room_does_not_help(make_user, book, setting):
