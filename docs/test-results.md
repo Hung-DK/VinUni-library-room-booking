@@ -36,6 +36,25 @@ Before `tests/test_rules.py` was added, there were 393 tests: 393 passed, 0 fail
 | `test_rooms.py` | 17 | Rooms, home page, day bars |
 | `test_rules.py` | 41 | The rules in the database itself (new) |
 
+### On Windows
+
+The runs above were on a Mac. One day later, all tests also passed on a Windows computer.
+
+| | |
+|---|---|
+| Date | 31 December 2026 |
+| Computer | ASUS Vivobook with Intel Core i7-13620H, 10 cores, 16 GB, Windows 11 |
+| Versions | MySQL 26.7.0, Python 3.14.0, Flask 3.1.3, mysql-connector-python 26.10.0, pytest 9.2.0 |
+| Code | Commit `81ce749` |
+| Database | `library_test`, rebuilt with new sample data before the run |
+
+| Run | Passed | Failed | Skipped | Time |
+|---|---|---|---|---|
+| All tests, one run | 439 | 0 | 0 | 58 seconds |
+
+There are 5 more tests than on the Mac. They are in `test_auth.py` and were added with the [online version](online.md).
+`check_seed.sql` found 0 problems in its 16 checks, and `check_security.py` passed 37 of 37.
+
 ## Run the tests
 
 Copy `.env` to `test.env` and change `DB_NAME` to `library_test`. The first two commands make new sample data, because old data contains bookings that are over. `reset_db.sh` **deletes** and rebuilds `library_test`.
@@ -156,8 +175,7 @@ A few older tests skip themselves shortly before midnight, because a booking mus
 
 - **JavaScript in the browser.** The tests read the pages that the server sends, but do not run the scripts. The steps to click through are in [report-notes.md](report-notes.md#click-through-this-before-the-demo).
 - **Real phones and real QR codes.** The tests only open the address in the code.
-- **Windows.** These runs were on one Mac.
-- **Other days of the week.** These runs were on a Wednesday.
+- **Other days of the week.** The runs were on a Wednesday and a Thursday.
 - **The event starting by itself.** The tests check that it is switched on and call the procedure that it runs. They do not wait a minute for it.
 - **The `UNIQUE` keys on `CheckIn.booking_id` and `Penalty.booking_id`** with a direct `INSERT`.
 - **More than 10 requests at once**, and a long time under load.
