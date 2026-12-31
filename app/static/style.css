@@ -13,6 +13,7 @@
   --free-soft: #cfeadb;
   --busy: #6c7d93;
   --choice: #f5a800;          /* the user's time: easy to tell from the grey, also for colour-blind people */
+  --mine: #7db1f0;            /* the user's own bookings, for the same reason not a paler blue */
   --edge: #8494a7;            /* borders of fields and chips */
   --busy-soft: #e6ebf1;
   --chart: #2368b0;
@@ -393,7 +394,7 @@ footer :focus-visible { outline-color: #fff; }
 #stripes rect { fill: var(--busy-soft); }
 #stripes line { stroke: var(--busy); }
 .day-bar .busy { fill: var(--busy); stroke: #fff; stroke-width: 2; }      /* white between two bookings */
-.day-bar .mine { fill: var(--sky); stroke: var(--blue); }
+.day-bar .mine { fill: var(--mine); stroke: var(--navy); }
 .day-bar .chosen { fill: var(--choice); stroke: var(--navy); stroke-width: 2; }
 .day-bar .hour { stroke: #fff; }
 .day-bar .now { stroke: var(--red); stroke-width: 3; }
@@ -448,7 +449,7 @@ footer :focus-visible { outline-color: #fff; }
 .week-name.no-booking-left strong { color: var(--muted); }
 .week-bar .limit, .week-bar .past, .week-bar .later, .week-bar .busy { cursor: not-allowed; }
 .week-bar .conflict { fill: var(--red); }
-.week-bar text { fill: var(--navy); font-size: 0.75rem; font-weight: 600; text-anchor: middle; dominant-baseline: central; }
+.day-bar text { fill: var(--navy); font-size: 0.75rem; font-weight: 600; text-anchor: middle; dominant-baseline: central; }
 
 /* The booking form: numbered steps on the left, and a summary on the right that stays in view */
 .step { margin-right: 0.5rem; color: var(--red); }
@@ -499,7 +500,7 @@ footer :focus-visible { outline-color: #fff; }
 .key-busy { background: var(--busy); }
 .key-closed { outline: 1px solid var(--muted); }
 .key-chosen { background: var(--choice); outline: 1px solid var(--navy); }
-.key-mine { background: var(--sky); outline: 1px solid var(--blue); }
+.key-mine { background: var(--mine); outline: 1px solid var(--navy); }
 .key-now { width: 3px; background: var(--red); }
 
 /* ---------- Rooms as cards ---------- */
@@ -607,7 +608,8 @@ footer :focus-visible { outline-color: #fff; }
 .day-grid li + li + li { border-top: 1px solid var(--line); }
 
 .day-grid .day-hours { grid-column: 2; }
-.day-grid .name { padding: 0.45rem 0.5rem 0.45rem 1rem; line-height: 1.4; }
+.day-grid h3 { margin: 0; padding-left: 1rem; }
+.day-grid .name { padding: 0.55rem 0.5rem 0.55rem 1rem; line-height: 1.4; }
 .day-grid .name a { font-weight: 700; text-decoration: none; }
 .day-grid .name .muted { white-space: nowrap; }
 .day-grid li:hover .name a { text-decoration: underline; }
@@ -705,7 +707,7 @@ footer :focus-visible { outline-color: #fff; }
 .days {
   display: flex;
   gap: 0.5rem;
-  margin: 0 -5px 1rem;
+  margin: 0 -5px 0.4rem;
   padding: 5px;             /* or the outline of a focused link is cut off */
   overflow-x: auto;
 }
@@ -1078,6 +1080,7 @@ summary {
 
 @media (min-width: 768px) {
   .search-bar > div:first-child { flex-basis: 9.5rem; }      /* a date needs more space than a time */
+  .day-grid.at-one-time li { grid-template-columns: 14.5rem minmax(0, 1fr); }      /* also says "until 16:30" */
 }
 
 @media (max-width: 991.98px) {
@@ -1171,7 +1174,9 @@ summary {
   .rooms .bar, .rooms .hours > * { grid-column: 1 / 3; }
 
   .day-grid li { grid-template-columns: 7.75rem minmax(0, 1fr); }
-  .day-grid .name { padding-left: 0.75rem; }
+  .day-grid .name, .day-grid h3 { padding-left: 0.75rem; }
+  .day-grid text { display: none; }      /* no space for "You". The colour is in the legend */
+  .day-grid .day-hours text { display: inline; }
   .day-grid .day-hours text:nth-child(even), .day-hours tspan { display: none; }      /* 8, 10, 12 and so on */
 
   .tiles { grid-template-columns: 1fr 1fr; gap: 0.75rem; }

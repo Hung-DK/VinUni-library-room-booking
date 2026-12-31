@@ -51,8 +51,7 @@
 <p>{{ rooms | selectattr('is_free') | list | length }} of {{ rooms | length }} rooms are free right now.</p>
 {% endif %}
 <ul class="cards">
-  {# The free rooms come first #}
-  {% for room in rooms | sort(attribute='is_free', reverse=true) %}
+  {% for room in rooms %}
   {% set link = url_for('bookings.new', room_id=room.room_id) if can_book else url_for('admin.index', room=room.room_id) %}
   <li class="room-card">
     <div class="about">

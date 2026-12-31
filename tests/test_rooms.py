@@ -59,9 +59,10 @@ def test_home_shows_a_room_in_use(make_user, room, now, open_all_day, insert_boo
     insert_booking(user, quarter(now), status)
     page = user.client.get("/").text
     assert f"{text} until" in row_of(room, page)
-    # The free rooms come first
-    labels = re.findall(r"(Free|In use|Reserved) until", page)
-    assert labels == sorted(labels, key=lambda label: label != "Free")
+    # The room that can be booked soonest comes first. With the same time: the one that is free now
+    cards = [(re.findall(r">(\d\d:\d\d)</a>", card)[:1] or ["later"], "Free until" not in card)
+             for card in page.split('<li class="room-card">')[1:]]
+    assert len(cards) > 19 and cards == sorted(cards)
 
 
 def test_home_offers_the_next_free_times(make_user, room, now, open_all_day, insert_booking):

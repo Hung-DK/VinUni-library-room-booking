@@ -35,14 +35,14 @@
 
 {# home.js puts a new copy of this part here every minute #}
 <div id="room-list">
-<div class="d-flex flex-wrap justify-content-between align-items-end gap-2 mb-3">
+<div class="d-flex flex-wrap justify-content-between align-items-end gap-2 mb-3 pt-2">
   <div>
     <h2 class="mb-1">{{ 'Today, ' if day == now }}{{ day.strftime('%A %d %B') }}{% if time %}, {{ time.hour }}:00{% endif %}</h2>
     <p class="mb-0">
       {% if plan.past == 100 %}The library is closed for today. Please choose another day.
       {% elif time %}{{ groups['Free'] | length }} of {{ rooms | length }} rooms are free from
       {{ time.strftime('%H:%M') }} to {{ plan.chosen.end.strftime('%H:%M') }}.
-      {% else %}Open from {{ settings.open_time }} to {{ settings.close_time }}.{% endif %}
+      {% else %}Open {{ settings.open_time }} to {{ settings.close_time }}.{% endif %}
       {# A booking may start at most max_advance_days times 24 hours from now, so the last day opens during today #}
       {% if for_librarian %}Tap a room to see its bookings.
       {% elif not can_book %}{# The message above says why #}
@@ -52,8 +52,8 @@
       {% elif plan.past < 100 %}
       {# On a phone one hour is too narrow for a finger, so the whole row is one link there #}
       <span class="d-sm-none">Tap a room to {{ 'book it' if time else 'choose a time' }}.</span>
-      <span class="d-none d-sm-block">{{ 'Tap a room to book this hour, or drag' if time else 'Drag' }} over a free time
-        to choose up to {{ settings.max_duration_minutes }} minutes{{ ', or tap once for one hour' if not time }}.</span>
+      <span class="d-none d-sm-inline">{{ 'Tap a room to book this hour, or drag' if time else 'Drag' }} to choose
+        up to {{ settings.max_duration_minutes }} minutes{{ ', or tap for one hour' if not time }}.</span>
       {% endif %}
     </p>
   </div>
@@ -62,9 +62,8 @@
 
 {# All day: one list for each floor. At one time: first the free rooms, then the booked ones. #}
 {% for title, group in groups.items() if group %}
-<h3 class="mb-2">{{ title }}</h3>
-<ul class="day-grid" data-opens="{{ plan.opens }}" data-closes="{{ plan.closes }}">
-  <li class="hours">{{ ui.day_hours(plan) }}</li>
+<ul class="day-grid {{ 'at-one-time' if time }}" data-opens="{{ plan.opens }}" data-closes="{{ plan.closes }}">
+  <li class="hours"><h3>{{ title }}</h3>{{ ui.day_hours(plan) }}</li>
   {% for room in group %}
   <li>
     <div class="name">
@@ -79,8 +78,8 @@
       {% else %}
       <strong>{{ room.room_name }}</strong>
       {% endif %}
-      {% if not time %}<br>{% endif %}<span class="muted">{{ room.capacity }} people</span>
-      {% if time %}<br>until {{ 'closing' if room.until == closes else room.until.strftime('%H:%M') }}{% endif %}
+      {% if not time %}<br class="d-md-none">{% endif %}<span class="muted">{{ room.capacity }} people{{ ',' if time }}</span>
+      {% if time %}<br class="d-md-none">until {{ 'closing' if room.until == closes else room.until.strftime('%H:%M') }}{% endif %}
     </div>
     <div {% if can_choose %}class="timeline"{% endif %}>{{ ui.day_bar(plan, room.room_id) }}</div>
   </li>

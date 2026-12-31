@@ -143,7 +143,7 @@ def test_who_can_drag(make_user, room, day, setting, ban):
     """Only somebody who can book on this day. For everybody else the bars are pictures."""
     def can_drag(user, time):
         page = calendar(user, day, time)
-        parts = ['class="timeline"', 'id="chosen-time"', "drag.js", "all-rooms.js", "over a free time"]
+        parts = ['class="timeline"', 'id="chosen-time"', "drag.js", "all-rooms.js", "to choose"]
         assert len({part in page for part in parts}) == 1, "all of them, or none"
         # home.js replaces the list every minute. The script keeps its two pieces outside of it.
         assert parts[1] not in page.split('<div id="room-list">')[1].split("\n</div>\n")[0]
@@ -237,7 +237,7 @@ def test_free_or_booked_at_two(make_user, room, book, day, bookings, title, unti
     for start, end in bookings:
         book(start, end)
     page = calendar(make_user(), day, "14:00")
-    assert page.split(f">{room.name}</a>")[0].rsplit("<h3", 1)[1].startswith(f' class="mb-2">{title}</h3>')
+    assert page.split(f">{room.name}</a>")[0].rsplit("<h3", 1)[1].startswith(f">{title}</h3>")
     assert re.findall(r"until (\S+)", row_of(room.name, page)) == [until]
     assert link_of(room.name, page) == f"/bookings/new?room_id={room.id}&date={day:%Y-%m-%d}{link}"
 
@@ -283,8 +283,8 @@ def test_agrees_with_the_room_search_for_the_whole_week(make_user, admin_sql, no
         for hour in ("09:00", "12:00", "15:00", "20:00"):
             if now < day.replace(hour=int(hour[:2])) <= now + timedelta(days=7):
                 page = calendar(user, day, hour)
-                first = page.split('<h3 class="mb-2">Booked</h3>')[0]
-                assert sorted(re.findall(r">([^<>]+)</a>\s*<span class=\"muted\">\d+ people", first)) == sorted(free[hour])
+                first = page.split("<h3>Booked</h3>")[0]
+                assert sorted(re.findall(r'<div class="name">.*?>([^<>]+)</a>', first, re.S)) == sorted(free[hour])
                 checked += 1
     assert checked >= 8 * len(names) + 24
 

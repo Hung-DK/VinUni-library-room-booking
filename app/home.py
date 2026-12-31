@@ -36,6 +36,8 @@ def index():
         room["is_free"] = room["room_status"] == "Available"
         room["free_until"] = next((b["start"] for b in bookings if b["start"] > now), None)
         room["times"] = free_places(bookings, opens, closes, now, closes, length, shortest=length)[:TIMES_SHOWN]
+    # The room that can be booked soonest comes first. If two are equal: the one that is free now.
+    rooms.sort(key=lambda room: (room["times"][0][0] if room["times"] else closes, not room["is_free"]))
     ban_end, made = active_ban(), bookings_made(bookable_days(settings, now))
     return render_template("home.html", rooms=rooms, plan=plan, settings=settings, choices=choices,
                            values=next_hour(choices),
