@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1725 2192" width="1725" height="2192">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1810 2192" width="1810" height="2192">
 <title>Entity-relationship diagram, VinUni Library Study Room Booking System</title>
 <!-- Source of erd.png. Keep it the same as database/schema.sql. After an edit,
      make the PNG again: open this file in a browser and export or screenshot it. -->
@@ -14,7 +14,7 @@
   path.line, polyline { fill: none; }
   .dashed { stroke-dasharray: 11 8; }
 </style>
-<rect width="1725" height="2192" fill="#fff"/>
+<rect width="1810" height="2192" fill="#fff"/>
 
 <!-- Amenity -->
 <g>
@@ -50,6 +50,25 @@
   <text x="1307" y="117.5" class="pk">setting_key</text>
   <text x="1307" y="153.9" class="col">setting_value</text>
   <text x="1307" y="190.3" class="col">description</text>
+</g>
+
+<!-- Admin_Log -->
+<g>
+  <rect x="1188" y="360" width="479" height="316.3" rx="0" fill="#fff"/>
+  <path d="M1188 409 V360 Q1188 360 1188 360 H1667 Q1667 360 1667 360 V409 Z" fill="#1e3a5f"/>
+  <rect x="1188" y="360" width="479" height="316.3" rx="0" fill="none" stroke="#1e3a5f" stroke-width="3"/>
+  <text x="1427.5" y="395" class="title">Admin_Log</text>
+  <text x="1203" y="439.5" class="key">PK</text>
+  <text x="1307" y="439.5" class="pk">log_id</text>
+  <text x="1307" y="475.9" class="col">changed_at</text>
+  <text x="1203" y="512.3" class="key">FK</text>
+  <text x="1307" y="512.3" class="col">changed_by (nullable)</text>
+  <text x="1203" y="548.7" class="key">FK</text>
+  <text x="1307" y="548.7" class="col">user_id (nullable)</text>
+  <text x="1203" y="585.1" class="key">FK</text>
+  <text x="1307" y="585.1" class="col">setting_key (nullable)</text>
+  <text x="1307" y="621.5" class="col">old_value</text>
+  <text x="1307" y="657.9" class="col">new_value</text>
 </g>
 
 <!-- Room -->
@@ -132,9 +151,9 @@
 
 <!-- Booking_Log -->
 <g>
-  <rect x="1188" y="1265" width="479" height="279.9" rx="0" fill="#fff"/>
+  <rect x="1188" y="1265" width="479" height="316.3" rx="0" fill="#fff"/>
   <path d="M1188 1314 V1265 Q1188 1265 1188 1265 H1667 Q1667 1265 1667 1265 V1314 Z" fill="#1e3a5f"/>
-  <rect x="1188" y="1265" width="479" height="279.9" rx="0" fill="none" stroke="#1e3a5f" stroke-width="3"/>
+  <rect x="1188" y="1265" width="479" height="316.3" rx="0" fill="none" stroke="#1e3a5f" stroke-width="3"/>
   <text x="1427.5" y="1300" class="title">Booking_Log</text>
   <text x="1203" y="1344.5" class="key">PK</text>
   <text x="1307" y="1344.5" class="pk">log_id</text>
@@ -145,6 +164,7 @@
   <text x="1307" y="1490.1" class="col">changed_at</text>
   <text x="1203" y="1526.5" class="key">FK</text>
   <text x="1307" y="1526.5" class="col">changed_by (nullable)</text>
+  <text x="1307" y="1562.9" class="col">details (nullable)</text>
 </g>
 
 <!-- User -->
@@ -270,12 +290,12 @@
 
 <!-- changes -->
 <g>
-  <polyline points="997,1705 997,1639 1427.5,1639 1427.5,1544.9" class="line dashed"/>
+  <polyline points="997,1705 997,1643 1427.5,1643 1427.5,1581.3" class="line dashed"/>
   <path d="M984 1688 L1010 1688" class="line"/>
   <circle cx="997" cy="1667" r="10" class="line" fill="#fff"/>
-  <path d="M1440.5 1544.9 L1427.5 1571.9 L1414.5 1544.9" class="line"/>
-  <circle cx="1427.5" cy="1582.9" r="10" class="line" fill="#fff"/>
-  <text x="1265" y="1626" class="label">changes</text>
+  <path d="M1440.5 1581.3 L1427.5 1608.3 L1414.5 1581.3" class="line"/>
+  <circle cx="1427.5" cy="1619.3" r="10" class="line" fill="#fff"/>
+  <text x="1265" y="1630" class="label">changes</text>
 </g>
 
 <!-- gets -->
@@ -287,9 +307,39 @@
   <text x="550" y="1838" class="label">gets</text>
 </g>
 
+<!-- is tracked by: System_Setting and Admin_Log -->
+<g>
+  <polyline points="1427.5,208.7 1427.5,360" class="line dashed"/>
+  <path d="M1414.5 225.7 L1440.5 225.7" class="line"/>
+  <circle cx="1427.5" cy="246.7" r="10" class="line" fill="#fff"/>
+  <path d="M1414.5 360 L1427.5 333 L1440.5 360" class="line"/>
+  <circle cx="1427.5" cy="322" r="10" class="line" fill="#fff"/>
+  <text x="1518" y="292" class="label">is tracked by</text>
+</g>
+
+<!-- is tracked by: User and Admin_Log, user_id -->
+<g>
+  <polyline points="1083,1914 1745,1914 1745,560 1667,560" class="line dashed"/>
+  <path d="M1100 1901 L1100 1927" class="line"/>
+  <circle cx="1121" cy="1914" r="10" class="line" fill="#fff"/>
+  <path d="M1667 547 L1694 560 L1667 573" class="line"/>
+  <circle cx="1705" cy="560" r="10" class="line" fill="#fff"/>
+  <text x="1399" y="1900" class="label">is tracked by</text>
+</g>
+
+<!-- changes: User and Admin_Log, changed_by -->
+<g>
+  <polyline points="1083,1964 1788,1964 1788,480 1667,480" class="line dashed"/>
+  <path d="M1100 1951 L1100 1977" class="line"/>
+  <circle cx="1121" cy="1964" r="10" class="line" fill="#fff"/>
+  <path d="M1667 467 L1694 480 L1667 493" class="line"/>
+  <circle cx="1705" cy="480" r="10" class="line" fill="#fff"/>
+  <text x="1399" y="1950" class="label">changes</text>
+</g>
+
 <!-- Legend -->
 <g>
-  <path d="M19 2079 H1706" stroke="#cbd5e1" stroke-width="2"/>
+  <path d="M19 2079 H1791" stroke="#cbd5e1" stroke-width="2"/>
   <text x="19" y="2121" class="note" font-weight="bold">Crow's Foot notation</text>
   <path d="M317 2113 h68" class="line"/>
   <path d="M370 2126 L370 2100 M358 2126 L358 2100" class="line"/>

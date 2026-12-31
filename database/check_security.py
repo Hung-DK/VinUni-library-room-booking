@@ -40,6 +40,7 @@ CHECKS = [
     ("lib_member", "CALL sp_set_password(NULL, NULL, 'x', 'x')", True),
     ("lib_member", "SELECT fn_bookings_made(1, CURDATE(), 7, 0)", True),
     ("lib_member", "SELECT fn_setting('open_time')", False),
+    ("lib_member", "SELECT * FROM Admin_Log LIMIT 1", False),
 
     ("lib_librarian", "SELECT checkin_code FROM Room LIMIT 1", True),
     ("lib_librarian", "UPDATE Room SET capacity = 10 WHERE 1 = 0", True),
@@ -52,6 +53,11 @@ CHECKS = [
     ("lib_librarian", "DELETE FROM Penalty WHERE 1 = 0", False),
     ("lib_librarian", "UPDATE Ban SET end_date = NOW() WHERE 1 = 0", False),
     ("lib_librarian", "CALL sp_create_booking(NULL, NULL, NULL, NULL, NULL, NULL)", False),
+    ("lib_librarian", "SELECT * FROM Admin_Log LIMIT 1", True),
+    ("lib_librarian", "INSERT INTO Admin_Log (user_id, old_value, new_value) "
+                      "VALUES (1, 'Student', 'Staff')", False),
+    ("lib_librarian", "UPDATE Admin_Log SET changed_by = NULL WHERE 1 = 0", False),
+    ("lib_librarian", "DELETE FROM Admin_Log WHERE 1 = 0", False),
 
     ("lib_report", "SELECT * FROM vw_monthly_usage LIMIT 1", True),
     ("lib_report", "SELECT * FROM vw_yearly_usage LIMIT 1", True),
@@ -62,6 +68,7 @@ CHECKS = [
     ("lib_report", "SELECT fn_bookings_made(1, CURDATE(), 7, 0)", False),
     ("lib_report", "CALL sp_set_password(NULL, NULL, 'x', 'x')", False),
     ("lib_report", "SELECT email FROM `User` LIMIT 1", False),
+    ("lib_report", "SELECT * FROM Admin_Log LIMIT 1", False),
 
     ("lib_admin", "UPDATE Booking SET status = 'Cancelled' WHERE 1 = 0", True),
     ("lib_admin", "SELECT * FROM mysql.user LIMIT 1", False),

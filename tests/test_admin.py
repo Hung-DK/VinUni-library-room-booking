@@ -375,11 +375,11 @@ def test_refused_room_change_saves_nothing(librarian, room, admin_sql):
     assert rooms_named(admin_sql, room.name) == before
 
 
-def test_transaction_saves_everything_or_nothing(app, room, admin_sql):
+def test_transaction_saves_everything_or_nothing(app, librarian, room, admin_sql):
     """The second statement is refused, so the first one is undone."""
     before = rooms_named(admin_sql, room.name)
     with app.test_request_context():
-        g.user = {"role": "Librarian"}
+        g.user = {"role": "Librarian", "user_id": librarian.id}
         with pytest.raises(mysql.connector.Error, match="chk_room_capacity"), transaction() as execute:
             execute("UPDATE Room SET floor = 1 WHERE room_id = %s", (room.id,))
             execute("UPDATE Room SET capacity = 1 WHERE room_id = %s", (room.id,))
@@ -555,6 +555,9 @@ def test_librarian_gives_a_new_password(app, librarian, admin_sql):
     assert password not in librarian.client.get(url).text, "only once"
     assert "Wrong email or password." in log_in(app.test_client(), email).text
     assert log_in(app.test_client(), email, password).location == "/"
+    # The log says who did it, but not the password
+    log = admin_sql("SELECT changed_by, old_value, new_value FROM Admin_Log WHERE user_id = %s", (user_id,))
+    assert log == [{"changed_by": librarian.id, "old_value": "Old password", "new_value": "New password"}]
 
 
 def test_new_passwords_only_by_librarians_and_not_for_themselves(librarian, make_user, admin_sql):
@@ -610,3 +613,104 @@ def test_settings_page_has_a_field_for_every_setting(librarian, all_settings):
     for key, value in all_settings.items():
         assert re.search(rf'id="{key}" name="{key}" value="{value}"', page), key
     assert len(all_settings) == 13
+
+
+# ---------- Who changed what ----------
+
+@pytest.fixture
+def admin_log(admin_sql):
+    """The new rows in Admin_Log: (who, which user, which setting, old value, new value)."""
+    last = admin_sql("SELECT COALESCE(MAX(log_id), 0) AS id FROM Admin_Log")[0]["id"]
+
+    def read():
+        rows = admin_sql("SELECT changed_by, user_id, setting_key, old_value, new_value FROM Admin_Log "
+                         "WHERE log_id > %s ORDER BY log_id", (last,))
+        return [tuple(row.values()) for row in rows]
+    return read
+
+
+def test_log_of_a_user(make_user, librarian, admin_sql, admin_log):
+    user = make_user()
+    address = f"/admin/users/{user.id}"
+    assert "Nobody has changed the role" in librarian.client.get(address).text
+    post(librarian.client, address, {"role": "Staff", "status": "Active"})
+    rows = [(librarian.id, user.id, None, "Student", "Staff")]
+    assert admin_log() == rows
+
+    post(librarian.client, address, {"role": "Staff", "status": "Active"})      # nothing new
+    post(librarian.client, address, {"role": "Boss", "status": "Inactive"})     # refused
+    # The own account: refused too
+    post(librarian.client, f"/admin/users/{librarian.id}", {"role": "Staff", "status": "Active"})
+    assert admin_log() == rows
+
+    post(librarian.client, address, {"role": "Librarian", "status": "Inactive"})
+    rows += [(librarian.id, user.id, None, "Staff", "Librarian"), (librarian.id, user.id, None, "Active", "Inactive")]
+    # A new password. The hash itself must not be in the log.
+    admin_sql("SET @actor = %s", (librarian.id,))
+    admin_sql("UPDATE `User` SET password_hash = 'secret' WHERE user_id = %s", (user.id,))
+    admin_sql("SET @actor = NULL")
+    # A change without the app: nobody is known
+    admin_sql("UPDATE `User` SET status = 'Active' WHERE user_id = %s", (user.id,))
+    rows += [(librarian.id, user.id, None, "Old password", "New password"), (None, user.id, None, "Inactive", "Active")]
+    assert admin_log() == rows
+
+    page = text_of(librarian.client.get(address))
+    assert re.findall(r"(\w+(?: password)?) instead of (\w+(?: password)?) \d+ \w+ \d+, [\d:]+, (\w+)", page) == \
+        [("Active", "Inactive", "directly"), ("New password", "Old password", "Name"), ("Inactive", "Active", "Name"),
+         ("Librarian", "Staff", "Name"), ("Staff", "Student", "Name")]
+    assert page.count(librarian.name) == 4
+
+
+def test_log_of_the_settings(librarian, all_settings, admin_sql, admin_log):
+    changed = {**all_settings, "ban_days": "9", "late_cancel_minutes": "45"}
+    post(librarian.client, "/admin/settings", changed)
+    rows = [(librarian.id, None, key, all_settings[key], changed[key]) for key in ("ban_days", "late_cancel_minutes")]
+    assert sorted(admin_log(), key=str) == sorted(rows, key=str)    # and no row for the other settings
+    post(librarian.client, "/admin/settings", changed)                              # nothing new
+    post(librarian.client, "/admin/settings", {**changed, "ban_days": "8", "min_group_size": "0"})     # refused
+    assert len(admin_log()) == 2
+    page = text_of(librarian.client.get("/admin/settings"))
+    assert f"Length of a ban in days: 9 instead of {all_settings['ban_days']} " in page
+
+    # The page shows the latest 10
+    for days in range(10, 21):
+        admin_sql("UPDATE System_Setting SET setting_value = %s WHERE setting_key = 'ban_days'", (days,))
+    page = text_of(librarian.client.get("/admin/settings"))
+    assert re.findall(r"days: (\d+) instead", page) == [str(days) for days in range(20, 10, -1)]
+    assert page.count("directly in the database") == 10
+
+
+def test_undone_change_is_not_in_the_log(app, make_user, librarian, room, admin_log):
+    with app.test_request_context():
+        g.user = {"role": "Librarian", "user_id": librarian.id}
+        with pytest.raises(mysql.connector.Error, match="chk_room_capacity"), transaction() as execute:
+            execute("UPDATE `User` SET status = 'Inactive' WHERE user_id = %s", (make_user().id,))
+            execute("UPDATE Room SET capacity = 1 WHERE room_id = %s", (room.id,))
+    assert admin_log() == []
+
+
+def test_a_log_row_is_about_one_user_or_one_setting(librarian, admin_sql):
+    for user_id, key in ((None, None), (librarian.id, "ban_days")):
+        with pytest.raises(mysql.connector.Error, match="3819.*'chk_admin_log_subject'"):
+            admin_sql("INSERT INTO Admin_Log (user_id, setting_key, old_value, new_value) "
+                      "VALUES (%s, %s, '1', '2')", (user_id, key))
+
+
+def test_history_of_a_booking_shows_who_moved_it(make_user, librarian, room, now, insert_booking):
+    creator, member = make_user(), make_user()
+    booking_id = insert_booking(creator, member)        # tomorrow, 10:00 to 10:15
+    day = now + timedelta(days=1)
+    post(librarian.client, f"/admin/bookings/{booking_id}/edit",
+         {"room_id": room.id, "date": f"{day:%Y-%m-%d}", "start": "11:00", "end": "12:30",
+          "purpose": "Group project", "members": member.email})
+    page = text_of(librarian.client.get(f"/admin/bookings/{booking_id}")).split("What happened ")[1]
+    where = f"{room.name}, {day.day} {day:%b}"
+    assert re.fullmatch(rf"Confirmed .*, by the system Changed {where} 10:00 to 10:15, "
+                        rf"moved to {where} 11:00 to 12:30 .*, {librarian.name} .*", page)
+
+
+def test_students_cannot_see_the_logs(make_user, insert_booking):
+    """Also not about themselves. MySQL refuses it too: see database/check_security.py."""
+    user = make_user()
+    for address in (f"/admin/users/{user.id}", "/admin/settings", f"/admin/bookings/{insert_booking(user)}"):
+        assert user.client.get(address).status_code == 403, address

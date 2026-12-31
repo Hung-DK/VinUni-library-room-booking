@@ -4,7 +4,7 @@ How to build the local database and load sample data.
 
 | File | What it is |
 |---|---|
-| `schema.sql` | The 11 tables, their constraints and the default settings (the booking rules). Hung owns this file. |
+| `schema.sql` | The 12 tables, their constraints and the default settings (the booking rules). Hung owns this file. |
 | `seed.sql` | Sample data. **Generated**: do not edit by hand, run `generate_seed.py` instead. |
 | `procedures.sql` | Stored procedures, triggers and the scheduled event. |
 | `views.sql` | Indexes and reporting views. |
@@ -109,6 +109,7 @@ The application changes bookings only through these, and uses them to search for
 - *Members* is a JSON array with the ids of the other people, for example `'[12, 57]'`. Do not include the creator.
 - *Amenities* is a JSON array of amenity ids, for example `'[1, 3]'`. The rooms found have all of them. Use `'[]'` for any room.
 - The *acting user* is the creator or a librarian.
+- Less than 30 minutes (`late_cancel_minutes`) before the start, `sp_modify_booking` refuses a later start if the acting user is the creator. Otherwise a student could move a booking to another day and cancel it there without a penalty. A librarian can still move it.
 - `sp_leave_booking` takes a member out of an upcoming booking. It raises error 1644 if the group would then be too small, because a booking never breaks its own rules.
 - `sp_set_password` is for the user, or for a librarian who helps somebody that forgot the password. The app checks the old password first, because only the app can compare it with the hash.
 - `sp_lift_ban` ends the user's current ban now. It raises error 1644 if the user is not banned, or if the first id is not an active librarian.
@@ -118,6 +119,19 @@ The application changes bookings only through these, and uses them to search for
 - `sp_register_user` always creates an active Student. An email that is already registered raises error 1644, and one outside `@vinuni.edu.vn` raises error 3819.
 - `sp_get_login` returns no row for an unknown email. With the wrong key, `password_hash` is NULL or unreadable: treat it as a failed login. It does not check the password or the status, so the app must check the password and refuse inactive users.
 - `ev_close_expired_bookings` runs every minute. It marks no-shows and completes bookings that have ended. To run it by hand: `CALL sp_close_expired_bookings();`
+
+## Who changed what
+
+Triggers in `procedures.sql` write two logs, so a change is logged no matter which page or program makes it.
+
+| Table | One row for | Who did it (`changed_by`) |
+|---|---|---|
+| `Booking_Log` | Each new status of a booking, and each change of its room or time. `details` says from what to what. `sp_leave_booking` adds a row if a member leaves | `@booking_actor`, set by the booking procedures. NULL: the scheduled event |
+| `Admin_Log` | Each new role, status or password of a user, and each new value of a setting | `@actor`, set by `transaction()` in `app/db.py`. NULL: changed without the app |
+
+- For a password, `Admin_Log` only has the words "Old password" and "New password", never the hash.
+- A new procedure that changes a user or a setting has to set `@actor` first, and back to NULL at the end, also after an error.
+- Both variables belong to one connection, so two users never mix.
 
 ## Regenerate the sample data
 

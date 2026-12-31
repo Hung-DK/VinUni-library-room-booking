@@ -29,6 +29,10 @@
 </div>
 {% endif %}
 {{ parts.cannot_book(ban_end, made, values.date, settings) }}
+{% if booking.can_change and booking.cancel_until < booking.now and not for_librarian %}
+<div class="alert alert-warning">{{ ui.icon('alert') }}<span>This booking starts in less than
+  {{ settings.late_cancel_minutes }} minutes, so you cannot move it to a later time any more.</span></div>
+{% endif %}
 <form method="post" class="row g-4">
   {{ ui.csrf() }}
   <div class="col-lg-8">

@@ -75,7 +75,7 @@ Rules are based on the official [VinUni Library Policies for Users](https://poli
 | 11 | The group, including the creator, must not exceed the room's capacity. | 🛠️ Our design | Procedure |
 | 12 | **Only the creator** uses booking quota and receives penalties. Joining someone else's booking does not count toward a user's limits. | 🛠️ Our design | Procedure; `Penalty` refers only to the booking |
 | 13 | Check-in opens **10 minutes before** the start time. The creator or any member scans the room's QR code. | 🛠️ Our design | Procedure; `UNIQUE` on `CheckIn.booking_id` |
-| 14 | Cancelling less than **30 minutes** before the start time earns a penalty, like a no-show. | 🛠️ Our design | Procedure; `UNIQUE` on `Penalty.booking_id` |
+| 14 | Cancelling less than **30 minutes** before the start time earns a penalty, like a no-show. In this time, the creator also cannot move the booking to a later start, because that would avoid the penalty. | 🛠️ Our design | Procedure; `UNIQUE` on `Penalty.booking_id` |
 | 15 | **3 penalties within 30 days** result in a **7-day booking ban**. Penalties from before a ban ends do not count toward the next ban. | 🛠️ Our design (the policy only says violations follow the Student Code of Conduct, so librarians can override) | Trigger on `Penalty` |
 | 16 | Only active students and staff can create bookings, and only in active rooms. Librarians cannot book rooms for themselves. Banned or inactive users cannot create bookings, but can still be members of someone else's booking. | 🛠️ Our design | Procedure |
 | 17 | Bookings are only allowed between **8:00 and 21:00** (the main entrance is open 8:00–21:00 on weekdays, and the 24/7 learning space is always open). | 📘 Partly official, 🛠️ our assumption for rooms | Procedure, using `System_Setting` |
@@ -92,7 +92,7 @@ Rules are based on the official [VinUni Library Policies for Users](https://poli
 | **Consistency & concurrency** | Simultaneous booking requests for the same room and time must never both succeed; booking creation runs inside a transaction with row locking. |
 | **Performance** | Availability searches return in under 1 second for a realistic dataset (thousands of bookings), supported by appropriate indexes. |
 | **Security** | Passwords are stored hashed, and the hashes are encrypted; access is role-based; all queries are parameterised to prevent SQL injection. |
-| **Auditability** | Every booking status change is logged with a timestamp. |
+| **Auditability** | Triggers log who changed what and when: the status, room and time of a booking, the role, status and password of a user, and every setting. |
 | **Usability** | A user can complete a booking in 3 steps or fewer through a simple web interface. |
 | **Maintainability** | The schema is normalised (at least 3NF), and booking rules live in the `System_Setting` table rather than being hard-coded. |
 
@@ -112,7 +112,8 @@ Rules are based on the official [VinUni Library Policies for Users](https://poli
 | **Penalty** | `penalty_id` (PK), `booking_id` (FK, UNIQUE), `reason`, `created_at` | One record per no-show or late cancellation. The penalised user is the booking's creator |
 | **Ban** | `ban_id` (PK), `user_id` (FK), `start_date`, `end_date`, `reason` | Created automatically when the penalty limit is reached |
 | **System_Setting** | `setting_key` (PK), `setting_value`, `description` | Booking rules, e.g. `max_duration_minutes` = 120, `max_bookings_per_day` = 2, `noshow_grace_minutes` = 10, `ban_threshold` = 3, `ban_days` = 7 |
-| **Booking_Log** | `log_id` (PK), `booking_id` (FK), `old_status`, `new_status`, `changed_at`, `changed_by` | Audit trail of status changes |
+| **Booking_Log** | `log_id` (PK), `booking_id` (FK), `old_status`, `new_status`, `changed_at`, `changed_by` (FK), `details` | Audit trail of bookings: each new status, and each change of the room or time (in `details`) |
+| **Admin_Log** | `log_id` (PK), `changed_at`, `changed_by` (FK), `user_id` (FK), `setting_key` (FK), `old_value`, `new_value` | Audit trail of users (role, status, password) and settings. Each row is about one user or one setting |
 
 ### Entity-Relationship Diagram
 
@@ -122,7 +123,7 @@ Rules are based on the official [VinUni Library Policies for Users](https://poli
 
 - **Overlap prevention:** because times are flexible, double bookings are prevented by an overlap check (`new_start < existing_end AND new_end > existing_start`) inside a transaction. The stored procedure `sp_create_booking` first locks the user's row and then the room's row with `SELECT … FOR UPDATE`.
 - **Stored procedures:** `sp_create_booking`, `sp_cancel_booking`, `sp_check_in`.
-- **Triggers:** log every booking status change; create a `Ban` when a user reaches the penalty limit, counting only penalties since their last ban ended.
+- **Triggers:** log every change of a booking's status, room or time, of a user and of a setting; create a `Ban` when a user reaches the penalty limit, counting only penalties since their last ban ended.
 - **Scheduled event:** a MySQL `EVENT` runs every few minutes to mark no-shows and release rooms.
 - **Views:** current room status; daily, hourly and monthly usage; penalties per user.
 - **Indexes:** `Booking(room_id, start_time, end_time)` for the overlap check, `Booking(user_id, start_time)` for the limits, `Booking(status, start_time)` for the no-show event, `Ban(user_id, end_date)` and `Booking_Log(booking_id, changed_at)`.

@@ -35,4 +35,14 @@
   {% endfor %}
   <div class="save-bar"><button class="btn btn-primary">{{ ui.icon('check') }}Save all settings</button></div>
 </form>
+<div class="panel mt-4">
+  <h2>Latest changes</h2>
+  {% if changes %}
+  <ol class="plain">
+    {% for change in changes %}<li>{{ names[change.setting_key] }}: {{ ui.admin_change(change) }}</li>{% endfor %}
+  </ol>
+  {% else %}
+  <p class="mb-0">Nobody has changed a setting yet.</p>
+  {% endif %}
+</div>
 {% endblock %}

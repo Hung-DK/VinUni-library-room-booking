@@ -71,6 +71,7 @@ Also on a temporary MySQL 26.7.0 database, on 29 Dec 2026, before the app existe
 - The QR code in a room opens the check-in page with the code filled in. Opening the link changes nothing: the user still has to press the button.
 - Only the person who made a booking can open its edit and cancel pages. Anyone else gets a 404, which does not reveal that the booking exists.
 - Before a late cancellation, the page warns that it gives a penalty.
+- There was a way around this penalty: move the booking to another day, then cancel it there. Now the creator cannot move a booking to a later start in its last 30 minutes, and the form says so. `sp_modify_booking` and `sp_cancel_booking` compare the time in the same way. A librarian can still move the booking.
 
 ### Room search and booking share the same time rules
 The time rules (past, too far ahead, too long, opening hours) moved from `sp_check_booking_rules` into `sp_check_booking_time`. The new `sp_search_rooms` calls it too. A rule exists once, so the search cannot offer a time that booking refuses.
@@ -201,6 +202,9 @@ Found and fixed while checking: menu words broke in the middle on a tablet, and 
 ### How it works
 - One check at the top of each file protects all pages in it: `check_role("Librarian")` in `app/admin.py` and `app/reports.py`. A test finds all addresses by itself, so a page added later is tested too.
 - Librarians edit and cancel with the same pages and the same procedures as students. The booking rules also apply to them. The history shows who made the change.
+- **Triggers write down who changed what** (since 31 Dec 2026). `Booking_Log` also has each change of the room or time, for example "A102, 31 Dec 14:00 to 15:00, moved to A104, 2 Jan 20:45 to 21:00". The new table `Admin_Log` has each change of a user's role, status or password and of a setting, with the old and the new value. For a password it only says that it changed. A `CHECK` constraint makes sure that each row is about one user or one setting.
+- A trigger does not know who is logged in, because all librarians share one MySQL account. So the app and the procedures put the user's id in a variable of the connection, and the triggers read it. If somebody changes the database without the app, the row has no name.
+- Librarians see the logs on the pages of a booking, a user and the settings. Their MySQL account can read them, but not change or delete a row.
 - `sp_lift_ban` ends a ban by setting its end date to now, so the ban stays in the history. The librarian account cannot change the `Ban` table directly. Penalties from before that moment do not count toward the next ban.
 - If a librarian cancels less than 30 minutes before the start, the person who booked gets the penalty. The page warns about this by name. After every change it asks the librarian to tell the person, because the app sends no messages.
 - A room and its amenities are saved in one **transaction**, and so are the 13 settings: everything is saved, or nothing is.
@@ -226,7 +230,7 @@ A whole number with 30 digits in an address, for example `/bookings/999...9/edit
 
 ### Limitations to mention
 - The person who booked does not get a message when a librarian changes or cancels the booking. The librarian has to write to them.
-- `Booking_Log` records status changes only. A new time or room is not in the history.
+- Not in the logs: a new purpose or other people in a booking (only if somebody leaves it), changes of rooms and amenities, and who lifted a ban.
 - The QR codes contain the address the app was opened at. Open the app at its final address before printing.
 - The printed layout was checked on screen, not on paper.
 
@@ -345,7 +349,7 @@ These features need no new table. The scripts are plain JavaScript without a lib
 | Bugs added on purpose in the calendar of all rooms | The tests caught 42 of 46. We added tests for the other 4, and now they catch all |
 | Bugs added on purpose in the changes after the check with published guides | The tests caught 34 of 35. We added a test for the other one |
 | All app tests, before the new design | 368 of 368 passed, in both driver modes, in the evening and after midnight. In the last minutes before midnight, a few of them skip themselves. The newest numbers are in "Checks of the new design" |
-| Account limits (`check_security.py`) | 37 of 37 passed |
+| Account limits (`check_security.py`), 31 Dec 2026 | 45 of 45 passed. 8 are new, for `Admin_Log` and new passwords |
 | Automatic check of the changed pages, 320 to 1,024 pixels wide | Nothing wider than the screen, no weak contrast, no button smaller than 44 pixels, no field without a label |
 
 ### Found and fixed while testing

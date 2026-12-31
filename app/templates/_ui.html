@@ -65,6 +65,14 @@
 <a class="list-link" href="{{ address }}">&larr; {{ text }}</a>
 {% endmacro %}
 
+{# One row of Admin_Log, on the page of a user and on the settings page. There is no name if the
+   change was not made on this website. "Instead of", because "8:00 to 9:00" would be a time. #}
+{% macro admin_change(change) %}
+<strong>{{ change.new_value }}</strong> instead of {{ change.old_value }}<br>
+<span class="muted">{{ change.changed_at.strftime('%d %b %Y, %H:%M') }},
+  {{ change.full_name or 'directly in the database' }}</span>
+{% endmacro %}
+
 {% macro day_hours(plan) %}
 <svg class="day-hours" aria-hidden="true">
   {% for left, hour in plan.hours %}<text x="{{ left }}%" y="75%">{{ hour }}<tspan>:00</tspan></text>{% endfor %}

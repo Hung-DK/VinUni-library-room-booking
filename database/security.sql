@@ -104,6 +104,7 @@ GRANT SELECT ON CheckIn            TO role_lib_librarian;
 GRANT SELECT ON Penalty            TO role_lib_librarian;
 GRANT SELECT ON Ban                TO role_lib_librarian;
 GRANT SELECT ON Booking_Log        TO role_lib_librarian;
+GRANT SELECT ON Admin_Log          TO role_lib_librarian;
 GRANT SELECT ON vw_room_status_now TO role_lib_librarian;
 
 -- Includes checkin_code, which is needed to print the QR codes.

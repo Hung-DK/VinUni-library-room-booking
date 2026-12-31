@@ -45,7 +45,8 @@
       <h2>What happened</h2>
       <ol class="plain">
         {% for change in history %}
-        <li>{{ parts.status_badge(change.new_status) }}<br>
+        <li>{% if change.details %}{{ ui.status('busy', 'clock', 'Changed') }}<br>{{ change.details }}
+          {%- else %}{{ parts.status_badge(change.new_status) }}{% endif %}<br>
           <span class="muted">{{ change.changed_at.strftime('%d %b %Y, %H:%M') }},
             {{ change.full_name or 'by the system' }}</span></li>
         {% endfor %}

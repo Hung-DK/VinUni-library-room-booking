@@ -94,6 +94,9 @@ def transaction():
     """
     connection = connect(current_account())
     try:
+        # MySQL only knows the account of all librarians. So this variable tells the triggers
+        # of Admin_Log who changes a user or a setting. It ends with the connection.
+        run(connection, "SET @actor = %s", (g.user["user_id"],))
         connection.start_transaction()
         yield lambda sql, values=(): run(connection, sql, values)
         connection.commit()

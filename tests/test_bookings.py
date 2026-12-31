@@ -5,8 +5,11 @@ import re
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
 
+import mysql.connector
 import pytest
 from conftest import log_in, new_email, post, text_of
+
+from app.db import connect, run
 
 LIBRARIAN = "librarian.demo@vinuni.edu.vn"
 
@@ -280,9 +283,35 @@ def test_a_member_can_leave(make_user, book, bookings_of, admin_sql):
     assert post(member.client, f"{url}/leave").location == "/bookings" and people() == 1
     page = member.client.get("/bookings").text
     assert f"please tell {creator.name}." in page and url not in page
+    log = admin_sql("SELECT changed_by, details FROM Booking_Log WHERE booking_id = %s ORDER BY log_id",
+                    (url.split("/")[2],))
+    assert log == [{"changed_by": creator.id, "details": None}, {"changed_by": member.id, "details": "Left the group"}]
     # The last one cannot leave, because one person alone may not have a room
     post(other.client, f"{url}/leave")
     assert "Without you, the group is too small." in other.client.get("/bookings").text and people() == 1
+
+
+def test_members_who_leave_together_leave_enough_people(app, make_user, book, bookings_of, admin_sql):
+    """All three members leave at the same moment. One must stay, because of rule 8."""
+    creator, *members = [make_user() for _ in range(4)]
+    book(creator, *members)
+    booking_id = bookings_of(creator)[0]["booking_id"]
+
+    def leave(user):
+        with app.app_context():
+            connection = connect("member")
+        try:
+            run(connection, "CALL sp_leave_booking(%s, %s)", (user.id, booking_id))
+            return "left"
+        except mysql.connector.Error as error:
+            return error.msg
+        finally:
+            connection.close()
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        answers = list(pool.map(leave, members))
+    assert sorted(answer[:11] for answer in answers) == ["Without you", "left", "left"], answers
+    stay = admin_sql("SELECT COUNT(*) AS n FROM Booking_Member WHERE booking_id = %s", (booking_id,))[0]["n"]
+    assert stay == 1
 
 
 def test_nobody_leaves_a_booking_that_has_begun(make_user, soon, admin_sql):
@@ -469,6 +498,23 @@ def test_late_cancel_warns_and_gives_a_penalty(make_user, soon, admin_sql):
     assert "you get a penalty" in user.client.get(f"/bookings/{booking_id}/cancel").text
     post(user.client, f"/bookings/{booking_id}/cancel")
     assert admin_sql("SELECT reason FROM Penalty WHERE booking_id = %s", (booking_id,))[0]["reason"] == "LateCancel"
+
+
+def test_booking_that_starts_soon_cannot_be_moved_later(make_user, soon, book, bookings_of, admin_sql):
+    """The form says it to the creator, before the change is refused."""
+    user, friend, librarian = make_user(), make_user(), make_user("Librarian")
+    notice = "so you cannot move it to a later time any more"
+    url = f"/bookings/{soon(user, friend)}/edit"
+    before = bookings_of(user)
+    assert notice in user.client.get(url).text and notice not in librarian.client.get(f"/admin{url}").text
+    assert "This booking starts soon" in book(user, friend, url=url).text       # to tomorrow
+    assert bookings_of(user) == before
+    book(user, friend, start="14:00", end="15:00")
+    assert notice not in user.client.get(f"/bookings/{bookings_of(user)[1]['booking_id']}/edit").text
+    assert notice not in user.client.get("/bookings/new").text
+    admin_sql("UPDATE Booking SET start_time = start_time - INTERVAL 15 MINUTE WHERE booking_id = %s",
+              (before[0]["booking_id"],))
+    assert notice not in user.client.get(url).text      # it has started: nothing can be changed any more
 
 
 def test_banned_user_sees_why_and_cannot_book(make_user, soon, book, tomorrow):

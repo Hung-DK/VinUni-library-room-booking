@@ -21,6 +21,7 @@ from conftest import PASSWORD, ROOT, TEST_ENV, log_in, new_email, post
 from app.db import connect, run
 
 SECOND, HOUR, DAY = timedelta(seconds=1), timedelta(hours=1), timedelta(days=1)
+QUARTER = timedelta(minutes=15)
 CLOSE = "CALL sp_close_expired_bookings()"      # what the event does every minute
 
 
@@ -46,6 +47,16 @@ def book(admin_sql, room):
         return admin_sql("CALL sp_create_booking(%s, %s, %s, %s, 'Test', %s)",
                          (user.id, room.id, start, end or start + HOUR,
                           json.dumps([member.id for member in members])))[0]["booking_id"]
+    return call
+
+
+@pytest.fixture
+def move(admin_sql, room):
+    """Call sp_modify_booking: by default this room, for one hour."""
+    def call(actor, booking_id, *members, start, end=None, room_id=room.id, purpose="Test"):
+        admin_sql("CALL sp_modify_booking(%s, %s, %s, %s, %s, %s, %s)",
+                  (actor.id, booking_id, room_id, start, end or start + HOUR, purpose,
+                   json.dumps([member.id for member in members])))
     return call
 
 
@@ -238,6 +249,83 @@ def test_cancelling_30_minutes_before(make_user, admin_sql, at, book, status_of,
     admin_sql("CALL sp_cancel_booking(%s, %s)", (user.id, booking_id))
     assert status_of(booking_id) == "Cancelled"
     assert penalties_of(user) == reasons and penalties_of(friend) == []
+
+
+@pytest.fixture
+def start_of(admin_sql):
+    def read(booking_id):
+        return admin_sql("SELECT start_time FROM Booking WHERE booking_id = %s", (booking_id,))[0]["start_time"]
+    return read
+
+
+@pytest.mark.parametrize("late", [0 * SECOND, SECOND])
+def test_moving_later_30_minutes_before(make_user, at, book, move, start_of, ten, late):
+    """Rule 14. As long as cancelling is free, the creator can also move the booking to a later time.
+    After that, only a librarian can."""
+    user, friend = make_user(), make_user()
+    booking_id = book(user, friend, start=ten)
+    at(ten - timedelta(minutes=30) + late)
+    if late:
+        with refused("cannot be moved to a later time"):
+            move(user, booking_id, friend, start=ten + QUARTER)
+        assert start_of(booking_id) == ten
+    move(make_user("Librarian") if late else user, booking_id, friend, start=ten + QUARTER)
+    assert start_of(booking_id) == ten + QUARTER
+
+
+def test_moving_a_booking_does_not_avoid_the_penalty(make_user, admin_sql, at, book, move, penalties_of, ten):
+    """The trick was: move the booking to another day, where cancelling is free, and cancel it there."""
+    user, friend = make_user(), make_user()
+    booking_id = book(user, friend, start=ten)
+    at(ten - timedelta(minutes=20))
+    with refused("cannot be moved to a later time"):
+        move(user, booking_id, friend, start=ten + DAY)
+    admin_sql("CALL sp_cancel_booking(%s, %s)", (user.id, booking_id))
+    assert penalties_of(user) == ["LateCancel"]
+
+
+@pytest.fixture
+def room_b(admin_sql, room):
+    """A second room, for a booking that moves. Returns its id."""
+    admin_sql("INSERT INTO Room (room_name, floor, capacity, checkin_code) VALUES (%s, 9, 4, %s)",
+              (f"{room.name} B", f"{room.code}B"))
+    room_id = admin_sql("SELECT LAST_INSERT_ID() AS id")[0]["id"]
+    yield room_id
+    admin_sql("UPDATE Room SET status = 'Inactive' WHERE room_id = %s", (room_id,))
+
+
+def test_other_changes_are_possible_until_the_start(make_user, at, book, move, start_of, room_b, ten):
+    user, friend, other = make_user(), make_user(), make_user()
+    booking_id = book(user, friend, start=ten)
+    at(ten - timedelta(minutes=20))
+    move(user, booking_id, other, start=ten, end=ten + 2 * HOUR, purpose="New plan")
+    move(user, booking_id, other, start=ten, room_id=room_b)
+    move(user, booking_id, other, start=ten - QUARTER)
+    assert start_of(booking_id) == ten - QUARTER
+
+
+def test_log_of_another_room_or_time(make_user, admin_sql, book, move, room, room_b, ten):
+    """One row for each change of the room, the start or the end, with the person who made it."""
+    user, friend, librarian = make_user(), make_user(), make_user("Librarian")
+    booking_id = book(user, friend, start=ten)
+    move(user, booking_id, friend, start=ten, purpose="New plan")       # same room and time: not in the log
+    move(user, booking_id, friend, start=ten, room_id=room_b)
+    move(librarian, booking_id, friend, start=ten, end=ten + 2 * HOUR, room_id=room_b)
+    move(user, booking_id, friend, start=ten + HOUR, end=ten + 2 * HOUR, room_id=room_b)
+    # This is refused while the procedure saves the booking. The next change is made without
+    # a procedure, and must not get the name of this user.
+    with pytest.raises(mysql.connector.Error, match="3819.*'chk_booking_purpose'"):
+        move(user, booking_id, friend, start=ten, purpose=" ")
+    admin_sql("UPDATE Booking SET start_time = %s WHERE booking_id = %s", (ten, booking_id))
+
+    day = f"{ten.day} {ten:%b}"
+    texts = [f"{room.name}, {day} 10:00 to 11:00", f"{room.name} B, {day} 10:00 to 11:00",
+             f"{room.name} B, {day} 10:00 to 12:00", f"{room.name} B, {day} 11:00 to 12:00",
+             f"{room.name} B, {day} 10:00 to 12:00"]
+    assert admin_sql("SELECT old_status, new_status, changed_by, details FROM Booking_Log "
+                     "WHERE booking_id = %s AND old_status IS NOT NULL ORDER BY log_id", (booking_id,)) == \
+        [{"old_status": "Confirmed", "new_status": "Confirmed", "changed_by": who, "details": f"{old}, moved to {new}"}
+         for old, new, who in zip(texts, texts[1:], [user.id, librarian.id, user.id, None])]
 
 
 # ---------- Rules 12 and 16: who can book ----------

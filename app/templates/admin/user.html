@@ -40,6 +40,16 @@
       </form>
       {% endif %}
     </div>
+    <div class="panel mt-4">
+      <h2>Changes of this account</h2>
+      {% if changes %}
+      <ol class="plain">
+        {% for change in changes %}<li>{{ ui.admin_change(change) }}</li>{% endfor %}
+      </ol>
+      {% else %}
+      <p class="mb-0">Nobody has changed the role, the status or the password.</p>
+      {% endif %}
+    </div>
     {% if user.user_id != g.user.user_id %}
     <div class="panel mt-4">
       <h2>Password</h2>

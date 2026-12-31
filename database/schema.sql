@@ -2,7 +2,7 @@
 -- VinUni Library Study Room Booking System - schema.sql
 -- MySQL 26.7.0 (CHECK constraints need 8.0.16 or later)
 --
--- Creates the 11 tables and the default system settings.
+-- Creates the 12 tables and the default system settings.
 -- Secondary indexes and views are in views.sql.
 -- Load order: schema.sql, seed.sql, procedures.sql, views.sql, security.sql
 -- =====================================================================
@@ -110,7 +110,7 @@ CREATE TABLE CheckIn (
     CONSTRAINT chk_checkin_times CHECK (checkout_time IS NULL OR checkout_time >= checkin_time)
 );
 
--- ---------- Penalties, bans and audit log ----------------------------
+-- ---------- Penalties, bans and logs ---------------------------------
 
 -- No user_id: the penalised user is always the booking's creator.
 CREATE TABLE Penalty (
@@ -137,6 +137,8 @@ CREATE TABLE Ban (
 
 -- old_status is NULL when the booking is created.
 -- changed_by is NULL when the scheduled event made the change.
+-- details is only filled for another room or time, or if a member left the group. Then
+-- both statuses are the same.
 CREATE TABLE Booking_Log (
     log_id     BIGINT   NOT NULL AUTO_INCREMENT,
     booking_id INT      NOT NULL,
@@ -144,9 +146,28 @@ CREATE TABLE Booking_Log (
     new_status ENUM('Confirmed', 'CheckedIn', 'Completed', 'Cancelled', 'NoShow') NOT NULL,
     changed_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     changed_by INT      NULL,
+    details    VARCHAR(255) NULL,
     PRIMARY KEY (log_id),
     CONSTRAINT fk_log_booking FOREIGN KEY (booking_id) REFERENCES Booking (booking_id),
     CONSTRAINT fk_log_user    FOREIGN KEY (changed_by) REFERENCES `User` (user_id)
+);
+
+-- Changes of a user's role, status or password, and of a setting. Each row is about
+-- one user or one setting, never both. For a password, the values are only words.
+-- changed_by is NULL when the change was not made through the app.
+CREATE TABLE Admin_Log (
+    log_id      BIGINT      NOT NULL AUTO_INCREMENT,
+    changed_at  DATETIME    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    changed_by  INT         NULL,
+    user_id     INT         NULL,              -- the user who was changed
+    setting_key VARCHAR(50) NULL,              -- the setting that was changed
+    old_value   VARCHAR(50) NOT NULL,
+    new_value   VARCHAR(50) NOT NULL,
+    PRIMARY KEY (log_id),
+    CONSTRAINT fk_admin_log_changed_by FOREIGN KEY (changed_by)  REFERENCES `User` (user_id),
+    CONSTRAINT fk_admin_log_user       FOREIGN KEY (user_id)     REFERENCES `User` (user_id),
+    CONSTRAINT fk_admin_log_setting    FOREIGN KEY (setting_key) REFERENCES System_Setting (setting_key),
+    CONSTRAINT chk_admin_log_subject CHECK ((user_id IS NULL) <> (setting_key IS NULL))
 );
 
 -- ---------- Default settings -----------------------------------------

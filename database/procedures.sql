@@ -206,6 +206,16 @@ END$$
 
 -- ---------- Triggers -------------------------------------------------
 
+-- A room and a time as text, for example "A102, 31 Dec 14:00 to 15:00"
+CREATE FUNCTION fn_room_and_time(p_room_id INT, p_start DATETIME, p_end DATETIME) RETURNS VARCHAR(100)
+READS SQL DATA
+BEGIN
+    DECLARE v_text VARCHAR(100);
+    SELECT CONCAT(room_name, DATE_FORMAT(p_start, ', %e %b %H:%i'), DATE_FORMAT(p_end, ' to %H:%i'))
+    INTO v_text FROM Room WHERE room_id = p_room_id;
+    RETURN v_text;
+END$$
+
 -- Audit log. The procedures put the acting user in @booking_actor; it is
 -- NULL when the scheduled event makes the change.
 CREATE TRIGGER trg_booking_insert_log AFTER INSERT ON Booking
@@ -219,6 +229,43 @@ BEGIN
     IF OLD.status <> NEW.status THEN
         INSERT INTO Booking_Log (booking_id, old_status, new_status, changed_by)
         VALUES (NEW.booking_id, OLD.status, NEW.status, @booking_actor);
+    END IF;
+    -- The status stays the same here, so details says what changed.
+    IF OLD.room_id <> NEW.room_id OR OLD.start_time <> NEW.start_time OR OLD.end_time <> NEW.end_time THEN
+        INSERT INTO Booking_Log (booking_id, old_status, new_status, changed_by, details)
+        VALUES (NEW.booking_id, NEW.status, NEW.status, @booking_actor,
+                CONCAT(fn_room_and_time(OLD.room_id, OLD.start_time, OLD.end_time), ', moved to ',
+                       fn_room_and_time(NEW.room_id, NEW.start_time, NEW.end_time)));
+    END IF;
+END$$
+
+-- Who changed a user or a setting. The app puts the acting user in @actor (see
+-- transaction() in app/db.py); it is NULL when the change is made without the app.
+CREATE TRIGGER trg_user_update_log AFTER UPDATE ON `User`
+FOR EACH ROW
+BEGIN
+    IF OLD.role <> NEW.role THEN
+        INSERT INTO Admin_Log (changed_by, user_id, old_value, new_value)
+        VALUES (@actor, NEW.user_id, OLD.role, NEW.role);
+    END IF;
+    IF OLD.status <> NEW.status THEN
+        INSERT INTO Admin_Log (changed_by, user_id, old_value, new_value)
+        VALUES (@actor, NEW.user_id, OLD.status, NEW.status);
+    END IF;
+    -- Only words: librarians can read this table, and must never see a hash.
+    IF OLD.password_hash <> NEW.password_hash THEN
+        INSERT INTO Admin_Log (changed_by, user_id, old_value, new_value)
+        VALUES (@actor, NEW.user_id, 'Old password', 'New password');
+    END IF;
+END$$
+
+-- The settings page saves all settings at once, also the ones that stay the same.
+CREATE TRIGGER trg_setting_update_log AFTER UPDATE ON System_Setting
+FOR EACH ROW
+BEGIN
+    IF OLD.setting_value <> NEW.setting_value THEN
+        INSERT INTO Admin_Log (changed_by, setting_key, old_value, new_value)
+        VALUES (@actor, NEW.setting_key, OLD.setting_value, NEW.setting_value);
     END IF;
 END$$
 
@@ -281,15 +328,18 @@ BEGIN
 END$$
 
 -- Replace the room, time, purpose and members of an upcoming booking.
--- p_actor_id is the creator or a librarian. The same rules apply to both.
+-- p_actor_id is the creator or a librarian. The same rules apply to both, but
+-- shortly before the start only a librarian can move the booking to a later time.
 CREATE PROCEDURE sp_modify_booking(
     IN p_actor_id INT, IN p_booking_id INT, IN p_room_id INT, IN p_start DATETIME,
     IN p_end DATETIME, IN p_purpose VARCHAR(255), IN p_member_ids JSON)
 BEGIN
     DECLARE v_creator_id, v_room_id INT;
+    DECLARE v_old_start DATETIME;
     DECLARE EXIT HANDLER FOR SQLEXCEPTION
     BEGIN
         ROLLBACK;
+        SET @booking_actor = NULL;
         RESIGNAL;
     END;
 
@@ -298,8 +348,17 @@ BEGIN
         JSON_MERGE_PRESERVE(p_member_ids, JSON_ARRAY(v_creator_id, p_actor_id)));
     SELECT room_id INTO v_room_id FROM Room WHERE room_id = p_room_id FOR UPDATE;
     CALL sp_lock_upcoming_booking(p_actor_id, p_booking_id);
+    -- Cancelling now gives a penalty (see sp_cancel_booking). Without this rule, the
+    -- creator could move the booking to another day first, and then cancel it for free.
+    SELECT start_time INTO v_old_start FROM Booking WHERE booking_id = p_booking_id;
+    IF p_actor_id = v_creator_id AND p_start > v_old_start
+       AND v_old_start < NOW() + INTERVAL fn_setting('late_cancel_minutes') MINUTE THEN
+        SIGNAL SQLSTATE '45000'
+            SET MESSAGE_TEXT = 'This booking starts soon, so it cannot be moved to a later time any more';
+    END IF;
     CALL sp_check_booking_rules(v_creator_id, p_room_id, p_start, p_end, p_member_ids, p_booking_id);
 
+    SET @booking_actor = p_actor_id;
     UPDATE Booking
     SET room_id = p_room_id, start_time = p_start, end_time = p_end, purpose = p_purpose
     WHERE booking_id = p_booking_id;
@@ -307,6 +366,7 @@ BEGIN
     INSERT INTO Booking_Member (booking_id, user_id)
     SELECT p_booking_id, j.id
     FROM JSON_TABLE(p_member_ids, '$[*]' COLUMNS (id INT PATH '$')) AS j;
+    SET @booking_actor = NULL;
     COMMIT;
 END$$
 
@@ -367,6 +427,8 @@ BEGIN
     END IF;
 
     DELETE FROM Booking_Member WHERE booking_id = p_booking_id AND user_id = p_user_id;
+    INSERT INTO Booking_Log (booking_id, old_status, new_status, changed_by, details)
+    VALUES (p_booking_id, 'Confirmed', 'Confirmed', p_user_id, 'Left the group');
     COMMIT;
 END$$
 
@@ -545,6 +607,11 @@ CREATE PROCEDURE sp_set_password(
 BEGIN
     DECLARE v_is_librarian INT;
     DECLARE v_iv BINARY(16) DEFAULT RANDOM_BYTES(16);
+    DECLARE EXIT HANDLER FOR SQLEXCEPTION
+    BEGIN
+        SET @actor = NULL;
+        RESIGNAL;
+    END;
 
     SELECT COUNT(*) INTO v_is_librarian FROM `User`
     WHERE user_id = p_actor_id AND role = 'Librarian' AND status = 'Active';
@@ -554,9 +621,11 @@ BEGIN
     END IF;
 
     SET SESSION block_encryption_mode = 'aes-256-cbc';
+    SET @actor = p_actor_id;        -- for trg_user_update_log
     UPDATE `User`
     SET password_hash = AES_ENCRYPT(p_scrypt_hash, UNHEX(SHA2(p_key, 256)), v_iv), password_iv = v_iv
     WHERE user_id = p_user_id;
+    SET @actor = NULL;
 END$$
 
 -- ---------- Scheduled event ------------------------------------------

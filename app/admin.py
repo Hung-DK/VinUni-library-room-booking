@@ -164,7 +164,7 @@ def booking(booking_id):
                     (booking_id,))
     penalty = query("SELECT reason, created_at FROM Penalty WHERE booking_id = %s", (booking_id,))
     # changed_by is NULL when the scheduled event made the change
-    history = query("SELECT l.new_status, l.changed_at, u.full_name FROM Booking_Log l "
+    history = query("SELECT l.new_status, l.changed_at, l.details, u.full_name FROM Booking_Log l "
                     "LEFT JOIN `User` u ON u.user_id = l.changed_by "
                     "WHERE l.booking_id = %s ORDER BY l.changed_at, l.log_id", (booking_id,))
     return render_template("admin/booking.html", booking=find_booking(booking_id),
@@ -383,7 +383,8 @@ def user(user_id):
         if user_id == g.user["user_id"]:
             flash("You cannot change your own account. Ask another librarian.", "danger")
         else:
-            query("UPDATE `User` SET role = %s, status = %s WHERE user_id = %s", (role, status, user_id))
+            with transaction() as execute:      # it also tells the database who does this, for Admin_Log
+                execute("UPDATE `User` SET role = %s, status = %s WHERE user_id = %s", (role, status, user_id))
             flash(f"{rows[0]['full_name']} is saved.", "success")
         return redirect(url_for("admin.user", user_id=user_id))
 
@@ -393,7 +394,10 @@ def user(user_id):
                       "FROM Penalty p JOIN Booking b ON b.booking_id = p.booking_id "
                       "JOIN Room r ON r.room_id = b.room_id "
                       "WHERE b.user_id = %s ORDER BY p.created_at DESC", (user_id,))
-    return render_template("admin/user.html", user=rows[0], bans=bans, penalties=penalties,
+    changes = query("SELECT l.old_value, l.new_value, l.changed_at, c.full_name FROM Admin_Log l "
+                    "LEFT JOIN `User` c ON c.user_id = l.changed_by "
+                    "WHERE l.user_id = %s ORDER BY l.log_id DESC", (user_id,))
+    return render_template("admin/user.html", user=rows[0], bans=bans, penalties=penalties, changes=changes,
                            roles=ROLES, statuses=STATUSES)
 
 
@@ -465,5 +469,8 @@ def settings():
                             (value, key))
             flash("The settings are saved.", "success")
             return redirect(url_for("admin.settings"))
-    return render_template("admin/settings.html", names=names, values=values,
+    changes = query("SELECT l.setting_key, l.old_value, l.new_value, l.changed_at, c.full_name "
+                    "FROM Admin_Log l LEFT JOIN `User` c ON c.user_id = l.changed_by "
+                    "WHERE l.setting_key IS NOT NULL ORDER BY l.log_id DESC LIMIT 10")
+    return render_template("admin/settings.html", names=names, values=values, changes=changes,
                            number_settings=NUMBER_SETTINGS)
