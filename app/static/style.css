@@ -126,6 +126,7 @@ h3 { font-size: 1rem; margin-bottom: 0.15rem; }
 }
 
 /* The red corner with a slanted edge comes from the library's website */
+.user-bar a { padding: 0.65rem 0; color: #fff; text-decoration-color: rgb(255 255 255 / 0.5); }
 .user-bar form { position: relative; }
 
 .user-bar form::before {

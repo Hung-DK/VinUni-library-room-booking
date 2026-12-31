@@ -262,6 +262,38 @@ def test_double_booking_is_refused(make_user, book, bookings_of):
     assert bookings_of(other) == []
 
 
+def test_a_member_can_leave(make_user, book, bookings_of, admin_sql):
+    creator, member, other = make_user(), make_user(), make_user()
+    book(creator, member, other)
+    url = f"/bookings/{bookings_of(creator)[0]['booking_id']}"
+
+    def people():
+        return admin_sql("SELECT COUNT(*) AS n FROM Booking_Member m JOIN Booking b USING (booking_id) "
+                         "WHERE b.user_id = %s", (creator.id,))[0]["n"]
+    for page in ("/bookings", url):
+        assert f'action="{url}/leave"' in member.client.get(page).text
+        assert f'action="{url}/leave"' not in creator.client.get(page).text
+    assert post(make_user().client, f"{url}/leave").status_code == 404 and people() == 2, "a stranger"
+    assert post(creator.client, f"{url}/leave").location == "/bookings" and people() == 2
+    assert "You are not a member of this booking" in creator.client.get("/bookings").text
+
+    assert post(member.client, f"{url}/leave").location == "/bookings" and people() == 1
+    page = member.client.get("/bookings").text
+    assert f"please tell {creator.name}." in page and url not in page
+    # The last one cannot leave, because one person alone may not have a room
+    post(other.client, f"{url}/leave")
+    assert "Without you, the group is too small." in other.client.get("/bookings").text and people() == 1
+
+
+def test_nobody_leaves_a_booking_that_has_begun(make_user, soon, admin_sql):
+    creator, member, other = make_user(), make_user(), make_user()
+    booking_id = soon(creator, member, other)
+    admin_sql("UPDATE Booking SET status = 'CheckedIn' WHERE booking_id = %s", (booking_id,))
+    assert "/leave" not in member.client.get("/bookings").text
+    post(member.client, f"/bookings/{booking_id}/leave")
+    assert "Only upcoming bookings can be changed" in member.client.get("/bookings").text
+
+
 def test_a_chosen_room_and_time_need_only_one_line(make_user, book, room, tomorrow, bookings_of):
     """Step 1 of the form is closed then. It is open if there is still something to choose, or to correct."""
     def is_open(page):

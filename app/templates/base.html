@@ -23,7 +23,7 @@
     {% if g.user %}
     <div class="user-bar">
       <div class="container">
-        <span>{{ g.user.full_name }} ({{ g.user.role }})</span>
+        <a href="{{ url_for('auth.account') }}">{{ g.user.full_name }} ({{ g.user.role }})</a>
         <form method="post" action="{{ url_for('auth.logout') }}">
           {{ ui.csrf() }}
           <button>Log out</button>

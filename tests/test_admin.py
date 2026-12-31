@@ -9,7 +9,7 @@ from datetime import timedelta
 import mysql.connector
 import pytest
 import segno
-from conftest import post
+from conftest import PASSWORD, log_in, new_email, post
 from flask import g
 
 from app.admin import CODE_LETTERS
@@ -542,6 +542,32 @@ def test_database_refuses_a_ban_lifted_by_a_student(make_user, ban, admin_sql):
     with pytest.raises(mysql.connector.Error, match="Only a librarian can lift a ban"):
         admin_sql("CALL sp_lift_ban(%s, %s)", (user.id, user.id))
     assert len(admin_sql("SELECT * FROM Ban WHERE user_id = %s AND end_date > NOW()", (user.id,))) == 1
+
+
+def test_librarian_gives_a_new_password(app, librarian, admin_sql):
+    email = new_email()
+    post(app.test_client(), "/register", {"full_name": "Has forgotten it", "email": email,
+                                          "password": PASSWORD, "password_again": PASSWORD})
+    user_id = admin_sql("SELECT user_id FROM `User` WHERE email = %s", (email,))[0]["user_id"]
+    url = f"/admin/users/{user_id}"
+    assert post(librarian.client, f"{url}/password").location == url
+    password = re.search(r"The new password of Has forgotten it is (\w{10})\.", librarian.client.get(url).text).group(1)
+    assert password not in librarian.client.get(url).text, "only once"
+    assert "Wrong email or password." in log_in(app.test_client(), email).text
+    assert log_in(app.test_client(), email, password).location == "/"
+
+
+def test_new_passwords_only_by_librarians_and_not_for_themselves(librarian, make_user, admin_sql):
+    student, other = make_user(), make_user()
+    read = "SELECT password_iv FROM `User` WHERE user_id = %s"
+    for client, user, code in ((student.client, other, 403), (librarian.client, librarian, 302)):
+        before = admin_sql(read, (user.id,))
+        assert post(client, f"/admin/users/{user.id}/password").status_code == code
+        assert admin_sql(read, (user.id,)) == before
+    assert post(librarian.client, "/admin/users/999999999/password").status_code == 404
+    # The procedure itself refuses too
+    with pytest.raises(mysql.connector.Error, match="Only a librarian can give somebody else a new password"):
+        admin_sql("CALL sp_set_password(%s, %s, 'x', 'x')", (student.id, other.id))
 
 
 # ---------- Settings ----------

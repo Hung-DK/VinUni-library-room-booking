@@ -11,7 +11,7 @@ import segno
 from flask import (Blueprint, abort, flash, g, redirect, render_template,
                    request, url_for)
 
-from app.auth import check_role
+from app.auth import check_role, set_password
 from app.bookings import (cancel_booking, edit_booking, find_booking,
                           find_members)
 from app.db import query, transaction, user_message
@@ -404,6 +404,22 @@ def lift_ban(user_id):
         flash("The ban is lifted. This user can book again.", "success")
     except mysql.connector.Error as error:
         flash(user_message(error), "danger")
+    return redirect(url_for("admin.user", user_id=user_id))
+
+
+@bp.route("/users/<int:user_id>/password", methods=["POST"])
+def new_password(user_id):
+    """For somebody who forgot the password. Nobody can read the old one, so there is a new one."""
+    rows = query("SELECT full_name FROM `User` WHERE user_id = %s", (user_id,))
+    if not rows:
+        abort(404)
+    if user_id == g.user["user_id"]:
+        flash("You can change your own password under your name at the top of the page.", "danger")
+    else:
+        password = "".join(secrets.choice(CODE_LETTERS) for _ in range(10))
+        set_password(user_id, password)
+        flash(f"The new password of {rows[0]['full_name']} is {password}. You see it only once, so please "
+              "pass it on now. It can be changed after the login.", "success")
     return redirect(url_for("admin.user", user_id=user_id))
 
 

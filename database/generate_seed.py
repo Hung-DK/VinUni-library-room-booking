@@ -61,8 +61,10 @@ UNRELIABLE_USER_RATE = 0.06   # share of users who often do not show up
 UNRELIABLE_NOSHOW_RATE = 0.35
 CHECKOUT_RATE = 0.7           # the rest leave without checking out
 
-# This one is public. The online version uses a private one (see docs/online.md).
+# This one is public. The online version uses private ones, and another one for the librarians,
+# because they can change everything (see docs/online.md).
 DEMO_PASSWORD = os.environ.get("DEMO_PASSWORD", "vinuni123")
+LIBRARIAN_PASSWORD = os.environ.get("LIBRARIAN_PASSWORD", DEMO_PASSWORD)
 EMAIL_DOMAIN = "vinuni.edu.vn"
 OUTPUT = Path(__file__).with_name("seed.sql")
 # The library's rooms, one per line: name, floor, people, TV screens, boards
@@ -118,7 +120,8 @@ COURSES = ["COMP3030", "COMP2020", "MATH1010", "BUSI2010", "ECON1010",
 # --- Generators ---------------------------------------------------------------
 
 def make_users(rng):
-    password_hash = generate_password_hash(DEMO_PASSWORD)  # slow, so hash once
+    password_hash = generate_password_hash(DEMO_PASSWORD)  # slow, so hash each password once
+    librarian_hash = generate_password_hash(LIBRARIAN_PASSWORD)
     users = [
         {"name": "Demo Student", "email": f"student.demo@{EMAIL_DOMAIN}", "role": "Student"},
         {"name": "Demo Staff", "email": f"staff.demo@{EMAIL_DOMAIN}", "role": "Staff"},
@@ -149,7 +152,7 @@ def make_users(rng):
 
     for user_id, u in enumerate(users, start=1):
         u["id"] = user_id
-        u["password_hash"] = password_hash
+        u["password_hash"] = librarian_hash if u["role"] == "Librarian" else password_hash
         u["activity"] = rng.expovariate(1.0) + 0.05   # how often they book
         unreliable = rng.random() < UNRELIABLE_USER_RATE
         u["noshow_rate"] = UNRELIABLE_NOSHOW_RATE if unreliable else NOSHOW_RATE

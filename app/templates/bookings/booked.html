@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% import "_ui.html" as ui %}
+{% import "bookings/_parts.html" as parts %}
 {% set section = 'bookings.index' %}
 {% set times = booking.start_time.strftime('%H:%M') ~ ' to ' ~ booking.end_time.strftime('%H:%M') %}
 {% set day = booking.start_time.strftime('%A %d %B') %}
@@ -55,7 +56,8 @@
       <li>
         <h3><span class="step" aria-hidden="true">03/</span>If your plans change</h3>
         {% if not booking.is_creator %}
-        <p>Only {{ booking.creator }} can change or cancel this booking.</p>
+        <p>Only {{ booking.creator }} can change or cancel this booking. If you do not come, you can leave the group.</p>
+        <div class="actions">{{ parts.leave_button(booking) }}</div>
         {% else %}
         <p>
           {%- if booking.cancel_until > booking.now %}Cancel until <strong>{{ booking.cancel_until.strftime('%A %d %B, %H:%M') }}</strong>

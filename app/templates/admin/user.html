@@ -40,6 +40,17 @@
       </form>
       {% endif %}
     </div>
+    {% if user.user_id != g.user.user_id %}
+    <div class="panel mt-4">
+      <h2>Password</h2>
+      <p>If {{ user.full_name }} forgot the password, you can give out a new one. The old one stops working at once.</p>
+      <form method="post" action="{{ url_for('admin.new_password', user_id=user.user_id) }}"
+            data-confirm="Give {{ user.full_name }} a new password? The old one stops working.">
+        {{ ui.csrf() }}
+        <button class="btn btn-outline-primary">New password</button>
+      </form>
+    </div>
+    {% endif %}
   </div>
 
   <div class="col-lg-7">

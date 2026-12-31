@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% block title %}My account{% endblock %}
+{% block content %}
+<div class="narrow">
+  <h1>My account</h1>
+  <div class="panel mb-4">
+    <h2 class="mb-1">{{ g.user.full_name }}</h2>
+    <p class="mb-0">{{ email }}<br><span class="muted">{{ g.user.role }}</span></p>
+  </div>
+  <form method="post" class="panel">
+    {{ ui.csrf() }}
+    <h2>Change your password</h2>
+    <div class="mb-3">
+      <label class="form-label" for="old_password">Your password now</label>
+      <input class="form-control" type="password" id="old_password" name="old_password"
+             autocomplete="current-password" required>
+    </div>
+    <div class="mb-3">
+      <label class="form-label" for="password">New password</label>
+      <input class="form-control" type="password" id="password" name="password" minlength="{{ min_length }}"
+             autocomplete="new-password" aria-describedby="password-help" required>
+      <div class="form-text" id="password-help">At least {{ min_length }} characters. This is a student
+        project: do not use the password of your real VinUni account.</div>
+    </div>
+    <div class="mb-3">
+      <label class="form-label" for="password_again">New password again</label>
+      <input class="form-control" type="password" id="password_again" name="password_again"
+             autocomplete="new-password" required>
+    </div>
+    {{ ui.show_password() }}
+    <button class="btn btn-primary">{{ ui.icon('check') }}Change password</button>
+  </form>
+</div>
+{% endblock %}

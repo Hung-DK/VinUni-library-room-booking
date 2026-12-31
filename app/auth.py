@@ -91,6 +91,16 @@ def show_login_page():
     return render_template("auth/login.html", free_now=free_now())
 
 
+def new_password_problem():
+    """What is wrong with the new password in this form? None if it is fine."""
+    password = request.form.get("password", "")
+    if len(password) < MIN_PASSWORD_LENGTH:
+        return f"The password needs at least {MIN_PASSWORD_LENGTH} characters."
+    if password != request.form.get("password_again"):
+        return "The two passwords are different."
+    return None
+
+
 def safe_next(address):
     """Where to go after login. Only pages of this site: a slash, then a letter
     or digit. This refuses https://other.site and //other.site."""
@@ -138,13 +148,8 @@ def register():
         name = request.form.get("full_name", "").strip()
         email = request.form.get("email", "").strip()
         password = request.form.get("password", "")
-        if not name:
-            problem = "Please enter your full name."
-        elif len(password) < MIN_PASSWORD_LENGTH:
-            problem = f"The password needs at least {MIN_PASSWORD_LENGTH} characters."
-        elif password != request.form.get("password_again"):
-            problem = "The two passwords are different."
-        else:
+        problem = new_password_problem() if name else "Please enter your full name."
+        if not problem:
             try:
                 rows = query("CALL sp_register_user(%s, %s, %s, %s)",
                              (name, email, generate_password_hash(password),
@@ -156,6 +161,41 @@ def register():
                 problem = user_message(error)
         flash(problem, "danger")
     return render_template("auth/register.html", min_length=MIN_PASSWORD_LENGTH)
+
+
+def set_password(user_id, password):
+    """For the user, or for a librarian who helps a user. The procedure checks who may do it."""
+    query("CALL sp_set_password(%s, %s, %s, %s)",
+          (g.user["user_id"], user_id, generate_password_hash(password), current_app.config["PASSWORD_KEY"]))
+
+
+def change_own_password(email):
+    """Returns what is wrong, or None if the password is changed."""
+    user_id, old_password = g.user["user_id"], request.form.get("old_password", "")
+    if must_wait(user_id):
+        return "Too many wrong passwords. Please wait a minute, then try again."
+    user = query("CALL sp_get_login(%s, %s)", (email, current_app.config["PASSWORD_KEY"]), account="member")[0]
+    if not password_matches(user["password_hash"], old_password):
+        wrong_passwords.append((user_id, time.monotonic()))
+        return "This is not your password. Please try again."
+    problem = new_password_problem()
+    if not problem:
+        set_password(user_id, request.form["password"])
+    return problem
+
+
+@bp.route("/account", methods=["GET", "POST"])
+def account():
+    refused = check_role("Student", "Staff", "Librarian")
+    if refused:
+        return refused
+    email = query("SELECT email FROM `User` WHERE user_id = %s", (g.user["user_id"],))[0]["email"]
+    if request.method == "POST":
+        problem = change_own_password(email)
+        flash(problem or "Your password is changed.", "danger" if problem else "success")
+        if not problem:
+            return redirect(url_for("auth.account"))
+    return render_template("auth/account.html", email=email, min_length=MIN_PASSWORD_LENGTH)
 
 
 @bp.route("/logout", methods=["POST"])

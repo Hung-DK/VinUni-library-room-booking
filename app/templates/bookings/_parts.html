@@ -76,6 +76,17 @@
 {% endif %}
 {% endmacro %}
 
+{# For a member who does not come. The person who booked can cancel instead. #}
+{% macro leave_button(booking) %}
+{% if booking.can_change and not booking.is_creator %}
+<form method="post" action="{{ url_for('bookings.leave', booking_id=booking.booking_id) }}"
+      data-confirm="Leave this group? The booking of {{ booking.creator }} stays, but you are not in it any more.">
+  {{ ui.csrf() }}
+  <button class="btn btn-outline-danger" aria-label="Leave: {{ booking.room_name }}{{ booking.start_time.strftime(', %d %B, %H:%M') }}">Leave</button>
+</form>
+{% endif %}
+{% endmacro %}
+
 {# One booking. The caller can add buttons below it. #}
 {% macro booking_card(booking) %}
 <div class="panel booking">

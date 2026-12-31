@@ -28,6 +28,7 @@
   <a class="btn btn-outline-danger" aria-label="Cancel: {{ which }}"
      href="{{ url_for('bookings.cancel', booking_id=booking.booking_id) }}">Cancel</a>
   {% endif %}
+  {{ parts.leave_button(booking) }}
   {% if booking.can_change %}
   <a class="btn btn-link px-0" aria-label="Add to calendar: {{ which }}"
      href="{{ url_for('bookings.calendar_file', booking_id=booking.booking_id) }}">

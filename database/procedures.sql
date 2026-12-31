@@ -5,13 +5,14 @@
 --
 -- The application changes bookings only through these procedures:
 --   sp_create_booking, sp_modify_booking, sp_cancel_booking,
---   sp_check_in, sp_check_out
+--   sp_leave_booking, sp_check_in, sp_check_out
 -- and finds free rooms with sp_search_rooms. Librarians end a ban early
 -- with sp_lift_ban. fn_bookings_made shows a user how much of the limits is used.
 -- Each one runs in its own transaction, so do not call it inside another.
 -- A broken rule raises SQLSTATE 45000 with a message for the user.
 --
--- It registers and logs in users through sp_register_user and sp_get_login.
+-- It registers and logs in users through sp_register_user and sp_get_login, and
+-- changes passwords through sp_set_password.
 --
 -- Locks are always taken in the same order, to avoid deadlocks:
 -- users (lowest id first), then the room, then an existing booking.
@@ -335,6 +336,40 @@ BEGIN
     COMMIT;
 END$$
 
+-- A member leaves the group of an upcoming booking. The creator can only cancel it. A booking
+-- never breaks its own rules, so enough people must stay.
+CREATE PROCEDURE sp_leave_booking(IN p_user_id INT, IN p_booking_id INT)
+BEGIN
+    DECLARE v_creator_id, v_found, v_members INT;
+    DECLARE EXIT HANDLER FOR SQLEXCEPTION
+    BEGIN
+        ROLLBACK;
+        RESIGNAL;
+    END;
+
+    SELECT user_id INTO v_creator_id FROM Booking WHERE booking_id = p_booking_id;
+    CALL sp_begin_and_lock_users(JSON_ARRAY(v_creator_id, p_user_id));
+    SELECT COUNT(*) INTO v_found FROM Booking
+    WHERE booking_id = p_booking_id AND status = 'Confirmed' AND start_time > NOW() FOR UPDATE;
+    IF v_found = 0 THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Only upcoming bookings can be changed';
+    END IF;
+    SELECT COUNT(*) INTO v_found FROM Booking_Member
+    WHERE booking_id = p_booking_id AND user_id = p_user_id;
+    IF v_found = 0 THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'You are not a member of this booking';
+    END IF;
+    -- The members without this one, plus the creator: as many as there are members now
+    SELECT COUNT(*) INTO v_members FROM Booking_Member WHERE booking_id = p_booking_id;
+    IF v_members < fn_setting('min_group_size') THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT =
+            'Without you, the group is too small. Please ask the person who booked to add somebody or to cancel.';
+    END IF;
+
+    DELETE FROM Booking_Member WHERE booking_id = p_booking_id AND user_id = p_user_id;
+    COMMIT;
+END$$
+
 -- Used by modify and cancel: lock the booking, and check that this user may
 -- change it and that it has not started.
 CREATE PROCEDURE sp_lock_upcoming_booking(IN p_actor_id INT, IN p_booking_id INT)
@@ -501,6 +536,27 @@ BEGIN
                    USING utf8mb4) AS password_hash
     FROM `User`
     WHERE email = p_email;
+END$$
+
+-- A new password: from the user, or from a librarian for somebody who forgot the old one.
+-- The app has checked the old password of the user before.
+CREATE PROCEDURE sp_set_password(
+    IN p_actor_id INT, IN p_user_id INT, IN p_scrypt_hash VARCHAR(255), IN p_key VARCHAR(255))
+BEGIN
+    DECLARE v_is_librarian INT;
+    DECLARE v_iv BINARY(16) DEFAULT RANDOM_BYTES(16);
+
+    SELECT COUNT(*) INTO v_is_librarian FROM `User`
+    WHERE user_id = p_actor_id AND role = 'Librarian' AND status = 'Active';
+    IF NOT (p_actor_id <=> p_user_id) AND v_is_librarian = 0 THEN
+        SIGNAL SQLSTATE '45000'
+            SET MESSAGE_TEXT = 'Only a librarian can give somebody else a new password';
+    END IF;
+
+    SET SESSION block_encryption_mode = 'aes-256-cbc';
+    UPDATE `User`
+    SET password_hash = AES_ENCRYPT(p_scrypt_hash, UNHEX(SHA2(p_key, 256)), v_iv), password_iv = v_iv
+    WHERE user_id = p_user_id;
 END$$
 
 -- ---------- Scheduled event ------------------------------------------

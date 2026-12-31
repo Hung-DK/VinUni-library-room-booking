@@ -19,10 +19,12 @@ git archive main | tar -x -C "$copy"
 if [[ "$1" == app ]]; then
     railway up "$copy" --path-as-root --service app --ci
 else
-    # The sample data is made around the current time. The demo accounts get the private password.
-    DEMO_PASSWORD="$(sed -n 's/^DEMO_PASSWORD=//p' online.env | tr -d '\r')"
-    [[ -n "$DEMO_PASSWORD" ]] || { echo "DEMO_PASSWORD is missing in online.env" >&2; exit 1; }
-    export DEMO_PASSWORD
+    # The sample data is made around the current time. The demo accounts get the private passwords.
+    for name in DEMO_PASSWORD LIBRARIAN_PASSWORD; do
+        value="$(sed -n "s/^$name=//p" online.env | tr -d '\r')"
+        [[ -n "$value" ]] || { echo "$name is missing in online.env" >&2; exit 1; }
+        export "$name=$value"
+    done
     python=.venv/bin/python
     [[ -x "$python" ]] || python=.venv/Scripts/python     # Windows
     "$python" "$copy/database/generate_seed.py"

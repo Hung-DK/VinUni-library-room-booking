@@ -178,6 +178,59 @@ def test_login_never_leaves_the_site(client, address, goes_to):
     assert log_in(client, STUDENT, url=f"/login?next={address}").location == goes_to
 
 
+# ---------- A new password ----------
+
+def change_password(client, old, new, again=None):
+    return post(client, "/account", {"old_password": old, "password": new, "password_again": again or new})
+
+
+@pytest.mark.parametrize("email", [STUDENT, LIBRARIAN])
+def test_change_your_own_password(app, client, email):
+    log_in(client, email)
+    page = client.get("/account").text
+    assert "My account" in page and email in page
+    try:
+        assert change_password(client, PASSWORD, "a better one").location == "/account"
+        assert "Your password is changed." in client.get("/account").text
+        assert FAILED in log_in(app.test_client(), email).text
+        assert log_in(app.test_client(), email, "a better one").location == "/"
+    finally:
+        assert change_password(client, "a better one", PASSWORD).location == "/account"
+
+
+@pytest.mark.parametrize("old, new, again, problem", [
+    ("wrong password", "a better one", None, "This is not your password"),
+    ("", "a better one", None, "This is not your password"),
+    (PASSWORD, "short", None, "at least 8 characters"),
+    (PASSWORD, "a better one", "another one", "two passwords are different")])
+def test_a_refused_new_password_changes_nothing(app, client, new_user, old, new, again, problem):
+    log_in(client, new_user)
+    assert problem in change_password(client, old, new, again).text
+    assert log_in(app.test_client(), new_user).location == "/"
+
+
+def test_the_old_password_cannot_be_guessed_there_either(app, client, new_user):
+    log_in(client, new_user)
+    for _ in range(5):
+        assert "This is not your password" in change_password(client, "guess", "a better one").text
+    assert WAIT in change_password(client, PASSWORD, "a better one").text
+    assert WAIT in log_in(app.test_client(), new_user).text
+
+
+def test_the_account_page_needs_a_login(client):
+    assert client.get("/account").location == "/login?next=/account"
+
+
+def test_same_passwords_are_stored_differently(client, new_user, admin_sql):
+    """Also after a change, because every new password gets a new random IV."""
+    read = "SELECT password_hash, password_iv FROM `User` WHERE email = %s"
+    before = admin_sql(read, (new_user,))[0]
+    log_in(client, new_user)
+    change_password(client, PASSWORD, PASSWORD)
+    after = admin_sql(read, (new_user,))[0]
+    assert before["password_iv"] != after["password_iv"] and before["password_hash"] != after["password_hash"]
+
+
 # ---------- Registration ----------
 
 def test_registering_also_logs_in(client):

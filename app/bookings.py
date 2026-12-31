@@ -413,6 +413,19 @@ def cancel(booking_id):
     return cancel_booking(own_booking(booking_id), url_for("bookings.index"))
 
 
+@bp.route("/bookings/<int:booking_id>/leave", methods=["POST"])
+def leave(booking_id):
+    """For somebody who was added to a booking and does not come."""
+    booking = my_booking(booking_id)
+    try:
+        query("CALL sp_leave_booking(%s, %s)", (g.user["user_id"], booking_id))
+        flash(f"You left the group: {describe(booking)}. This website sends no messages, so please tell "
+              f"{booking['creator']}.", "success")
+    except mysql.connector.Error as error:
+        flash(user_message(error), "danger")
+    return redirect(url_for("bookings.index"))
+
+
 # ---------- My bookings ----------
 
 def my_bookings():

@@ -17,7 +17,7 @@ It is the same code as on your computer, with these differences:
 
 - There is no `.env` file. Railway passes the settings as environment variables.
 - The app runs on another computer than MySQL, so the four MySQL accounts may connect from anywhere in the private network (`DB_ACCOUNT_HOST=%`). On your computer they may only connect from `localhost`.
-- The demo accounts have a private password, `DEMO_PASSWORD` in `online.env`. The one in this repository is public.
+- The demo accounts have private passwords in `online.env`: `DEMO_PASSWORD` for students and staff, and a strong `LIBRARIAN_PASSWORD` for the librarians, because they can change everything. The one in this repository is public.
 - The login cookie is only sent over https, and search engines are told not to list the site.
 - MySQL builds the database with `reset_db.sh` when its disk is empty, or when the SQL files are not the ones it was built with. A normal restart keeps the database.
 
@@ -52,7 +52,7 @@ To take the app offline, run `railway down --service app`. `./deploy.sh app` put
 ## What is not protected
 
 - Anybody who knows the address can register with a made-up address that ends in `@vinuni.edu.vn`. The app sends no email to check it.
-- There is no limit on wrong login attempts.
+- After 5 wrong passwords, a user has to wait a minute. That slows down guessing, but an easy password is still a risk.
 
 So **never put real people online**, for example a class list, and do not use your real password there. The login page says so too.
 

@@ -98,15 +98,19 @@ The application changes bookings only through these, and uses them to search for
 | `sp_create_booking` | user, room, start, end, purpose, members | `booking_id` |
 | `sp_modify_booking` | acting user, booking, room, start, end, purpose, members | |
 | `sp_cancel_booking` | acting user, booking | |
+| `sp_leave_booking` | member, booking | |
 | `sp_check_in` | user, room's `checkin_code` | `booking_id` |
 | `sp_check_out` | user, room's `checkin_code` | `booking_id` |
 | `sp_lift_ban` | librarian, user | |
 | `sp_register_user` | name, email, scrypt hash, `PASSWORD_KEY` | `user_id` |
 | `sp_get_login` | email, `PASSWORD_KEY` | `user_id`, `full_name`, `role`, `status`, `password_hash` |
+| `sp_set_password` | acting user, user, scrypt hash, `PASSWORD_KEY` | |
 
 - *Members* is a JSON array with the ids of the other people, for example `'[12, 57]'`. Do not include the creator.
 - *Amenities* is a JSON array of amenity ids, for example `'[1, 3]'`. The rooms found have all of them. Use `'[]'` for any room.
 - The *acting user* is the creator or a librarian.
+- `sp_leave_booking` takes a member out of an upcoming booking. It raises error 1644 if the group would then be too small, because a booking never breaks its own rules.
+- `sp_set_password` is for the user, or for a librarian who helps somebody that forgot the password. The app checks the old password first, because only the app can compare it with the hash.
 - `sp_lift_ban` ends the user's current ban now. It raises error 1644 if the user is not banned, or if the first id is not an active librarian.
 - `sp_search_rooms` and the booking procedures check the time with the same procedure, `sp_check_booking_time`.
 - The booking procedures and the booking page count a user's bookings with the same function, `fn_bookings_made` (user, first day, number of days, booking to leave out), so the page always agrees with the daily and weekly limits. Cancelled bookings do not count.

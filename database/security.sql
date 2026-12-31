@@ -67,10 +67,12 @@ SET @sql = NULL;
 -- lib_member can book through them without write access to any table.
 GRANT EXECUTE ON PROCEDURE sp_register_user  TO role_lib_member;
 GRANT EXECUTE ON PROCEDURE sp_get_login      TO role_lib_member;
+GRANT EXECUTE ON PROCEDURE sp_set_password   TO role_lib_member;
 GRANT EXECUTE ON PROCEDURE sp_search_rooms   TO role_lib_member;
 GRANT EXECUTE ON PROCEDURE sp_create_booking TO role_lib_member;
 GRANT EXECUTE ON PROCEDURE sp_modify_booking TO role_lib_member;
 GRANT EXECUTE ON PROCEDURE sp_cancel_booking TO role_lib_member;
+GRANT EXECUTE ON PROCEDURE sp_leave_booking  TO role_lib_member;
 GRANT EXECUTE ON PROCEDURE sp_check_in       TO role_lib_member;
 GRANT EXECUTE ON PROCEDURE sp_check_out      TO role_lib_member;
 GRANT EXECUTE ON FUNCTION  fn_bookings_made  TO role_lib_member;
@@ -94,6 +96,7 @@ GRANT SELECT (user_id, full_name, email, role, status) ON `User` TO role_lib_mem
 GRANT EXECUTE ON PROCEDURE sp_modify_booking TO role_lib_librarian;
 GRANT EXECUTE ON PROCEDURE sp_cancel_booking TO role_lib_librarian;
 GRANT EXECUTE ON PROCEDURE sp_lift_ban       TO role_lib_librarian;
+GRANT EXECUTE ON PROCEDURE sp_set_password   TO role_lib_librarian;
 
 GRANT SELECT ON Booking            TO role_lib_librarian;
 GRANT SELECT ON Booking_Member     TO role_lib_librarian;
