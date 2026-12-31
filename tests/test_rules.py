@@ -302,6 +302,18 @@ def test_moving_a_booking_does_not_avoid_the_penalty(make_user, admin_sql, at, b
     assert penalties_of(user) == ["LateCancel"]
 
 
+def test_members_can_leave_until_the_start(make_user, admin_sql, at, book, ten):
+    """At the start it is too late, also while nobody has checked in. One second before, it is possible."""
+    user, friend, other = make_user(), make_user(), make_user()
+    booking_id = book(user, friend, other, start=ten)
+    at(ten)
+    with refused("Only upcoming bookings can be changed"):
+        admin_sql("CALL sp_leave_booking(%s, %s)", (friend.id, booking_id))
+    at(ten - SECOND)
+    admin_sql("CALL sp_leave_booking(%s, %s)", (friend.id, booking_id))
+    assert admin_sql("SELECT user_id FROM Booking_Member WHERE booking_id = %s", (booking_id,)) == [{"user_id": other.id}]
+
+
 @pytest.fixture
 def room_b(admin_sql, room):
     """A second room, for a booking that moves. Returns its id."""

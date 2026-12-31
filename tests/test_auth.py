@@ -99,6 +99,10 @@ def test_a_login_ends_after_twelve_hours(app, client, monkeypatch):
     assert client.get("/").status_code == 200       # opening pages does not make it longer
     monkeypatch.setattr("app.auth.time.time", lambda: now + 12 * 3600 + 60)
     assert client.get("/").location == "/login?next=/"
+    # A cookie from before this rule does not say when the login was
+    with client.session_transaction() as cookie:
+        cookie["user_id"] = 1
+    assert client.get("/").location == "/login?next=/"
 
 
 def test_login_page_says_how_many_rooms_are_free(client, make_user, open_all_day, open_from):

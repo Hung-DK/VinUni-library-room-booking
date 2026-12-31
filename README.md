@@ -33,18 +33,18 @@ The system addresses three problems:
 | Role | Description |
 |---|---|
 | **Student** | Searches, books, checks in to and cancels study room bookings |
-| **Staff / Lecturer** | Same as Student, possibly with extended booking limits |
+| **Staff / Lecturer** | Same as Student |
 | **Librarian (Admin)** | Manages rooms and settings, overrides bookings, handles penalties, views reports |
 
 ### Functional Requirements
 
 | ID | Requirement |
 |---|---|
-| FR1 | Users can register, log in and log out; each user has exactly one role. |
+| FR1 | Users can register, log in, log out and change their password; each user has exactly one role. A librarian can give a new password to somebody who forgot the old one. |
 | FR2 | Users can search for rooms available within a chosen date and time range, filtered by capacity and amenities. |
 | FR3 | Users can create a booking with a **start and end time on 15-minute marks**, subject to the booking rules. |
 | FR4 | Users can add other registered users as members of a group booking. |
-| FR5 | Users can view, modify and cancel their upcoming bookings. |
+| FR5 | Users can view, modify and cancel their upcoming bookings. Members can leave a booking. |
 | FR6 | The creator or any member can check in to (and check out of) a booking by scanning the room's QR code. Each room has one code. |
 | FR7 | The system automatically marks a booking as **No-show** if there is no check-in within 10 minutes of the start time (per library policy), and releases the room. |
 | FR8 | The system records a penalty for each no-show or late cancellation and automatically bans a user after repeated penalties. |
@@ -91,7 +91,7 @@ Rules are based on the official [VinUni Library Policies for Users](https://poli
 | **Data integrity** | Business rules are enforced at the database level (PK/FK, `CHECK`, `UNIQUE`, triggers, stored procedures), not only in the application. |
 | **Consistency & concurrency** | Simultaneous booking requests for the same room and time must never both succeed; booking creation runs inside a transaction with row locking. |
 | **Performance** | Availability searches return in under 1 second for a realistic dataset (thousands of bookings), supported by appropriate indexes. |
-| **Security** | Passwords are stored hashed, and the hashes are encrypted; access is role-based; all queries are parameterised to prevent SQL injection. |
+| **Security** | Passwords are stored hashed, and the hashes are encrypted; access is role-based; all queries are parameterised to prevent SQL injection; after 5 wrong passwords a user has to wait a minute. |
 | **Auditability** | Triggers log who changed what and when: the status, room and time of a booking, the role, status and password of a user, and every setting. |
 | **Usability** | A user can complete a booking in 3 steps or fewer through a simple web interface. |
 | **Maintainability** | The schema is normalised (at least 3NF), and booking rules live in the `System_Setting` table rather than being hard-coded. |
@@ -119,13 +119,15 @@ Rules are based on the official [VinUni Library Policies for Users](https://poli
 
 ![Entity-relationship diagram in Crow's Foot notation](docs/erd.png)
 
-### Planned Database Features
+### Database Features
+
+Every procedure is described in [database/README.md](database/README.md#stored-procedures).
 
 - **Overlap prevention:** because times are flexible, double bookings are prevented by an overlap check (`new_start < existing_end AND new_end > existing_start`) inside a transaction. The stored procedure `sp_create_booking` first locks the user's row and then the room's row with `SELECT … FOR UPDATE`.
-- **Stored procedures:** `sp_create_booking`, `sp_cancel_booking`, `sp_check_in`.
+- **Stored procedures:** the app changes bookings only through `sp_create_booking`, `sp_modify_booking`, `sp_cancel_booking`, `sp_leave_booking`, `sp_check_in` and `sp_check_out`. `sp_search_rooms` finds free rooms, `sp_register_user`, `sp_get_login` and `sp_set_password` are for accounts, and `sp_lift_ban` ends a ban early.
 - **Triggers:** log every change of a booking's status, room or time, of a user and of a setting; create a `Ban` when a user reaches the penalty limit, counting only penalties since their last ban ended.
-- **Scheduled event:** a MySQL `EVENT` runs every few minutes to mark no-shows and release rooms.
-- **Views:** current room status; daily, hourly and monthly usage; penalties per user.
+- **Scheduled event:** a MySQL `EVENT` runs every minute to mark no-shows, release their rooms and complete bookings that have ended.
+- **Views:** current room status; opening minutes of each room; daily, hourly, monthly and yearly usage; penalties per user.
 - **Indexes:** `Booking(room_id, start_time, end_time)` for the overlap check, `Booking(user_id, start_time)` for the limits, `Booking(status, start_time)` for the no-show event and the room search, `Ban(user_id, end_date)` and `Booking_Log(booking_id, changed_at)`.
 
 ---
@@ -204,10 +206,10 @@ All members share responsibility for testing, documentation and the final presen
 ├── run.py                # starts the app
 ├── online.py             # starts the app online
 ├── Dockerfile            # the app for the online version
-├── deploy.sh             # puts the last commit of main online
+├── deploy.sh             # puts the last commit of main online (Railway)
 ├── requirements.txt
 ├── .env.example          # copy to .env and fill in
-├── docs/                 # ERD, schema design, notes for the report
+├── docs/                 # ERD, test results, performance, online version, notes for the report
 ├── database/
 │   ├── schema.sql        # tables and constraints
 │   ├── discussion-rooms.csv # the library's rooms
@@ -225,10 +227,10 @@ All members share responsibility for testing, documentation and the final presen
 ├── app/                  # Flask application
 │   ├── __init__.py       # settings, security headers, error pages
 │   ├── db.py             # the only file that connects to MySQL
-│   ├── auth.py           # register, log in, who may open a page
+│   ├── auth.py           # register, log in, change the password, who may open a page
 │   ├── home.py           # which rooms are free now, and the calendar of all rooms
 │   ├── rooms.py          # the day bars and the week calendar
-│   ├── bookings.py       # search, book, edit, cancel, check in
+│   ├── bookings.py       # search, book, edit, cancel, leave, check in
 │   ├── ics.py            # a booking as a calendar file
 │   ├── admin.py          # librarian pages
 │   ├── reports.py        # reports page

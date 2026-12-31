@@ -8,7 +8,7 @@ Results are only listed if they were measured. Please repeat them on the final v
 ### How it works
 - A page calls `query()` in `app/db.py`, the only file that connects to MySQL. It sends a prepared statement and returns the rows.
 - The app picks the MySQL account from the user's role: `lib_librarian` for librarians, `lib_member` for everyone else. It never reads the password of the setup account (`DB_USER`).
-- Every statement gets its own connection, which takes about 3 ms. The driver has two modes, and in one of them the statement after `sp_create_booking` fails if the connection is reused. That was found by testing.
+- At first, every statement got its own connection, which takes about 3 ms. The driver has two modes, and in one of them the statement after `sp_create_booking` fails if the connection is reused. That was found by testing. Since the online version, only procedures get their own connection: see [Speed](#speed-one-connection-per-page).
 
 ### Security, for the security section
 | Risk | What the app does |
@@ -50,8 +50,8 @@ Also on a temporary MySQL 26.7.0 database, on 29 Dec 2026, before the app existe
 ### Limitations to mention
 - Email addresses are not verified, so anyone can register with any free `@vinuni.edu.vn` address.
 - The registration page does say when an email is already registered.
-- There is no limit on the number of login attempts.
-- The app runs on Flask's development server over HTTP. Real use needs HTTPS and a production server.
+- After 5 wrong passwords a user has to wait a minute (since 31 Dec 2026). The app counts in its memory, so after a restart it starts again at 0.
+- On our own computers, the app runs on Flask's development server over HTTP. The [online version](online.md) has HTTPS and a production server.
 
 ### Possible exam questions
 - *Why encrypt a hash?* A stolen copy of the database is useless without the key, even for guessing passwords.
@@ -108,8 +108,8 @@ The library's own [room booking page](https://library.vinuni.edu.vn/room-booking
 
 ### How it looks and why
 - Colours, logo and photo come from vinuni.edu.vn, so the app feels familiar. The footer says it is a student project, not an official service, and links to the library's real booking page.
-- The home page works like a booking website: one search bar, then a card for each room with a drawing, the size, the equipment and its next three free hours. The free rooms come first. A tap on an hour opens the booking form with everything filled in.
-- The **day bar** shows one room from opening to closing time. Green is free, grey is booked, light blue is your own booking, amber is the time you choose and a red line is now. You see at once when a room is free, instead of trying one time after another.
+- The home page works like a booking website: one search bar, then a card for each room with a drawing, the size, the equipment and its next three free hours. The room that can be booked soonest comes first. A tap on an hour opens the booking form with everything filled in.
+- The **day bar** shows one room from opening to closing time. Green is free, grey is booked, light blue with the word "You" is your own booking, amber is the time you choose and a red line is now. You see at once when a room is free, instead of trying one time after another.
 - The booking form has two numbered steps. On a computer, the chosen room and time, the button and the rules (check-in, cancelling, penalties) are in a column next to it that stays in view. On a phone they come after the steps. The limits in the rules come from the settings table.
 - After booking, a page says what is booked and what happens next: tell your group, check in, or cancel in time. A button copies the details for a chat.
 - On phones and tablets the menu is a bar at the bottom of the screen.
@@ -395,10 +395,10 @@ Every page was checked as a member and as a librarian, at phone and desktop size
 | Heuristic 9, explain errors | After a wrong password, nobody could see the typing mistake | "Show password". The cursor is already in the password field |
 | Pictures fit the numbers | When only about 8% of the room time is used, the line on the reports page was flat, and the table of the busiest hours had only two colours | The scale follows the largest number |
 
-Left out on purpose: "Forgot password" needs emails or a new procedure. Wrong fields are not marked in red, because the message already names the problem.
+Left out on purpose: "Forgot password" would need emails. Since 31 Dec 2026, a librarian can give out a new password. Wrong fields are not marked in red, because the message already names the problem.
 
 ### Click through this before the demo
-The tests check what the server sends, but they do not run the scripts in the browser. These steps take about seven minutes:
+The tests check what the server sends, but they do not run the scripts in the browser. These steps take about ten minutes:
 1. On the home page, search for tomorrow, 14:00 to 15:30, 4 people. Tap "TV screen": the list of rooms changes, but the page does not load again. The smallest rooms come first.
 2. Open "Book" for a room and drag over a free time in the calendar. Date, From and To change, and the sentence says "This time is free." The same sentence with the name of the room is next to "Confirm booking".
 3. Tap a short gap between two bookings. The sentence says how many minutes are free.
@@ -412,11 +412,17 @@ The tests check what the server sends, but they do not run the scripts in the br
 11. Log out, type a password and choose "Show password". The password can be read, and the login works.
 12. As a librarian, open "Bookings". Choose a From date after the To date and leave the field: the To date moves along. Tap the tab "No-show": only these bookings stay, and the dates are kept.
 13. Open the reports and point at a bar. The number appears.
+14. Open the page of a user and give out a new password. It is shown once. Log in with it, and choose your own password under your name.
+15. As a member of a booking that somebody else made, open "My bookings" and press "Leave". The librarian's page of this booking says so under "What happened".
+16. Move a booking to another time. The same page has the old and the new time.
+17. Open "Calendar" and choose a Saturday. The day goes from 9:00 to 17:00 only. In the booking form, the other hours of the Saturday have stripes.
+18. Type a wrong password five times. The sixth time, the page asks you to wait.
 
 ### Limitations to mention
 - The calendar file is a copy. If the booking changes, the event in the calendar app does not.
 - One person can book two rooms for the same time. No rule in the README forbids it. The calendar only warns about it.
 - Two people who fill in the form at the same time both see the room as free. The procedure accepts only the first one.
+- If nobody checks in, the room search offers the room again 10 minutes after the start. The calendar shows it as booked for up to a minute longer, because it waits for the event.
 
 ## The real rooms
 
@@ -520,5 +526,44 @@ On the Mac, 15 pages together went from 792 ms to 380 ms.
 
 ### Limitations to mention
 - Anybody who knows the address can register with a made-up address that ends in `@vinuni.edu.vn`. A real version would send an email to check it, or use the university's own login.
-- There is no limit on wrong login attempts.
 - There is no backup of the online database, and there is only one server for each part.
+
+## Our own strict review (31 Dec 2026)
+
+We went through the whole website as a strict professor, a security manager, a marketing manager, a web designer and a customer. We also attacked a private copy of it, with its own database. This is what we found and changed:
+
+| What we found | What we changed |
+|---|---|
+| Your own bookings had almost the same colour as a free time (OKLab distance 5, for some colour-blind people 3) | A stronger blue, with a distance of at least 17 to every other colour in the bars, and the word "You" |
+| On a laptop screen (1,280 by 820 pixels), the calendar showed 5 of 19 rooms | Lower rows, and the floor is in the row of the hours: 9 rooms |
+| Somebody who had chosen a room and a time still had to scroll past the calendar to the two empty fields. "Purpose" was 1,191 pixels down, on a phone 1.6 screens | Step 1 is one line with "Change". It opens by itself if something is wrong with the time. "Purpose" is 447 pixels down, on a phone 0.5 screens |
+| The first room on the home page could be one without a free hour left | The room that can be booked soonest comes first |
+| After registering, everything had to be typed again | Registering also logs in |
+| "Not registered, please check the spelling" did not help if a friend had no account | The message also has the link to register |
+| Visitors saw nothing before they had an account | The login page says how many rooms are free now. A shared link shows a text and a picture |
+| 100 wrong passwords in 11 seconds, and nothing happened | After 5 wrong passwords, a user has to wait a minute. It counts for the user, not for the typed address, because MySQL also finds the address with other capital letters or accents |
+| A copied login cookie worked for up to 31 days, also after logging out | A login ends after 12 hours. Online, browsers only use https |
+| Online, all demo accounts had the same easy password | The librarians have their own strong one |
+| A forgotten password meant a lost account, and nobody could change a password | Everybody can change the password under their name. A librarian can give out a new one, which is shown once |
+| Whoever was added to a booking could not get out | Members can leave, as long as enough people stay (rule 8) |
+| A penalty for late cancelling could be avoided: move the booking to another day, then cancel it | In the last 30 minutes, only a librarian can still move a booking to a later time (rule 14) |
+| Nobody could see who moved a booking, made somebody a librarian or changed a rule | Triggers write it down, and librarians can read it: see "What librarians can do" |
+| The library closes at 17:00 on weekends, our app at 21:00 | Weekends have their own opening hours |
+| The room search read all 55,000 bookings of the large test database, although we knew a faster way | It uses an index now, and is 13 to 16 times faster there: see [performance.md](performance.md#changed-on-31-december-the-room-search-uses-the-index) |
+| There was no backup | A script writes and restores one: see "Backup and restore" |
+
+**Not changed:** email addresses are not checked. We could register as anybody with an address that ends in `@vinuni.edu.vn`. A real version would send an email, or use the login of the university.
+
+**Limits of these changes:**
+- A new password does not log out other devices at once. They are logged out 12 hours after their login.
+- Somebody who types five wrong passwords for another person every minute keeps this person from logging in. Without the pause, a program could try thousands of passwords, which is worse.
+- Nobody is asked before being added to a booking. They can only leave it afterwards.
+
+**What was already fine:** no known security problems in the packages of the app (looked up in the OSV database), the time of a login does not show who is registered (109 ms for both), the ER diagram has every column, and no page crashed.
+
+Code to know:
+- `must_wait()` in `app/auth.py`: the last wrong passwords are in memory (a `deque`). After a restart of the app the list is empty. With several servers, it would have to be in the database.
+- `load_user()`: the time of the login is in the signed session. We first used a setting of Flask, but a test showed that Flask makes the cookie new again whenever a page saves something in it.
+- `sp_set_password`: the user, or a librarian for somebody else. Every new password gets a new random IV.
+- `sp_leave_booking`: refuses if the group would be too small. So the database never holds a booking that breaks rule 8.
+- `fn_open_time(day)` and `fn_close_time(day)`: the opening hours of that day. `sp_check_booking_time` uses them for new and changed bookings. A booking that exists already stays, also if the library changes its hours afterwards.
