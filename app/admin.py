@@ -15,11 +15,12 @@ from app.auth import check_role, set_password
 from app.bookings import (cancel_booking, edit_booking, find_booking,
                           find_members)
 from app.db import query, transaction, user_message
-from app.rooms import AMENITIES, get_settings, mysql_now, week_of_booking
+from app.rooms import AMENITIES, booking_map, get_settings, mysql_now, week_of_booking
 
 bp = Blueprint("admin", __name__, url_prefix="/admin")
 
 PAGE_SIZE = 25
+MAP_DAYS = 7        # the map of the bookings has at most this many days
 
 BOOKING_STATUSES = {"Confirmed": "Confirmed", "CheckedIn": "Checked in", "Completed": "Completed",
                     "Cancelled": "Cancelled", "NoShow": "No-show"}
@@ -103,12 +104,14 @@ def read_day(name, default):
 
 @bp.route("/")
 def index():
-    """The bookings of a period. Without dates in the address, it shows today."""
-    today = mysql_now().date()
+    """The bookings of a period, as a map or as a list. Without dates in the address, it
+    shows today. A period of more than MAP_DAYS days is always a list."""
+    now = mysql_now()
+    today = now.date()
     # The same days as on the reports page: "Last 7 days" ends yesterday
     periods = {"Today": (today, today), "Next 7 days": (today, today + timedelta(days=6)),
                "Last 7 days": (today - timedelta(days=7), today - timedelta(days=1)), "All days": (None, None)}
-    # The periods and the tabs are buttons of the form with the filters, so what is chosen there
+    # The periods, the tabs and the two views are buttons of the form with the filters, so what is chosen there
     # is sent too. A button counts more than the dates and the status in the form.
     first, last = periods.get(request.args.get("period")) or (read_day("from", today), read_day("to", today))
     if first and last and first > last:
@@ -116,9 +119,11 @@ def index():
     filters = {"from": first or "", "to": last or "",
                "room": request.args.get("room", type=int),
                "status": request.args.get("tab", request.args.get("status")),
-               "person": request.args.get("person", "").strip()}
+               "person": request.args.get("person", "").strip(),
+               "view": "list" if request.args.get("show", request.args.get("view")) == "list" else "map"}
     if filters["status"] not in BOOKING_STATUSES:
         filters["status"] = ""
+    fits_map = bool(first and last and (last - first).days < MAP_DAYS)
     conditions = []
     if first:
         conditions.append(("b.start_time >= %s", (first,)))
@@ -141,18 +146,35 @@ def index():
     counts[""] = sum(counts.values())       # the tab "All"
     if filters["status"]:
         conditions.append(("b.status = %s", (filters["status"],)))
-    bookings, page = read_page("""
-        SELECT b.booking_id, r.room_name, b.start_time, b.end_time, b.purpose, b.status,
+    sql = """
+        SELECT b.booking_id, b.room_id, r.room_name, b.start_time, b.end_time, b.purpose, b.status,
                c.full_name AS creator, COUNT(*) OVER () AS total
         FROM Booking b
         JOIN Room r ON r.room_id = b.room_id
-        JOIN `User` c ON c.user_id = b.user_id""",
-        conditions, f"{'' if first else 'DATE(b.start_time) DESC, '}b.start_time, r.room_name")
-    days = {}       # the list has one part for every day: day -> its bookings
+        JOIN `User` c ON c.user_id = b.user_id"""
+    rooms = query("SELECT room_id, room_name, status FROM Room ORDER BY room_name")
+    as_map = fits_map and filters["view"] == "map"
+    if as_map:      # all bookings of these days, without pages
+        where, values = join_conditions(conditions)
+        bookings = query(f"{sql} WHERE {where}", values)
+        page = {"number": 1, "last": 1, "total": len(bookings)}
+    else:
+        bookings, page = read_page(sql, conditions,
+                                   f"{'' if first else 'DATE(b.start_time) DESC, '}b.start_time, r.room_name")
+    days = {}       # both views have one part for every day: day -> its bookings
     for row in bookings:
         days.setdefault(row["start_time"].date(), []).append(row)
-    rooms = query("SELECT room_id, room_name FROM Room ORDER BY room_name")
-    return render_template("admin/bookings.html", days=days, page=page, filters=filters,
+    maps = []
+    if as_map:
+        # The chosen room, or every room that is open or has a booking in these days
+        used = {row["room_id"] for row in bookings}
+        shown = {room["room_id"]: room["room_name"] for room in rooms
+                 if (room["room_id"] == filters["room"] if filters["room"]
+                     else room["status"] == "Active" or room["room_id"] in used)}
+        settings = get_settings()
+        maps = [booking_map(day, days[day], shown, settings, now) for day in sorted(days)]
+    return render_template("admin/bookings.html", days=days, maps=maps, as_map=as_map,
+                           fits_map=fits_map, map_days=MAP_DAYS, page=page, filters=filters,
                            first=first, last=last, today=today, periods=periods, rooms=rooms,
                            tabs={"": "All", **BOOKING_STATUSES}, counts=counts)
 

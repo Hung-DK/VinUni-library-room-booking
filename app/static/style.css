@@ -649,6 +649,37 @@ footer :focus-visible { outline-color: #fff; }
 /* The chosen hour is a frame, or it would hide the bookings below it */
 .day-grid .chosen { fill-opacity: 0.6; }
 
+/* The map of the bookings for librarians: every booking is a link, its colour is the status */
+.booking-map li { grid-template-columns: 6rem minmax(0, 1fr); }
+.booking-map li:hover .name a:not(:hover) { text-decoration: none; }
+.booking-map rect { stroke: #fff; stroke-width: 2; }
+.booking-map .Cancelled { stroke: var(--edge); }
+.booking-map a:hover rect, .booking-map a:focus-visible rect { stroke: var(--navy); stroke-width: 4; }
+.booking-map a:focus-visible { outline: none; }
+rect.Confirmed, .key-Confirmed { fill: var(--blue); background: var(--blue); }
+rect.CheckedIn, .key-CheckedIn { fill: var(--choice); background: var(--choice); }
+rect.Completed, .key-Completed { fill: var(--busy); background: var(--busy); }
+rect.Cancelled, .key-Cancelled { fill: #fff; background: #fff; }
+.key-Cancelled { outline: 1px solid var(--muted); }
+rect.NoShow, .key-NoShow { fill: var(--red); background: var(--red); }
+
+.views { display: flex; gap: 0.5rem; }
+
+/* The details of the booking under the mouse */
+#booking-tip {
+  position: fixed;
+  z-index: 5;
+  padding: 0.5rem 0.75rem;
+  border-radius: var(--bs-border-radius);
+  background: var(--navy);
+  color: #fff;
+  font-size: 0.9rem;
+  white-space: pre-line;
+  pointer-events: none;
+  box-shadow: var(--lift);
+}
+#booking-tip::first-line { font-weight: 700; }
+
 /* A bar to drag over. It must be above the link of the room, and the one with the chosen time
    above the others, because its button hangs over the next row. */
 .timeline { position: relative; z-index: 2; cursor: crosshair; -webkit-user-select: none; user-select: none; touch-action: pan-y; }

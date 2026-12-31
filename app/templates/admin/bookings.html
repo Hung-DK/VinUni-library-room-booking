@@ -9,6 +9,7 @@
 </div>
 <form id="filter" action="#results">
   <input type="hidden" name="status" value="{{ filters.status }}">
+  <input type="hidden" name="view" value="{{ filters.view }}">
   <div class="search-bar">
     <div>
       <label class="form-label" for="from">From</label>
@@ -44,19 +45,58 @@
 
 {% set one_day = first and first == last %}
 <div id="results">
-<h2>
+<div class="list-top">
+<h2 class="mb-0">
   {%- if one_day %}{{ first.strftime('%A %d %B %Y') }}
   {%- elif first and last %}{{ first.strftime('%d %B %Y') }} to {{ last.strftime('%d %B %Y') }}
   {%- elif first %}From {{ first.strftime('%d %B %Y') }}
   {%- elif last %}Until {{ last.strftime('%d %B %Y') }}
   {%- else %}All days
   {%- endif %}: {{ '{:,}'.format(page.total) }} booking{{ '' if page.total == 1 else 's' }}</h2>
+<div class="views" role="group" aria-label="View">
+  {% for view, name, icon in [('map', 'Map', 'calendar'), ('list', 'List', 'list')] %}
+  <button class="btn chip" form="filter" name="show" value="{{ view }}" {% if as_map == (view == 'map') %}aria-current="true"{% endif %}
+          {% if view == 'map' and not fits_map %}disabled{% endif %}>{{ ui.icon(icon) }}{{ name }}</button>
+  {% endfor %}
+</div>
+</div>
+{% if not fits_map %}<p class="muted">The map can show up to {{ map_days }} days. Choose a shorter period to see it.</p>{% endif %}
 <div class="tabs" role="group" aria-label="Status">
   {% for status, name in tabs.items() %}
   <button form="filter" name="tab" value="{{ status }}" {% if status == filters.status %}aria-current="true"{% endif %}>
     {{- name }} <span>{{ '{:,}'.format(counts.get(status, 0)) }}</span></button>
   {% endfor %}
 </div>
+{% if maps %}
+<ul class="legend mb-3">
+  {% for status in ['Confirmed', 'CheckedIn', 'Completed', 'Cancelled', 'NoShow'] %}
+  <li><span class="key key-{{ status }}"></span>{{ tabs[status] }}</li>
+  {% endfor %}
+  <li><span class="key key-free"></span>Free</li>
+</ul>
+{% for map in maps %}
+{% if not one_day %}<h3 class="day-name">{{ 'Today, ' if map.date == today }}{{ map.date.strftime('%A %d %B %Y') }}</h3>{% endif %}
+<ul class="day-grid booking-map">
+  <li class="hours"><strong class="name">Room</strong>{{ ui.day_hours(map) }}</li>
+  {% for room in map.rooms %}
+  <li>
+    <div class="name"><a href="{{ url_for('admin.room', room_id=room.room_id) }}">{{ room.room_name }}</a></div>
+    <svg class="day-bar" role="group" aria-label="{{ room.room_name }}">
+      {% for left, hour in map.hours %}<line class="hour" x1="{{ left }}%" x2="{{ left }}%" y2="100%"/>{% endfor %}
+      {% for b in room.blocks %}
+      {# bookings-map.js shows data-tip beside the mouse, one part in each line #}
+      {% set tip = [b.start_time.strftime('%H:%M') ~ ' to ' ~ b.end_time.strftime('%H:%M'), 'Booking ' ~ b.booking_id, b.creator, tabs[b.status]] %}
+      <a href="{{ url_for('admin.booking', booking_id=b.booking_id) }}" aria-label="{{ tip | join(', ') }}" data-tip="{{ tip | join('\n') }}">
+        <rect class="{{ b.status }}" x="{{ b.left }}%" width="{{ b.width }}%" y="{{ (100 * b.lane / room.lanes) | round(2) }}%" height="{{ (100 / room.lanes) | round(2) }}%"/></a>
+      {% endfor %}
+      {% if map.now is not none %}<line class="now" x1="{{ map.now }}%" x2="{{ map.now }}%" y2="100%"/>{% endif %}
+    </svg>
+  </li>
+  {% endfor %}
+</ul>
+{% endfor %}
+<div id="booking-tip" aria-hidden="true" hidden></div>
+{% else %}
 {% for day, bookings in days.items() %}
 {% if not one_day %}<h3 class="day-name">{{ 'Today, ' if day == today }}{{ day.strftime('%A %d %B %Y') }}</h3>{% endif %}
 <ul class="rows">
@@ -81,6 +121,11 @@
   {% endif %}
 </div>
 {% endfor %}
+{% endif %}
 {{ ui.pager(page, 'admin.index', dict(filters, _anchor='results')) }}
 </div>
+{% endblock %}
+
+{% block scripts %}
+{% if maps %}<script src="{{ url_for('static', filename='bookings-map.js') }}"></script>{% endif %}
 {% endblock %}

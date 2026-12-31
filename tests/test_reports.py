@@ -123,6 +123,11 @@ def percent(part, whole):
     return f"{100 * part / whole:.1f}%"
 
 
+def mysql_percent(part, whole):
+    """The same for a number that a view has rounded. ROUND() makes 21.3 of 21.25, Python 21.2."""
+    return f"{(2000 * part + whole) // (2 * whole) / 10:.1f}%"
+
+
 # ---------- The period ----------
 
 def shows_period(page, first, last):
@@ -384,7 +389,7 @@ def test_months(older_bookings, read_report, today, past):
         this_year[month.year] = this_year.get(month.year, 0) + len(mine)
         change = f"{len(mine) - len(months[before]):+,}" if is_full(month) and is_full(before) else "–"
         expected.append([f"{month:%b %Y}{'' if is_full(month) else '*'}", "", f"{len(mine):,}", change,
-                         percent(count(mine, "NoShow"), len(mine)), f"{this_year[month.year]:,}"])
+                         mysql_percent(count(mine, "NoShow"), len(mine)), f"{this_year[month.year]:,}"])
     page = read_report()
     assert table(page, "months") == expected[::-1][:12]
     shown = [len(months[month]) for month in sorted(months)][::-1][:12]

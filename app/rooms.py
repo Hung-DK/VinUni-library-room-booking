@@ -112,6 +112,35 @@ def day_plan(day, settings, now, chosen=None, hour_step=2):
                       if opens <= 60 * hour < closes]}
 
 
+def booking_map(day, rows, rooms, settings, now):
+    """For librarians: all bookings of one day, with one row for each room. rows are the
+    bookings, rooms is {room_id: name}.
+
+    Two bookings at the same time are possible if one of them was cancelled. Then the row
+    has two lanes, and each booking is in the first lane that is free.
+    """
+    opens, closes = hours_of(day.weekday(), settings)
+    # The opening hours may have changed since a booking was made, so look at both
+    opens = min([opens] + [minutes_of(row["start_time"]) for row in rows])
+    closes = max([closes] + [minutes_of(row["end_time"]) for row in rows])
+    lanes = {room_id: [] for room_id in rooms}      # room_id -> the end of the last booking in each lane
+    blocks = {room_id: [] for room_id in rooms}
+    for row in sorted(rows, key=lambda row: row["start_time"]):
+        ends = lanes[row["room_id"]]
+        lane = next((number for number, end in enumerate(ends) if end <= row["start_time"]), len(ends))
+        ends[lane:lane + 1] = [row["end_time"]]
+        left = percent(minutes_of(row["start_time"]), opens, closes)
+        width = percent(minutes_of(row["end_time"]), opens, closes) - left
+        blocks[row["room_id"]].append({**row, "lane": lane, "left": left, "width": round(width, 2)})
+    return {"date": day,
+            "rooms": [{"room_id": room_id, "room_name": name, "blocks": blocks[room_id],
+                       "lanes": max(len(lanes[room_id]), 1)} for room_id, name in rooms.items()],
+            "now": percent(minutes_of(now), opens, closes)
+                   if day == now.date() and opens <= minutes_of(now) < closes else None,
+            "hours": [(percent(60 * hour, opens, closes), hour) for hour in range(24)
+                      if opens <= 60 * hour < closes]}
+
+
 # ---------- The week calendar on the booking page ----------
 
 def week_block(kind, start, end, text, opens, closes):

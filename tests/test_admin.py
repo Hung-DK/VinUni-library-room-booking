@@ -87,7 +87,7 @@ def test_booking_list_shows_today_first(make_user, librarian, room, now, insert_
     today = now.replace(hour=9, minute=0, second=0, microsecond=0)
     insert_booking(user, start=today, status="Completed", purpose="From today")
     insert_booking(user, purpose="From tomorrow")
-    page = librarian.client.get(f"/admin/?room={room.id}").text
+    page = librarian.client.get(f"/admin/?view=list&room={room.id}").text
     assert "From today" in page and "From tomorrow" not in page
     page = librarian.client.get(f"/admin/?room={room.id}&from=&to=").text
     assert page.index("From tomorrow") < page.index("From today")
@@ -105,8 +105,8 @@ def test_bookings_of_a_period(make_user, librarian, room, now, insert_booking):
 
     def found(first, last):
         page = librarian.client.get("/admin/", query_string={
-            "room": room.id, "from": first and f"{first:%Y-%m-%d}", "to": last and f"{last:%Y-%m-%d}"}).text
-        return "".join(re.findall(r"On day (\d)", page)), html.unescape(re.search(r"<h2>(.*?)</h2>", page)[1])
+            "view": "list", "room": room.id, "from": first and f"{first:%Y-%m-%d}", "to": last and f"{last:%Y-%m-%d}"}).text
+        return "".join(re.findall(r"On day (\d)", page)), html.unescape(re.search(r"<h2[^>]*>(.*?)</h2>", page)[1])
 
     name = [f"{day:%d %B %Y}" for day in days]
     assert found(days[2], days[4]) == ("234", f"{name[2]} to {name[4]}: 3 bookings")
@@ -135,7 +135,7 @@ def test_quick_periods_keep_the_other_filters(make_user, librarian, room, now, i
     for days in (-8, -7, -1, 0, 6, 7):
         insert_booking(user, start=(now + timedelta(days=days)).replace(hour=9, minute=0, second=0, microsecond=0),
                        purpose=f"In {days} days.")
-    page = librarian.client.get(f"/admin/?status=Confirmed&person={user.email}").text
+    page = librarian.client.get(f"/admin/?view=list&status=Confirmed&person={user.email}").text
     for name, found in [("Today", [0]), ("Next 7 days", [0, 6]), ("Last 7 days", [-7, -1]),
                         ("All days", [7, 6, 0, -1, -7, -8])]:
         page = press(librarian.client, page, name, room=room.id)
@@ -176,6 +176,46 @@ def test_booking_list_has_a_heading_for_every_day(make_user, librarian, room, no
     # All days: the newest day is on top, but each day goes from the morning to the evening
     page = librarian.client.get(f"/admin/?room={room.id}&from=&to=").text
     assert re.findall(r"At (\d+)\.", page) == ["8", "10", "9", "9", "11"]
+
+
+def test_bookings_as_a_map(make_user, librarian, room, now, insert_booking):
+    """Today is a map: one row for each room, and every booking is a link with its details."""
+    user, start = make_user(), now.replace(hour=9, minute=0, second=0, microsecond=0)
+    cancelled = insert_booking(user, start=start, status="Cancelled")
+    kept = insert_booking(user, start=start)                               # at the same time: a second lane
+    after = insert_booking(user, start=start + timedelta(minutes=15))      # the first lane is free again
+    insert_booking(user, start=start + timedelta(days=1))
+
+    def blocks(page):
+        return {int(number): (tip.split("\n"), top, height) for number, tip, top, height in re.findall(
+            r'<a href="/admin/bookings/(\d+)"[^>]* data-tip="([^"]*)">.*?y="([\d.]+)%" height="([\d.]+)%"', page, re.S)}
+
+    page = librarian.client.get("/admin/").text
+    assert page.count('class="day-grid booking-map"') == 1 and f">{room.name}</a>" in page and ">A102</a>" in page
+    found = blocks(page)
+    lines = [f"Booking {kept}", user.name, "Confirmed"]
+    assert found[kept] == (["09:00 to 09:15"] + lines, "50.0", "50.0")
+    assert found[cancelled][1:] == ("0.0", "50.0") and found[after][1:] == ("0.0", "50.0")
+
+    page = librarian.client.get(f"/admin/?room={room.id}&status=Confirmed&to={now + timedelta(days=6):%Y-%m-%d}").text
+    assert page.count('class="day-grid booking-map"') == 2 and ">A102</a>" not in page
+    assert len(blocks(page)) == 3 and blocks(page)[kept][1:] == ("0.0", "100.0")
+
+
+def test_map_and_list(make_user, librarian, room, now, insert_booking):
+    """The chosen view stays when something else is pressed. A long period is always a list."""
+    insert_booking(make_user(), start=now.replace(hour=9, minute=0, second=0, microsecond=0))
+    client, is_map = librarian.client, lambda page: "booking-map" in page
+    page = client.get(f"/admin/?room={room.id}").text
+    assert is_map(page)
+    page = press(client, page, "All days")
+    assert not is_map(page) and re.search(r'value="map"\s+disabled', page)
+    page = press(client, page, "Today")
+    assert is_map(page), "back to the map"
+    page = client.get("/admin/", query_string={"room": room.id, "show": "list"}).text
+    assert not is_map(page) and not is_map(press(client, page, "Confirmed"))
+    for days, map_fits in ((6, True), (7, False)):
+        assert is_map(client.get(f"/admin/?room={room.id}&to={now + timedelta(days=days):%Y-%m-%d}").text) == map_fits
 
 
 def test_booking_filters(make_user, librarian, room, insert_booking):
