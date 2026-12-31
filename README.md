@@ -126,7 +126,7 @@ Rules are based on the official [VinUni Library Policies for Users](https://poli
 - **Triggers:** log every change of a booking's status, room or time, of a user and of a setting; create a `Ban` when a user reaches the penalty limit, counting only penalties since their last ban ended.
 - **Scheduled event:** a MySQL `EVENT` runs every few minutes to mark no-shows and release rooms.
 - **Views:** current room status; daily, hourly and monthly usage; penalties per user.
-- **Indexes:** `Booking(room_id, start_time, end_time)` for the overlap check, `Booking(user_id, start_time)` for the limits, `Booking(status, start_time)` for the no-show event, `Ban(user_id, end_date)` and `Booking_Log(booking_id, changed_at)`.
+- **Indexes:** `Booking(room_id, start_time, end_time)` for the overlap check, `Booking(user_id, start_time)` for the limits, `Booking(status, start_time)` for the no-show event and the room search, `Ban(user_id, end_date)` and `Booking_Log(booking_id, changed_at)`.
 
 ---
 
@@ -217,6 +217,7 @@ All members share responsibility for testing, documentation and the final presen
 │   ├── views.sql         # views and indexes
 │   ├── security.sql      # MySQL accounts and what each one may do
 │   ├── reset_db.sh       # rebuilds the database from these files
+│   ├── backup.sh         # writes a backup of the database, or brings one back
 │   ├── Dockerfile        # MySQL for the online version
 │   ├── start_online.sh   # starts MySQL online, and rebuilds the database after new SQL files
 │   ├── check_seed.sql    # checks the sample data against the rules

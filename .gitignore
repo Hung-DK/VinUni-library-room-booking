@@ -149,6 +149,9 @@ activemq-data/
 # SageMath parsed files
 *.sage.py
 
+# Backups of the database, with personal data (database/backup.sh)
+backups/
+
 # Environments
 .env
 test.env

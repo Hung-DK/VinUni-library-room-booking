@@ -187,9 +187,10 @@ BEGIN
             WHERE ra.room_id = r.room_id) AS amenities
     FROM Room r
     WHERE r.status = 'Active' AND r.capacity >= p_min_capacity
-      -- The same overlap rule as in sp_check_booking_rules
+      -- The same overlap rule as in sp_check_booking_rules. Without the hint, MySQL
+      -- reads the whole table Booking instead of an index (docs/performance.md).
       AND NOT EXISTS (
-          SELECT 1 FROM Booking b
+          SELECT /*+ SEMIJOIN(FIRSTMATCH) */ 1 FROM Booking b
           WHERE b.room_id = r.room_id
             AND b.start_time >= DATE(p_start) AND b.start_time < p_end AND b.end_time > p_start
             AND (b.status = 'CheckedIn'

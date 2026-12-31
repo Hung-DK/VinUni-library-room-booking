@@ -12,6 +12,7 @@ How to build the local database and load sample data.
 | `check_seed.sql` | Checks the loaded sample data against the booking rules. |
 | `check_security.py` | Checks what each MySQL account may and may not do. |
 | `reset_db.sh` | Drops the database, recreates it and loads the files above in order. |
+| `backup.sh` | Writes a backup of the database, or brings one back. |
 | `generate_seed.py` | Writes `seed.sql`. |
 | `Dockerfile`, `start_online.sh` | MySQL for the [online version](../docs/online.md). They have no use on your own computer. |
 | `discussion-rooms.csv` | The library's 19 group discussion rooms: name, floor, people, TV screens, boards. `generate_seed.py` reads it. |
@@ -53,6 +54,23 @@ The script:
 - warns if MySQL's event scheduler is off, because the no-show event will not run without it.
 
 To use a different settings file, set `ENV_FILE`, for example `ENV_FILE=test.env ./database/reset_db.sh`.
+
+## Back up and restore
+
+```bash
+./database/backup.sh                    # writes backups/<database>_<date>_<time>.sql
+./database/backup.sh restore <file>     # DELETES the database and loads the backup instead
+```
+
+A backup is one SQL file with everything in the database named by `DB_NAME`: the tables with all rows, the views, procedures, functions, triggers and the event. The app can keep running meanwhile: every table is saved as it was at the same moment. `ENV_FILE` works as in `reset_db.sh`.
+
+> ⚠️ `restore` **deletes** the database named by `DB_NAME`. It continues only after you type that name. It stops before deleting anything if the file is missing, empty, incomplete, or not from this script.
+
+- **Keep backups private.** They hold names, email addresses and password hashes. Git ignores `backups/`. On macOS and Linux only you can read the files. On Windows, the rights of the folder count.
+- **`PASSWORD_KEY` is not in the backup.** With another key, the restored data is complete, but nobody can log in. Keep the key too, in another place.
+- **The four MySQL accounts and their rights are not in the backup**, because they belong to the MySQL server. After a restore of the same database they still work. On another computer, or for another `DB_NAME`, run `reset_db.sh` first: it creates them. Then restore.
+- **The event starts again at once.** If the backup is old, it marks the bookings that have started since then as no-shows, with penalties and bans, as with [old sample data](#dates-go-stale-regenerate-before-a-demo). With our sample data and a backup from 3 days ago, that is 208 penalties and 32 bans.
+- A backup from macOS or Windows does not work on Linux. MySQL writes some table names in small letters there, and on Linux `booking` and `Booking` are two tables.
 
 ## Password encryption
 

@@ -5,11 +5,12 @@
 
 -- ---------- Indexes --------------------------------------------------
 
--- Overlap check and room search: is this room taken in this time range?
+-- Overlap check: is this room taken in this time range?
 CREATE INDEX idx_booking_room_time   ON Booking (room_id, start_time, end_time);
 -- "My bookings" and the daily and weekly limits
 CREATE INDEX idx_booking_user_time   ON Booking (user_id, start_time);
--- The no-show event: Confirmed bookings whose grace period has passed
+-- The no-show event: Confirmed bookings whose grace period has passed.
+-- Room search: the open bookings of one day.
 CREATE INDEX idx_booking_status_time ON Booking (status, start_time);
 -- Is this user banned now?
 CREATE INDEX idx_ban_user_end        ON Ban (user_id, end_date);

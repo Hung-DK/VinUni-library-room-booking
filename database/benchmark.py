@@ -226,8 +226,7 @@ def make_queries(p):
                       "SELECT DATE(b.start_time) AS usage_date,\n       r.room_id", ";")
     first, last = literal(p["first_day"]), literal(p["last_day"])
     variants = {
-        "Room search, with a hint": main["Room search"].replace(
-            "SELECT 1 FROM Booking b", "SELECT /*+ SEMIJOIN(FIRSTMATCH) */ 1 FROM Booking b"),
+        "Room search, without the hint": main["Room search"].replace("/*+ SEMIJOIN(FIRSTMATCH) */ ", ""),
         "No-show event, 10 instead of fn_setting()": main["No-show event"].replace(
             "fn_setting('noshow_grace_minutes')", "10"),
         "Report view, condition on DATE(start_time)": daily_usage.replace(

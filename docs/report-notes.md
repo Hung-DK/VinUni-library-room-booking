@@ -76,6 +76,8 @@ Also on a temporary MySQL 26.7.0 database, on 29 Dec 2026, before the app existe
 ### Room search and booking share the same time rules
 The time rules (past, too far ahead, too long, opening hours) moved from `sp_check_booking_rules` into `sp_check_booking_time`. The new `sp_search_rooms` calls it too. A rule exists once, so the search cannot offer a time that booking refuses.
 
+Since 31 Dec 2026 the search has an optimizer hint, because the [performance test](performance.md#changed-on-31-december-the-room-search-uses-the-index) showed that MySQL read the whole table `Booking`. With 55,174 bookings it now reads 179 rows instead of 55,326, and takes 1.1 instead of 16.1 ms. 3,300 random searches found the same rooms with and without the hint.
+
 ### Test results
 Measured on 29 Dec 2026, on MySQL 26.7.0 on Hieu's Mac.
 
@@ -457,6 +459,13 @@ A107 and A113 have two boards. `Room_Amenity` only says that a room has somethin
 One new test compares every room in the database with the list. It fails if somebody changes the list and forgets to run the generator.
 
 Ten tests book a room for a few minutes from now. Late in the evening such a booking would end on the next day, and the constraint `chk_booking_same_day` refuses it. These tests are now skipped at that time and say why. The 332 were run with a clock that is 7 hours behind.
+
+## Backup and restore
+
+`database/backup.sh` writes the whole database into one private SQL file, and `backup.sh restore <file>` brings it back (see [database/README.md](../database/README.md#back-up-and-restore)).
+
+- **Checked on 31 Dec 2026, on macOS:** after a restore into the same database and into a second one, all tables had the same checksums, and all views, procedures, functions, triggers and the event were there. Every check of `check_security.py` passed, booking worked, and the event ran. A backup made while another program wrote rows was still consistent. A wrong name, a missing, empty or incomplete file: nothing was deleted.
+- **Limits:** the passwords in a backup only work with the same `PASSWORD_KEY`, which is not in the file. The online database is not backed up: it has no address on the internet, so the script cannot reach it. Nobody makes a backup automatically.
 
 ## The online version
 
