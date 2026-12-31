@@ -8,6 +8,7 @@ const dateField = document.querySelector("#date");
 const note = document.querySelector("#calendar-note");
 const chosenRoom = document.querySelector("#chosen-room");
 const choice = document.querySelector("#choice");
+const when = document.querySelector("#when");      // the room, the calendar and the time. It can be closed.
 
 function say(text, isProblem) {
   note.textContent = text;
@@ -49,7 +50,12 @@ function showChoice(whenFree = "This time is free") {
   chosenRoom.textContent = roomField.selectedOptions[0].dataset.name ?? "";
   choice.textContent = note.textContent;
   choice.classList.toggle("problem", note.classList.contains("problem"));
+  document.querySelector("#when-text").textContent = `${chosenRoom.textContent}, ${note.textContent}`;
+  if (note.classList.contains("problem")) when.open = true;
 }
+
+// The browser cannot show what is wrong with a field while it is hidden
+when.addEventListener("invalid", () => { when.open = true; }, true);
 
 chooseByDragging(calendar, ".week-bar", (day, start, end, isTap) => {
   dateField.value = day.dataset.date;

@@ -454,6 +454,13 @@ footer :focus-visible { outline-color: #fff; }
 /* The booking form: numbered steps on the left, and a summary on the right that stays in view */
 .step { margin-right: 0.5rem; color: var(--red); }
 
+/* Step 1, while it is closed: one line and "Change". Open, the heading is enough. */
+#when > summary { margin: 0; padding: 0; cursor: pointer; list-style: none; }
+#when > summary::-webkit-details-marker { display: none; }
+#when .when-line { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+#when .btn { flex: none; }
+#when[open] .when-line { display: none; }
+
 .summary { position: sticky; top: 1rem; }
 .summary h3 { margin: 1.5rem 0 0.75rem; }
 .summary-room { margin: 0; color: var(--navy); font: 700 1.5rem/1.3 var(--heading-font); }

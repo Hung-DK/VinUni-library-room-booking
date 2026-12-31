@@ -119,7 +119,8 @@ def member_ids(emails):
                  "LEFT JOIN `User` u ON u.email = j.email", (json.dumps(emails),))
     unknown = [row["email"] for row in rows if row["user_id"] is None]
     if unknown:
-        raise FormError(f"Not registered: {', '.join(unknown)}. Please check the spelling.")
+        raise FormError(f"Not registered: {', '.join(unknown)}. Check the spelling, or ask them to create "
+                        f"an account here first: {url_for('auth.register', _external=True)}")
     return [row["user_id"] for row in rows]
 
 
@@ -275,13 +276,16 @@ def show_booking_form(title, values, booking=None, back_url=None, problem=None):
         suggestion = first_free_hour(week, choices, values.get("date"))
         if suggestion and "date" not in values and suggestion["date"] != choices["first_date"]:
             flash("This room has no free hour for you today. The form shows the next one.", "warning")
+    people_problem = problem if (problem or "").startswith(PEOPLE_PROBLEMS) else None
+    # The user chose a room and a time before, for example in the calendar. Then one line about it is enough.
+    is_chosen = (room and not booking and all(values.get(name) for name in ("date", "start", "end"))
+                 and problem == people_problem)
     # The suggested time only counts where the link or form did not fill in something
     values = {**(suggestion or next_hour(choices)), **values.to_dict()}
     return render_template("bookings/form.html", title=title, values=values, rooms=rooms, room=room,
                            week=week, settings=settings, choices=choices, booking=booking, back_url=back_url,
                            people=booked_with_before(), ban_end=active_ban(), made=made, problem=problem,
-                           people_problem=problem if (problem or "").startswith(PEOPLE_PROBLEMS) else None,
-                           instead=other_rooms(problem))
+                           people_problem=people_problem, is_chosen=is_chosen, instead=other_rooms(problem))
 
 
 def booking_values(booking):

@@ -262,6 +262,25 @@ def test_double_booking_is_refused(make_user, book, bookings_of):
     assert bookings_of(other) == []
 
 
+def test_a_chosen_room_and_time_need_only_one_line(make_user, book, room, tomorrow, bookings_of):
+    """Step 1 of the form is closed then. It is open if there is still something to choose, or to correct."""
+    def is_open(page):
+        return re.search(r'<details class="panel mb-4" id="when" (open)?\s*>', page).group(1) == "open"
+    user, friend = make_user(), make_user()
+    chosen = {"room_id": room.id, "date": tomorrow, "start": "10:00", "end": "11:15"}
+    page = user.client.get("/bookings/new", query_string=chosen).text
+    assert not is_open(page) and f'<span id="when-text">{room.name}, {tomorrow}, 10:00 to 11:15</span>' in page
+    for missing in chosen:
+        some = {name: value for name, value in chosen.items() if name != missing}
+        assert is_open(user.client.get("/bookings/new", query_string=some).text), missing
+    # A problem with the people has nothing to do with step 1
+    page = book(user, members="nobody@vinuni.edu.vn").text
+    assert not is_open(page) and "Not registered" in page and "http://localhost/register" in page
+    book(user, friend)
+    assert "already booked at this time" in (page := book(friend, user).text) and is_open(page)
+    assert is_open(user.client.get(f"/bookings/{bookings_of(user)[0]['booking_id']}/edit").text)
+
+
 def suggested(page):
     """The rooms that the form offers after a refusal, as in the page."""
     return [int(number) for number in re.findall(r'data-room="(\d+)"', page)]
