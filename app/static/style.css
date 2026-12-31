@@ -450,6 +450,7 @@ footer :focus-visible { outline-color: #fff; }
 .week-name.no-booking-left strong { color: var(--muted); }
 .week-bar .limit, .week-bar .closed, .week-bar .past, .week-bar .later, .week-bar .busy { cursor: not-allowed; }
 .week-bar .conflict { fill: var(--red); }
+.week-view .week-bar, .week-view .week-bar rect { cursor: default; }      /* only to look at */
 
 /* The chosen time at its block. It is wider than a day on a phone, so it may cover the days
    beside it, but at both sides it stays inside the calendar. */

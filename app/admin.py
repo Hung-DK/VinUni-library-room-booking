@@ -15,7 +15,7 @@ from app.auth import check_role, set_password
 from app.bookings import (cancel_booking, edit_booking, find_booking,
                           find_members)
 from app.db import query, transaction, user_message
-from app.rooms import AMENITIES, mysql_now
+from app.rooms import AMENITIES, get_settings, mysql_now, week_of_booking
 
 bp = Blueprint("admin", __name__, url_prefix="/admin")
 
@@ -167,7 +167,9 @@ def booking(booking_id):
     history = query("SELECT l.new_status, l.changed_at, l.details, u.full_name FROM Booking_Log l "
                     "LEFT JOIN `User` u ON u.user_id = l.changed_by "
                     "WHERE l.booking_id = %s ORDER BY l.changed_at, l.log_id", (booking_id,))
-    return render_template("admin/booking.html", booking=find_booking(booking_id),
+    found = find_booking(booking_id)
+    return render_template("admin/booking.html", booking=found,
+                           week=week_of_booking(found, get_settings(), mysql_now()),
                            members=find_members(booking_id), history=history,
                            checkin=checkin[0] if checkin else None,
                            penalty=penalty[0] if penalty else None)

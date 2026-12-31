@@ -27,6 +27,35 @@
         {% endif %}
       </div>
     </div>
+    <div class="panel mb-3">
+      <h2>{{ booking.room_name }}, {{ week.days[0].date.strftime('%d %b') }} to {{ week.days[6].date.strftime('%d %b') }}</h2>
+      {# Only to look at, so no calendar.js. The time is changed with "Edit". #}
+      <div class="week week-view">
+        <svg class="week-hours" aria-hidden="true">
+          {% for top, name in week.hours %}<text x="100%" y="{{ top }}%">{{ name }}</text>{% endfor %}
+        </svg>
+        {% for day in week.days %}
+        <div class="week-day">
+          <div class="week-name" aria-hidden="true">{{ day.date.strftime('%a') }} <strong>{{ day.date.day }}</strong></div>
+          <svg class="day-bar week-bar" role="img" aria-label="
+               {{- day.date.strftime('%A %d %B: ') }}
+               {{- day.blocks | rejectattr('kind', 'eq', 'closed') | map(attribute='text') | join(', ') or 'No bookings' }}">
+            {% for top, name in week.hours %}<line class="hour" x2="100%" y1="{{ top }}%" y2="{{ top }}%"/>{% endfor %}
+            {% for block in day.blocks %}
+            <rect class="{{ block.kind }}" y="{{ block.top }}%" width="100%" height="{{ block.height }}%"><title>{{ block.text }}</title></rect>
+            {% endfor %}
+            {% if day.date.date() == week.today and week.now is not none %}<line class="now" x2="100%" y1="{{ week.now }}%" y2="{{ week.now }}%"/>{% endif %}
+          </svg>
+        </div>
+        {% endfor %}
+      </div>
+      <ul class="legend mt-2">
+        <li><span class="key key-chosen"></span>This booking, {{ booking.start_time.strftime('%H:%M') }} to {{ booking.end_time.strftime('%H:%M') }}</li>
+        <li><span class="key key-busy"></span>Other bookings</li>
+        <li><span class="key key-free"></span>Free</li>
+        {{ ui.closed_key() }}
+      </ul>
+    </div>
     <div class="panel">
       <h2>People</h2>
       <ul class="plain">

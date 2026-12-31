@@ -114,6 +114,20 @@ def day_plan(day, settings, now, chosen=None, hour_step=2):
 
 # ---------- The week calendar on the booking page ----------
 
+def week_block(kind, start, end, text, opens, closes):
+    """A coloured part of a day in a week calendar. kind is its CSS class; start and end
+    are minutes since midnight."""
+    top = percent(start, opens, closes)
+    return {"kind": kind, "start": start, "end": end, "text": text,
+            "top": top, "height": round(percent(end, opens, closes) - top, 2)}
+
+
+def week_hours(opens, closes):
+    """The full hours beside a week calendar."""
+    return [(percent(60 * hour, opens, closes), f"{hour}:00") for hour in range(25)
+            if opens <= 60 * hour <= closes]
+
+
 def bookings_made(days, leave_out=0):
     """How much of the booking limits has the user used? One row for each day:
     day, monday, sunday, in_day and in_week (the bookings made on that day and
@@ -158,11 +172,7 @@ def week_plan(room_id, settings, now, made, leave_out=0):
     closes = max(minutes_of(day["hours"][1]) for day in days)
 
     def block(kind, start, end, text):
-        """A coloured part of a day. kind is its CSS class; start and end are
-        minutes since midnight."""
-        top = percent(start, opens, closes)
-        return {"kind": kind, "start": start, "end": end, "text": text,
-                "top": top, "height": round(percent(end, opens, closes) - top, 2)}
+        return week_block(kind, start, end, text, opens, closes)
 
     # A closed room is only shown if someone edits a booking that was made before
     if query("SELECT status FROM Room WHERE room_id = %s", (room_id,))[0]["status"] != "Active":
@@ -210,8 +220,38 @@ def week_plan(room_id, settings, now, made, leave_out=0):
 
     return {"days": days, "opens": opens, "closes": closes,
             "now": percent(minute, opens, closes) if opens <= minute < closes else None,
-            "hours": [(percent(60 * hour, opens, closes), f"{hour}:00") for hour in range(25)
-                      if opens <= 60 * hour <= closes]}
+            "hours": week_hours(opens, closes)}
+
+
+def week_of_booking(booking, settings, now):
+    """For librarians: the room of this booking from Monday to Sunday, only to look at.
+    The booking itself is "chosen", the others are "busy"."""
+    start = booking["start_time"].replace(hour=0, minute=0, second=0)
+    monday = start - timedelta(days=start.weekday())
+    rows = query("SELECT booking_id, start_time, end_time FROM Booking "
+                 "WHERE room_id = %s AND start_time >= %s AND start_time < %s "
+                 "AND (status IN ('Confirmed', 'CheckedIn', 'Completed') OR booking_id = %s) "
+                 "ORDER BY booking_id = %s, start_time",      # this booking last, so it is on top
+                 (booking["room_id"], monday, monday + timedelta(days=7),
+                  booking["booking_id"], booking["booking_id"]))
+    hours = [hours_of(weekday, settings) for weekday in range(7)]
+    # The opening hours may have changed since a booking was made, so look at both
+    opens = min([day[0] for day in hours] + [minutes_of(row["start_time"]) for row in rows])
+    closes = max([day[1] for day in hours] + [minutes_of(row["end_time"]) for row in rows])
+
+    days = []
+    for weekday, (day_opens, day_closes) in enumerate(hours):
+        blocks = [week_block("closed", first, last, "The library is closed at this time", opens, closes)
+                  for first, last in ((opens, day_opens), (day_closes, closes)) if first < last]
+        days.append({"date": monday + timedelta(days=weekday), "blocks": blocks})
+    for row in rows:
+        this = row["booking_id"] == booking["booking_id"]
+        text = f"{row['start_time']:%H:%M} to {row['end_time']:%H:%M}"
+        days[row["start_time"].weekday()]["blocks"].append(week_block(
+            "chosen" if this else "busy", minutes_of(row["start_time"]), minutes_of(row["end_time"]),
+            f"This booking, {text}" if this else f"Booked {text}", opens, closes))
+    return {"days": days, "hours": week_hours(opens, closes), "today": now.date(),
+            "now": percent(minutes_of(now), opens, closes) if opens <= minutes_of(now) < closes else None}
 
 
 @bp.route("/rooms/calendar")

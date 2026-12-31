@@ -262,6 +262,23 @@ def test_booking_page_shows_everything(make_user, librarian, room, admin_sql, in
     assert "Edit" not in text and "checked out" not in text
 
 
+def test_booking_page_marks_the_booking_in_the_week_of_its_room(make_user, librarian, room, admin_sql, insert_booking):
+    this, other = insert_booking(make_user()), insert_booking(make_user())
+    # Two weeks ago on a Wednesday, so both are in the same week and are over
+    for booking_id, start, end, status in ((this, 10, 12, "Cancelled"), (other, 13, 14, "Completed")):
+        admin_sql("UPDATE Booking SET status = %s, "
+                  "start_time = CURDATE() - INTERVAL WEEKDAY(CURDATE()) + 12 DAY + INTERVAL %s HOUR, "
+                  "end_time = CURDATE() - INTERVAL WEEKDAY(CURDATE()) + 12 DAY + INTERVAL %s HOUR "
+                  "WHERE booking_id = %s", (status, start, end, booking_id))
+    page = librarian.client.get(f"/admin/bookings/{this}").text
+    assert page.count('class="day-bar week-bar"') == 7
+    assert re.findall(r'<rect class="(chosen|busy)".*?<title>(.*?)</title>', page) == [
+        ("busy", "Booked 13:00 to 14:00"), ("chosen", "This booking, 10:00 to 12:00")]
+    # A cancelled booking of somebody else is not shown: the time is free again
+    page = librarian.client.get(f"/admin/bookings/{other}").text
+    assert re.findall(r'<rect class="(chosen|busy)"', page) == ["chosen"]
+
+
 def test_librarian_edits_a_booking(make_user, librarian, room, now, admin_sql, insert_booking):
     creator, member, other = make_user(), make_user(), make_user()
     booking_id = insert_booking(creator, member)

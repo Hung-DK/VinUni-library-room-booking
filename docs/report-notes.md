@@ -310,6 +310,7 @@ Measured on 29 Dec 2026, on MySQL 26.7.0 on Hieu's Mac.
 - `app/rooms.py` reads the booked times in one query and the user's limits in a second one. The page draws them as SVG with percentages, like the day bars. `calendar.js` draws the chosen time, and `drag.js` reads the mouse.
 - If the user chooses another room, the script loads only the calendar of that room, not the whole page.
 - Names and purposes of other people's bookings are never sent to the browser.
+- For librarians, the page of one booking shows the room from Monday to Sunday of that week, with this booking in yellow. It is only to look at.
 - A day is crossed out if the user has no booking left on it. The page and the booking rule count with the same database function, `fn_bookings_made`, so they always agree.
 - The calendar only shows information. The stored procedure still decides, because somebody else can book in the meantime.
 - Keyboard and screen reader users use the normal date and time fields. Each day has its booked times as text.
