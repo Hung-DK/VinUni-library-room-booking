@@ -505,3 +505,74 @@ def test_from_registration_to_the_reports(app, client, make_user, admin_sql, roo
         assert name in librarian.get("/admin/reports/").text        # in the list of all rooms
     finally:
         admin_sql("DELETE FROM Room WHERE room_name = %s", (name,))
+
+
+# ---------- A librarian corrects the status ----------
+
+@pytest.fixture
+def set_status(admin_sql):
+    def call(actor, booking_id, status):
+        admin_sql("CALL sp_set_booking_status(%s, %s, %s)", (actor.id, booking_id, status))
+    return call
+
+
+@pytest.mark.parametrize("minutes, status, possible", [
+    (-11, "Confirmed", ""), (-10, "Confirmed", "CheckedIn"), (-1, "Cancelled", "Confirmed,CheckedIn"),
+    (0, "Confirmed", "CheckedIn,Completed,Cancelled"), (9, "CheckedIn", "Completed,Cancelled"),
+    (10, "CheckedIn", "Completed,Cancelled,NoShow"), (59, "NoShow", "CheckedIn,Completed,Cancelled"),
+    (60, "NoShow", "Completed,Cancelled"), (60, "Completed", "Cancelled,NoShow")])
+def test_possible_statuses(admin_sql, at, ten, minutes, status, possible):
+    """For a booking from 10:00 to 11:00, some minutes before or after its start."""
+    at(ten + timedelta(minutes=minutes))
+    assert admin_sql("SELECT fn_next_statuses(%s, %s, %s) AS names", (status, ten, ten + HOUR)) == [{"names": possible}]
+
+
+def test_librarian_corrects_a_no_show(make_user, admin_sql, at, book, set_status, status_of, penalties_of, ten):
+    """The penalty comes and goes with the status, and the log has the name of the librarian."""
+    user, librarian = make_user(), make_user("Librarian")
+    booking_id = book(user, make_user(), start=ten)
+    at(ten + timedelta(minutes=30))
+    for status, penalties, checkins in [("NoShow", ["NoShow"], 0), ("CheckedIn", [], 1), ("Completed", [], 1),
+                                        ("NoShow", ["NoShow"], 0), ("Completed", [], 0), ("Cancelled", [], 0)]:
+        set_status(librarian, booking_id, status)
+        assert status_of(booking_id) == status and penalties_of(user) == penalties, status
+        assert admin_sql("SELECT COUNT(*) AS n FROM CheckIn WHERE booking_id = %s", (booking_id,))[0]["n"] == checkins
+        assert admin_sql("SELECT new_status, changed_by FROM Booking_Log WHERE booking_id = %s "
+                         "ORDER BY log_id DESC LIMIT 1", (booking_id,)) == [{"new_status": status, "changed_by": librarian.id}]
+
+
+def test_status_that_is_not_possible_changes_nothing(make_user, at, book, set_status, status_of, ten):
+    user, librarian = make_user(), make_user("Librarian")
+    booking_id = book(user, make_user(), start=ten)
+    for status in ("Completed", "NoShow", "Cancelled", "Confirmed", "Nonsense", "", None):
+        with refused("cannot get this status now"):
+            set_status(librarian, booking_id, status)
+    with refused("cannot get this status now"):
+        set_status(librarian, 0, "Completed")
+    at(ten + timedelta(minutes=30))
+    with refused("Only a librarian can change the status"):
+        set_status(user, booking_id, "Completed")
+    assert status_of(booking_id) == "Confirmed"
+
+
+def test_cancelled_booking_comes_back_only_if_the_room_is_free(make_user, admin_sql, book, set_status,
+                                                               status_of, ten):
+    user, other, librarian = make_user(), make_user(), make_user("Librarian")
+    first = book(user, other, start=ten)
+    admin_sql("CALL sp_cancel_booking(%s, %s)", (user.id, first))
+    second = book(other, user, start=ten + timedelta(minutes=30))
+    with refused("Another group has booked the room"):
+        set_status(librarian, first, "Confirmed")
+    admin_sql("CALL sp_cancel_booking(%s, %s)", (other.id, second))
+    set_status(librarian, first, "Confirmed")
+    assert status_of(first) == "Confirmed"
+
+
+def test_restored_booking_follows_the_limits(make_user, admin_sql, setting, book, set_status, ten):
+    user, friend, librarian = make_user(), make_user(), make_user("Librarian")
+    setting("max_bookings_per_day", 1)
+    first = book(user, friend, start=ten)
+    admin_sql("CALL sp_cancel_booking(%s, %s)", (user.id, first))
+    book(user, friend, start=ten + 2 * HOUR)
+    with refused("daily booking limit"):
+        set_status(librarian, first, "Confirmed")

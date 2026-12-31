@@ -70,6 +70,24 @@
   </div>
 
   <div class="col-lg-5">
+    {% if next_statuses %}
+    <div class="panel mb-3">
+      <h2>Change the status</h2>
+      <form method="post" action="{{ url_for('admin.set_status', booking_id=booking.booking_id) }}">
+        {{ ui.csrf() }}
+        <label class="form-label" for="status">New status</label>
+        <select class="form-select mb-2" id="status" name="status" required>
+          <option value="">Choose</option>
+          {% for status, name in next_statuses.items() %}<option value="{{ status }}">{{ name }}</option>{% endfor %}
+        </select>
+        <p class="muted">
+          {%- if penalty %}Every other status takes the penalty of {{ booking.creator }} back.
+          {%- elif 'NoShow' in next_statuses %}&ldquo;No-show&rdquo; gives {{ booking.creator }} a penalty.
+          {%- else %}The change is saved under &ldquo;What happened&rdquo;.{% endif %}</p>
+        <button class="btn btn-primary">Save the status</button>
+      </form>
+    </div>
+    {% endif %}
     <div class="panel">
       <h2>What happened</h2>
       <ol class="plain">

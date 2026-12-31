@@ -5,7 +5,7 @@
 --
 -- The application changes bookings only through these procedures:
 --   sp_create_booking, sp_modify_booking, sp_cancel_booking,
---   sp_leave_booking, sp_check_in, sp_check_out
+--   sp_leave_booking, sp_check_in, sp_check_out, sp_set_booking_status
 -- and finds free rooms with sp_search_rooms. Librarians end a ban early
 -- with sp_lift_ban. fn_bookings_made shows a user how much of the limits is used.
 -- Each one runs in its own transaction, so do not call it inside another.
@@ -544,6 +544,96 @@ BEGIN
     COMMIT;
 
     SELECT v_booking_id AS booking_id;
+END$$
+
+-- ---------- A librarian corrects the status ---------------------------
+
+-- The statuses that a librarian can give this booking now, for example
+-- 'Completed,Cancelled'. The procedure below and the page of the booking both use
+-- this, so they always agree. An upcoming booking is cancelled with sp_cancel_booking.
+CREATE FUNCTION fn_next_statuses(
+    p_status VARCHAR(20), p_start DATETIME, p_end DATETIME) RETURNS VARCHAR(100)
+READS SQL DATA
+BEGIN
+    DECLARE v_opens, v_too_late DATETIME;
+    SET v_opens = p_start - INTERVAL fn_setting('checkin_open_minutes') MINUTE,
+        v_too_late = p_start + INTERVAL fn_setting('noshow_grace_minutes') MINUTE;
+    RETURN CONCAT_WS(',',       -- leaves out every NULL
+        IF(p_status <> 'Confirmed' AND NOW() < p_start, 'Confirmed', NULL),
+        IF(p_status <> 'CheckedIn' AND NOW() >= v_opens AND NOW() < p_end, 'CheckedIn', NULL),
+        IF(p_status <> 'Completed' AND NOW() >= p_start, 'Completed', NULL),
+        IF(p_status <> 'Cancelled' AND NOW() >= p_start, 'Cancelled', NULL),
+        IF(p_status <> 'NoShow' AND NOW() >= v_too_late, 'NoShow', NULL));
+END$$
+
+-- For example, a group was there but forgot to check in. NoShow gives the creator a
+-- penalty, and every other status takes the penalty of this booking back. A ban that
+-- has already begun stays: sp_lift_ban ends it.
+CREATE PROCEDURE sp_set_booking_status(
+    IN p_actor_id INT, IN p_booking_id INT, IN p_status VARCHAR(20))
+BEGIN
+    DECLARE v_creator_id, v_room_id, v_count INT;
+    DECLARE v_status VARCHAR(20);
+    DECLARE v_start, v_end DATETIME;
+    DECLARE v_members JSON;
+    DECLARE EXIT HANDLER FOR SQLEXCEPTION
+    BEGIN
+        ROLLBACK;
+        SET @booking_actor = NULL;
+        RESIGNAL;
+    END;
+
+    SELECT user_id INTO v_creator_id FROM Booking WHERE booking_id = p_booking_id;
+    CALL sp_begin_and_lock_users(JSON_ARRAY(v_creator_id, p_actor_id));
+    SELECT COUNT(*) INTO v_count FROM `User`
+    WHERE user_id = p_actor_id AND role = 'Librarian' AND status = 'Active';
+    IF v_count = 0 THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Only a librarian can change the status';
+    END IF;
+
+    SELECT room_id INTO v_room_id FROM Booking WHERE booking_id = p_booking_id;
+    SELECT COUNT(*) INTO v_count FROM Room WHERE room_id = v_room_id FOR UPDATE;
+    SELECT status, start_time, end_time INTO v_status, v_start, v_end
+    FROM Booking WHERE booking_id = p_booking_id FOR UPDATE;
+    IF COALESCE(FIND_IN_SET(p_status, fn_next_statuses(v_status, v_start, v_end)), 0) = 0 THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'This booking cannot get this status now';
+    END IF;
+
+    -- A cancelled or missed booking gets its room back, if nobody else has it now
+    IF v_status IN ('Cancelled', 'NoShow') AND p_status IN ('Confirmed', 'CheckedIn', 'Completed') THEN
+        SELECT COUNT(*) INTO v_count FROM Booking
+        WHERE room_id = v_room_id AND booking_id <> p_booking_id
+          AND status IN ('Confirmed', 'CheckedIn', 'Completed')
+          AND start_time >= DATE(v_start) AND start_time < v_end AND end_time > v_start;
+        IF v_count > 0 THEN
+            SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Another group has booked the room at this time';
+        END IF;
+    END IF;
+    -- An upcoming booking must still follow every rule, like a new one
+    IF p_status = 'Confirmed' THEN
+        SELECT COALESCE(JSON_ARRAYAGG(user_id), JSON_ARRAY()) INTO v_members
+        FROM Booking_Member WHERE booking_id = p_booking_id;
+        CALL sp_check_booking_rules(v_creator_id, v_room_id, v_start, v_end, v_members, p_booking_id);
+    END IF;
+
+    SET @booking_actor = p_actor_id;
+    UPDATE Booking SET status = p_status WHERE booking_id = p_booking_id;
+    SET @booking_actor = NULL;
+
+    DELETE FROM Penalty WHERE booking_id = p_booking_id;
+    IF p_status = 'NoShow' THEN
+        INSERT INTO Penalty (booking_id, reason) VALUES (p_booking_id, 'NoShow');
+    END IF;
+
+    IF p_status = 'CheckedIn' THEN
+        INSERT INTO CheckIn (booking_id, checked_in_by) VALUES (p_booking_id, p_actor_id)
+        ON DUPLICATE KEY UPDATE checkout_time = NULL;
+    ELSEIF p_status = 'Completed' THEN
+        UPDATE CheckIn SET checkout_time = COALESCE(checkout_time, NOW()) WHERE booking_id = p_booking_id;
+    ELSE        -- nobody was in the room
+        DELETE FROM CheckIn WHERE booking_id = p_booking_id;
+    END IF;
+    COMMIT;
 END$$
 
 -- ---------- Bans -----------------------------------------------------

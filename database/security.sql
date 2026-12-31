@@ -96,6 +96,8 @@ GRANT SELECT (user_id, full_name, email, role, status) ON `User` TO role_lib_mem
 GRANT EXECUTE ON PROCEDURE sp_modify_booking TO role_lib_librarian;
 GRANT EXECUTE ON PROCEDURE sp_cancel_booking TO role_lib_librarian;
 GRANT EXECUTE ON PROCEDURE sp_lift_ban       TO role_lib_librarian;
+GRANT EXECUTE ON PROCEDURE sp_set_booking_status TO role_lib_librarian;
+GRANT EXECUTE ON FUNCTION  fn_next_statuses  TO role_lib_librarian;
 GRANT EXECUTE ON PROCEDURE sp_set_password   TO role_lib_librarian;
 
 GRANT SELECT ON Booking            TO role_lib_librarian;

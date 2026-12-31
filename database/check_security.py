@@ -37,6 +37,7 @@ CHECKS = [
     ("lib_member", "UPDATE Booking SET status = 'Completed' WHERE 1 = 0", False),
     ("lib_member", "DELETE FROM Ban WHERE 1 = 0", False),
     ("lib_member", "CALL sp_lift_ban(NULL, NULL)", False),
+    ("lib_member", "CALL sp_set_booking_status(NULL, NULL, 'Completed')", False),
     ("lib_member", "CALL sp_set_password(NULL, NULL, 'x', 'x')", True),
     ("lib_member", "SELECT fn_bookings_made(1, CURDATE(), 7, 0)", True),
     ("lib_member", "SELECT fn_setting('open_time')", False),

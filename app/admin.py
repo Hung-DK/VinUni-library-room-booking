@@ -179,6 +179,14 @@ def index():
                            tabs={"": "All", **BOOKING_STATUSES}, counts=counts)
 
 
+def next_statuses(booking):
+    """The statuses that a librarian can give this booking now: {"NoShow": "No-show", ...}.
+    sp_set_booking_status decides, with the same function."""
+    names = query("SELECT fn_next_statuses(%s, %s, %s) AS names",
+                  (booking["status"], booking["start_time"], booking["end_time"]))[0]["names"]
+    return {name: text for name, text in BOOKING_STATUSES.items() if name in names.split(",")}
+
+
 @bp.route("/bookings/<int:booking_id>")
 def booking(booking_id):
     checkin = query("SELECT ci.checkin_time, ci.checkout_time, u.full_name FROM CheckIn ci "
@@ -192,6 +200,7 @@ def booking(booking_id):
     found = find_booking(booking_id)
     return render_template("admin/booking.html", booking=found,
                            week=week_of_booking(found, get_settings(), mysql_now()),
+                           next_statuses=next_statuses(found),
                            members=find_members(booking_id), history=history,
                            checkin=checkin[0] if checkin else None,
                            penalty=penalty[0] if penalty else None)
@@ -205,6 +214,17 @@ def edit(booking_id):
 @bp.route("/bookings/<int:booking_id>/cancel", methods=["GET", "POST"])
 def cancel(booking_id):
     return cancel_booking(find_booking(booking_id), url_for("admin.booking", booking_id=booking_id))
+
+
+@bp.route("/bookings/<int:booking_id>/status", methods=["POST"])
+def set_status(booking_id):
+    found, status = find_booking(booking_id), request.form.get("status", "")
+    try:
+        query("CALL sp_set_booking_status(%s, %s, %s)", (g.user["user_id"], found["booking_id"], status))
+        flash(f"The status is now {BOOKING_STATUSES[status]}.", "success")
+    except mysql.connector.Error as error:
+        flash(user_message(error), "danger")
+    return redirect(url_for("admin.booking", booking_id=booking_id))
 
 
 # ---------- Rooms ----------

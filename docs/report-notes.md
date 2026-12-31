@@ -311,6 +311,7 @@ Measured on 29 Dec 2026, on MySQL 26.7.0 on Hieu's Mac.
 - If the user chooses another room, the script loads only the calendar of that room, not the whole page.
 - Names and purposes of other people's bookings are never sent to the browser.
 - Librarians see all bookings of a day as a map: one row for each room, and the colour is the status. The mouse shows the time, number and name, and a click opens the booking. A period of more than 7 days is a list.
+- Librarians can correct the status of a booking, for example if a group was there but forgot to check in. `sp_set_booking_status` checks the rules and gives or takes back the penalty, and `Booking_Log` shows who did it.
 - For librarians, the page of one booking shows the room from Monday to Sunday of that week, with this booking in yellow. It is only to look at.
 - A day is crossed out if the user has no booking left on it. The page and the booking rule count with the same database function, `fn_bookings_made`, so they always agree.
 - The calendar only shows information. The stored procedure still decides, because somebody else can book in the meantime.

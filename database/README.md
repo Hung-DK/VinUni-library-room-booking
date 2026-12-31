@@ -119,6 +119,7 @@ The application changes bookings only through these, and uses them to search for
 | `sp_leave_booking` | member, booking | |
 | `sp_check_in` | user, room's `checkin_code` | `booking_id` |
 | `sp_check_out` | user, room's `checkin_code` | `booking_id` |
+| `sp_set_booking_status` | librarian, booking, new status | |
 | `sp_lift_ban` | librarian, user | |
 | `sp_register_user` | name, email, scrypt hash, `PASSWORD_KEY` | `user_id` |
 | `sp_get_login` | email, `PASSWORD_KEY` | `user_id`, `full_name`, `role`, `status`, `password_hash` |
@@ -130,6 +131,7 @@ The application changes bookings only through these, and uses them to search for
 - Less than 30 minutes (`late_cancel_minutes`) before the start, `sp_modify_booking` refuses a later start if the acting user is the creator. Otherwise a student could move a booking to another day and cancel it there without a penalty. A librarian can still move it.
 - `sp_leave_booking` takes a member out of an upcoming booking. It raises error 1644 if the group would then be too small, because a booking never breaks its own rules.
 - `sp_set_password` is for the user, or for a librarian who helps somebody that forgot the password. The app checks the old password first, because only the app can compare it with the hash.
+- `sp_set_booking_status` lets a librarian correct a status, for example if a group was there but forgot to check in. The function `fn_next_statuses` says which statuses are possible now: *Confirmed* only before the start, *CheckedIn* from 10 minutes before the start until the end, *Completed* and *Cancelled* after the start, *NoShow* after the 10 minutes. *NoShow* gives the creator a penalty, and any other status takes the booking's penalty back. A ban that has already begun stays. If another group has the room at that time, it raises error 1644.
 - `sp_lift_ban` ends the user's current ban now. It raises error 1644 if the user is not banned, or if the first id is not an active librarian.
 - `sp_search_rooms` and the booking procedures check the time with the same procedure, `sp_check_booking_time`. The functions `fn_open_time` and `fn_close_time` tell it when the library opens and closes on that day, because weekends have their own hours.
 - The booking procedures and the booking page count a user's bookings with the same function, `fn_bookings_made` (user, first day, number of days, booking to leave out), so the page always agrees with the daily and weekly limits. Cancelled bookings do not count.

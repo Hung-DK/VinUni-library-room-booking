@@ -124,7 +124,7 @@ Rules are based on the official [VinUni Library Policies for Users](https://poli
 Every procedure is described in [database/README.md](database/README.md#stored-procedures).
 
 - **Overlap prevention:** because times are flexible, double bookings are prevented by an overlap check (`new_start < existing_end AND new_end > existing_start`) inside a transaction. The stored procedure `sp_create_booking` first locks the user's row and then the room's row with `SELECT … FOR UPDATE`.
-- **Stored procedures:** the app changes bookings only through `sp_create_booking`, `sp_modify_booking`, `sp_cancel_booking`, `sp_leave_booking`, `sp_check_in` and `sp_check_out`. `sp_search_rooms` finds free rooms, `sp_register_user`, `sp_get_login` and `sp_set_password` are for accounts, and `sp_lift_ban` ends a ban early.
+- **Stored procedures:** the app changes bookings only through `sp_create_booking`, `sp_modify_booking`, `sp_cancel_booking`, `sp_leave_booking`, `sp_check_in`, `sp_check_out` and `sp_set_booking_status`. `sp_search_rooms` finds free rooms, `sp_register_user`, `sp_get_login` and `sp_set_password` are for accounts, and `sp_lift_ban` ends a ban early.
 - **Triggers:** log every change of a booking's status, room or time, of a user and of a setting; create a `Ban` when a user reaches the penalty limit, counting only penalties since their last ban ended.
 - **Scheduled event:** a MySQL `EVENT` runs every minute to mark no-shows, release their rooms and complete bookings that have ended.
 - **Views:** current room status; opening minutes of each room; daily, hourly, monthly and yearly usage; penalties per user.

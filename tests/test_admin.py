@@ -356,6 +356,28 @@ def test_librarian_cancels_a_booking(make_user, librarian, admin_sql, insert_boo
         librarian.client.get(post(librarian.client, address).location).text
 
 
+def test_librarian_changes_the_status(make_user, librarian, now, admin_sql, insert_booking):
+    """The form offers only what is possible now. Students cannot use it."""
+    start = (now - timedelta(days=2)).replace(hour=10, minute=0, second=0, microsecond=0)
+    student = make_user()
+    booking_id = insert_booking(student, start=start, status="NoShow")
+    admin_sql("INSERT INTO Penalty (booking_id, reason) VALUES (%s, 'NoShow')", (booking_id,))
+    address = f"/admin/bookings/{booking_id}"
+    page = librarian.client.get(address).text
+    assert re.findall(r'<option value="(\w+)">', page) == ["Completed", "Cancelled"]
+    assert post(student.client, f"{address}/status", {"status": "Completed"}).status_code == 403
+    post(librarian.client, f"{address}/status", {"status": "Completed"})
+    reply = librarian.client.get(address)
+    assert "The status is now Completed." in text_of(reply) and "got a penalty" not in text_of(reply)
+    assert librarian.name in text_of(reply).split("What happened ")[1]
+    for wrong in ("Confirmed", "Nonsense"):
+        post(librarian.client, f"{address}/status", {"status": wrong})
+        reply = librarian.client.get(address)
+        assert "This booking cannot get this status now" in text_of(reply)
+    # An upcoming booking has "Cancel" instead
+    assert "Change the status" not in librarian.client.get(f"/admin/bookings/{insert_booking(student)}").text
+
+
 def test_late_cancel_warns_that_the_creator_gets_the_penalty(make_user, librarian, now, admin_sql, insert_booking):
     creator = make_user()
     soon = now.replace(second=0, microsecond=0) + timedelta(minutes=15 - now.minute % 15)
