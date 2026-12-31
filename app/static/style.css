@@ -12,6 +12,7 @@
   --free: #1b7043;
   --free-soft: #cfeadb;
   --busy: #6c7d93;
+  --choice: #f5a800;          /* the user's time: easy to tell from the grey, also for colour-blind people */
   --edge: #8494a7;            /* borders of fields and chips */
   --busy-soft: #e6ebf1;
   --chart: #2368b0;
@@ -393,7 +394,7 @@ footer :focus-visible { outline-color: #fff; }
 #stripes line { stroke: var(--busy); }
 .day-bar .busy { fill: var(--busy); stroke: #fff; stroke-width: 2; }      /* white between two bookings */
 .day-bar .mine { fill: var(--sky); stroke: var(--blue); }
-.day-bar .chosen { fill: var(--navy); }
+.day-bar .chosen { fill: var(--choice); stroke: var(--navy); stroke-width: 2; }
 .day-bar .hour { stroke: #fff; }
 .day-bar .now { stroke: var(--red); stroke-width: 3; }
 
@@ -497,7 +498,7 @@ footer :focus-visible { outline-color: #fff; }
 .key-free { background: var(--free-soft); outline: 1px solid var(--free); }
 .key-busy { background: var(--busy); }
 .key-closed { outline: 1px solid var(--muted); }
-.key-chosen { background: var(--navy); }
+.key-chosen { background: var(--choice); outline: 1px solid var(--navy); }
 .key-mine { background: var(--sky); outline: 1px solid var(--blue); }
 .key-now { width: 3px; background: var(--red); }
 
@@ -613,8 +614,7 @@ footer :focus-visible { outline-color: #fff; }
 .day-grid .day-bar { height: 0; min-height: 100%; border-radius: 0; }      /* as high as the text beside it */
 
 /* The chosen hour is a frame, or it would hide the bookings below it */
-.day-grid .chosen { fill: var(--navy); fill-opacity: 0.12; stroke: var(--navy); stroke-width: 2; }
-#room-list .key-chosen { border: 2px solid var(--navy); background: none; }
+.day-grid .chosen { fill-opacity: 0.6; }
 
 /* A bar with free times to tap on. It must be above the link of the room. Under the mouse,
    a free time shows when it starts. */
