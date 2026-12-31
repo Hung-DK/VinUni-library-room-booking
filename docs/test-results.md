@@ -90,6 +90,12 @@ On 31 December we [changed many things](report-notes.md#our-own-strict-review-31
 | `test_rooms.py` | 17 | |
 | `test_rules.py` | 51 | The new parts of the rules 8, 14 and 17, the log of bookings |
 
+### One more test, for two UNIQUE keys
+
+Late on 31 December we added `test_only_one_check_in_and_one_penalty_per_booking` to `test_rules.py`, which now has 52 tests. It inserts a second check-in and a second penalty for the same booking directly, without the procedures. MySQL refuses both with error 1062. We also removed each key from `library_test`, one at a time: without its key, the test failed both times.
+
+The run was on the Windows computer at 23:07, with new sample data: 503 of the 504 tests passed, 0 failed and 1 skipped itself. That one, `test_home_offers_the_next_free_times`, cannot run after 23:00. `check_seed.sql` found 0 problems in its 16 checks, and `check_security.py` passed 45 of 45.
+
 ## Run the tests
 
 Copy `.env` to `test.env` and change `DB_NAME` to `library_test`. The first two commands make new sample data, because old data contains bookings that are over. `reset_db.sh` **deletes** and rebuilds `library_test`.
@@ -221,6 +227,5 @@ On 31 December at 15:40, one calendar test failed. A booking from 15:30 without 
 - **JavaScript in the browser.** The tests read the pages that the server sends, but do not run the scripts. The steps to click through are in [report-notes.md](report-notes.md#click-through-this-before-the-demo).
 - **Real phones and real QR codes.** The tests only open the address in the code.
 - **The event starting by itself.** The tests check that it is switched on and call the procedure that it runs. They do not wait a minute for it.
-- **The `UNIQUE` keys on `CheckIn.booking_id` and `Penalty.booking_id`** with a direct `INSERT`.
 - **More than 10 requests at once**, and a long time under load.
 - **Whether an email address really belongs to the person.** The app does not verify it.
