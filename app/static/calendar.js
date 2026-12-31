@@ -23,6 +23,8 @@ function showChoice(whenFree = "This time is free") {
   else say(roomField.value ? "" : "Choose a room to see when it is free.", false);
   for (const day of calendar.querySelectorAll(".week-bar")) {
     const chosen = day.querySelector(".chosen");
+    const label = day.nextElementSibling;      // the chosen time, just above the block
+    label.hidden = day.dataset.date !== dateField.value || !(from < to);
     if (day.dataset.date !== dateField.value || from >= to) {
       chosen.setAttribute("height", 0);
       continue;
@@ -30,6 +32,11 @@ function showChoice(whenFree = "This time is free") {
     const [opens, closes] = openingHours(day);
     chosen.setAttribute("y", `${100 * (from - opens) / (closes - opens)}%`);
     chosen.setAttribute("height", `${100 * (to - from) / (closes - opens)}%`);
+    label.textContent = `${startField.value} to ${endField.value}`;
+    // At the top of the day there is only space below the block
+    const top = 100 * (from - opens) / (closes - opens);
+    label.classList.toggle("below", top < 7);
+    label.style.top = `${limit(top < 7 ? 100 * (to - opens) / (closes - opens) : top, 0, 100)}%`;
 
     // What is in the way? For "later" only the start counts, see week_plan() in rooms.py.
     const isDuring = (block) => block.start < to && block.end > from;

@@ -13,6 +13,7 @@
     {# The date is crossed out if the user has no booking left on this day #}
     <div class="week-name{{ ' no-booking-left' if 'limit' in day.blocks | map(attribute='kind') }}" aria-hidden="true">
       {{ day.date.strftime('%a') }} <strong>{{ day.date.day }}</strong></div>
+    <div class="week-slot">
     {# The label has the opening hours of this day instead of the closed parts #}
     <svg class="day-bar week-bar" role="img" data-date="{{ day.date.strftime('%Y-%m-%d') }}"
          data-name="{{ day.date.strftime('%A %d %B') }}" aria-label="
@@ -30,6 +31,9 @@
       {% if loop.first and week.now is not none %}<line class="now" x2="100%" y1="{{ week.now }}%" y2="{{ week.now }}%"/>{% endif %}
       <rect class="chosen" width="100%" height="0"/>
     </svg>
+    {# The chosen time in words. The note above the calendar already says it to screen readers. #}
+    <span class="choice-time" aria-hidden="true" hidden></span>
+    </div>
   </div>
   {% endfor %}
 </div>

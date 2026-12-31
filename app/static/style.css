@@ -450,6 +450,27 @@ footer :focus-visible { outline-color: #fff; }
 .week-name.no-booking-left strong { color: var(--muted); }
 .week-bar .limit, .week-bar .closed, .week-bar .past, .week-bar .later, .week-bar .busy { cursor: not-allowed; }
 .week-bar .conflict { fill: var(--red); }
+
+/* The chosen time at its block. It is wider than a day on a phone, so it may cover the days
+   beside it, but at both sides it stays inside the calendar. */
+.week-slot { position: relative; }
+.choice-time {
+  position: absolute;
+  z-index: 1;
+  left: 50%;
+  transform: translate(-50%, calc(-100% - 2px));
+  padding: 0 0.35rem;
+  border-radius: 0.25rem;
+  background: var(--navy);
+  color: #fff;
+  font-size: 0.8rem;
+  font-weight: 600;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.choice-time.below { transform: translate(-50%, 2px); }
+.week-day:first-of-type .choice-time { left: 0; translate: 50% 0; }
+.week-day:nth-last-child(-n+2) .choice-time { left: auto; right: 0; translate: 50% 0; }
 .day-bar text { fill: var(--navy); font-size: 0.75rem; font-weight: 600; text-anchor: middle; dominant-baseline: central; }
 
 /* The booking form: numbered steps on the left, and a summary on the right that stays in view */
@@ -474,7 +495,7 @@ footer :focus-visible { outline-color: #fff; }
 .calendar-note {
   position: sticky;
   top: 0;
-  z-index: 1;
+  z-index: 2;
   min-height: 2rem;
   margin: 0;
   padding: 0.25rem 0;
