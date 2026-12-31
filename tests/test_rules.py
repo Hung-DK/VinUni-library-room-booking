@@ -417,6 +417,22 @@ def test_constraints_on_an_email(make_user, admin_sql):
                       "VALUES ('Test', %s, 'none', REPEAT('0', 16), 'Student')", (email,))
 
 
+def test_only_one_check_in_and_one_penalty_per_booking(make_user, admin_sql, insert, ten):
+    """The UNIQUE keys themselves, without the procedures. The second row differs in everything
+    except the booking, so only the key on booking_id can refuse it."""
+    creator, member = make_user(), make_user()
+    booking_id = insert(creator, ten - 2 * DAY, "Completed")
+    for table, column, first, second, key in (
+            ("CheckIn", "checked_in_by", creator.id, member.id, "uq_checkin_booking"),
+            ("Penalty", "reason", "NoShow", "LateCancel", "uq_penalty_booking")):
+        add = f"INSERT INTO {table} (booking_id, {column}) VALUES (%s, %s)"
+        admin_sql(add, (booking_id, first))
+        with pytest.raises(mysql.connector.Error, match=f"1062.*{key}"):
+            admin_sql(add, (booking_id, second))
+        assert admin_sql(f"SELECT {column} AS value FROM {table} WHERE booking_id = %s", (booking_id,)) == \
+            [{"value": first}]
+
+
 # ---------- At the same time ----------
 
 @pytest.mark.parametrize("action", ["book", "move"])
