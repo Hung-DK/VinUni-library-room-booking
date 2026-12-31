@@ -27,8 +27,9 @@ async function refreshParts() {
   }
   for (const id of ["next-booking", "room-list"]) {
     const part = document.getElementById(id);      // the calendar has no next booking
-    // A new part would take the keyboard focus away from a link in the old one
-    if (part && !part.contains(document.activeElement)) {
+    // A new part would take the keyboard focus away from a link in the old one, or a time
+    // that the user has chosen by dragging
+    if (part && !part.contains(document.activeElement) && !part.querySelector("#chosen-time:not([hidden])")) {
       part.replaceWith(page.getElementById(id));
     }
   }

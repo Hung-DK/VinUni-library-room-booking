@@ -3,6 +3,7 @@
 {% import "bookings/_parts.html" as parts %}
 {% block title %}Calendar{% endblock %}
 {% set for_librarian = g.user.role == 'Librarian' %}
+{% set can_choose = can_book and not for_librarian %}
 {# The menu of a librarian is full, so the calendar belongs to "Today" there #}
 {% set section = 'home.index' if for_librarian else '' %}
 
@@ -48,10 +49,12 @@
       {% elif plan.later == 0 %}You can book this day from {{ settings.open_time }} today.
       {% elif plan.later < 100 %}For now you can only book start times up to {{ now.strftime('%H:%M') }}
       on this day. Tomorrow the whole day is open.
-      {% elif plan.past < 100 and time %}Tap a room to book it.
+      {% elif plan.past < 100 %}
       {# On a phone one hour is too narrow for a finger, so the whole row is one link there #}
-      {% elif plan.past < 100 %}Tap a <span class="d-none d-sm-inline">free time to book it.</span>
-      <span class="d-sm-none">room to choose a time.</span>{% endif %}
+      <span class="d-sm-none">Tap a room to {{ 'book it' if time else 'choose a time' }}.</span>
+      <span class="d-none d-sm-block">{{ 'Tap a room to book this hour, or drag' if time else 'Drag' }} over a free time
+        to choose up to {{ settings.max_duration_minutes }} minutes{{ ', or tap once for one hour' if not time }}.</span>
+      {% endif %}
     </p>
   </div>
   {{ ui.legend(plan) }}
@@ -60,7 +63,7 @@
 {# All day: one list for each floor. At one time: first the free rooms, then the booked ones. #}
 {% for title, group in groups.items() if group %}
 <h3 class="mb-2">{{ title }}</h3>
-<ul class="day-grid">
+<ul class="day-grid" data-opens="{{ plan.opens }}" data-closes="{{ plan.closes }}">
   <li class="hours">{{ ui.day_hours(plan) }}</li>
   {% for room in group %}
   <li>
@@ -71,27 +74,15 @@
       {% elif can_book %}
       <a class="stretched-link" aria-label="Book {{ room.room_name }}" href="
         {{- url_for('bookings.new', room_id=room.room_id, date=date,
-                    start=room.place and room.place.start.strftime('%H:%M'),
-                    end=room.place and room.place.end.strftime('%H:%M')) }}">{{ room.room_name }}</a>
+                    start=room.place and room.place[0].strftime('%H:%M'),
+                    end=room.place and room.place[1].strftime('%H:%M')) }}">{{ room.room_name }}</a>
       {% else %}
       <strong>{{ room.room_name }}</strong>
       {% endif %}
       {% if not time %}<br>{% endif %}<span class="muted">{{ room.capacity }} people</span>
       {% if time %}<br>until {{ 'closing' if room.until == closes else room.until.strftime('%H:%M') }}{% endif %}
     </div>
-    {% if time or for_librarian or not can_book %}
-    {{ ui.day_bar(plan, room.room_id) }}
-    {% else %}
-    {% call ui.day_bar(plan, room.room_id) %}
-    {% for place in room.places %}
-    {# Not with the Tab key, or there would be hundreds of stops. The link of the room is enough there. #}
-    <a class="place" tabindex="-1" aria-label="{{ room.room_name }}, {{ place.start.strftime('%H:%M') }}" href="{{ url_for('bookings.new', room_id=room.room_id, date=date,
-      start=place.start.strftime('%H:%M'), end=place.end.strftime('%H:%M')) }}"><rect x="{{ place.left }}%"
-      width="{{ place.width }}%" height="100%"/><text x="{{ place.left + place.width / 2 }}%" y="50%">
-      {{- place.start.strftime('%H:%M') }}</text></a>
-    {% endfor %}
-    {% endcall %}
-    {% endif %}
+    <div {% if can_choose %}class="timeline"{% endif %}>{{ ui.day_bar(plan, room.room_id) }}</div>
   </li>
   {% endfor %}
 </ul>
@@ -99,6 +90,21 @@
 <p class="panel">There are no rooms yet.</p>
 {% endfor %}
 </div>
+
+{% if can_choose %}
+{# all-rooms.js puts these two over a row: the time that the user chooses, and the time under the mouse #}
+<div id="chosen-time" data-holds="all" data-longest="{{ settings.max_duration_minutes }}" hidden>
+  <span data-holds="start"></span><span data-holds="end"></span>
+  <a class="btn btn-primary"></a>
+</div>
+<div id="starts-at" hidden><span></span></div>
+{% endif %}
 {% endblock %}
 
-{% block scripts %}<script src="{{ url_for('static', filename='home.js') }}"></script>{% endblock %}
+{% block scripts %}
+<script src="{{ url_for('static', filename='home.js') }}"></script>
+{% if can_choose %}
+<script src="{{ url_for('static', filename='drag.js') }}"></script>
+<script src="{{ url_for('static', filename='all-rooms.js') }}"></script>
+{% endif %}
+{% endblock %}

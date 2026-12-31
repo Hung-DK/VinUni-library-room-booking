@@ -564,7 +564,6 @@ footer :focus-visible { outline-color: #fff; }
 
 .rooms,
 .day-grid {
-  overflow: clip;           /* the bars end at the round corners */
   margin: 0 0 2rem;
   padding: 0;
   border: 1px solid var(--line);
@@ -590,9 +589,10 @@ footer :focus-visible { outline-color: #fff; }
 .day-grid .hours {
   position: sticky;
   top: 0;
-  z-index: 3;
+  z-index: 4;
   padding-block: 0.5rem 0;
   border-bottom: 1px solid var(--line);
+  border-radius: var(--round) var(--round) 0 0;
   background: #fff;
 }
 
@@ -612,18 +612,39 @@ footer :focus-visible { outline-color: #fff; }
 .day-grid .name .muted { white-space: nowrap; }
 .day-grid li:hover .name a { text-decoration: underline; }
 .day-grid .day-bar { height: 0; min-height: 100%; border-radius: 0; }      /* as high as the text beside it */
+.day-grid li:last-child .day-bar { border-end-end-radius: calc(var(--round) - 1px); }
 
 /* The chosen hour is a frame, or it would hide the bookings below it */
 .day-grid .chosen { fill-opacity: 0.6; }
 
-/* A bar with free times to tap on. It must be above the link of the room. Under the mouse,
-   a free time shows when it starts. */
-.day-grid [role="group"] { position: relative; z-index: 2; }
-.place { text-decoration: none; }
-.place rect { fill: transparent; }
-.place text { fill: transparent; font-size: 0.8rem; font-weight: 600; text-anchor: middle; dominant-baseline: central; }
-.place:hover rect { fill: var(--free); }
-.place:hover text { fill: #fff; }
+/* A bar to drag over. It must be above the link of the room, and the one with the chosen time
+   above the others, because its button hangs over the next row. */
+.timeline { position: relative; z-index: 2; cursor: crosshair; -webkit-user-select: none; user-select: none; touch-action: pan-y; }
+.timeline:has(#chosen-time) { z-index: 3; }
+.timeline .past, .timeline .later, .timeline .busy { cursor: not-allowed; }
+
+/* The time that the user drags, with a grip at both ends */
+#chosen-time { position: absolute; inset-block: 0; border: 2px solid var(--navy); background: var(--choice); cursor: move; }
+#chosen-time span { position: absolute; inset-block: 0; width: 1rem; cursor: ew-resize; }
+#chosen-time span:nth-child(1) { left: calc(-0.5rem - 1px); }
+#chosen-time span:nth-child(2) { right: calc(-0.5rem - 1px); }
+#chosen-time span::after { position: absolute; inset: 30% 0.3rem; border-radius: 1rem; background: var(--navy); content: ""; }
+#chosen-time .btn { position: absolute; top: calc(100% + 0.4rem); left: -2px; white-space: nowrap; box-shadow: var(--lift); }
+#chosen-time.late .btn { right: -2px; left: auto; }
+
+/* The time under the mouse, on a thin line */
+#starts-at { position: absolute; inset-block: 0; border-left: 2px solid var(--free); pointer-events: none; }
+#starts-at span {
+  position: absolute;
+  left: 0;
+  padding: 0 0.35rem;
+  background: var(--free);
+  color: #fff;
+  font-size: 0.8rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+#starts-at.late span { right: 0; left: auto; }
 
 /* Other times, if a search finds nothing */
 .times {
@@ -1101,7 +1122,7 @@ summary {
 /* ---------- Phones ---------- */
 
 @media (max-width: 575.98px) {
-  .day-grid [role="group"] { z-index: 0; }      /* below the link of the room, so the whole row opens it */
+  .timeline { z-index: 0; }      /* below the link of the room, so the whole row opens it */
 }
 
 @media (max-width: 767.98px) {

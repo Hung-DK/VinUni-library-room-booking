@@ -8,8 +8,8 @@ from flask import Blueprint, g, render_template, request
 from app.auth import check_role
 from app.bookings import QUARTER, active_ban, form_choices, has_booking_left, next_booking, next_hour
 from app.db import query
-from app.rooms import (AMENITIES, bar_block, bookable_days, bookings_made, day_plan, get_settings,
-                       mysql_now, opening_hours)
+from app.rooms import (AMENITIES, bookable_days, bookings_made, day_plan, get_settings, mysql_now,
+                       opening_hours)
 
 bp = Blueprint("home", __name__)
 
@@ -58,7 +58,7 @@ def free_or_booked(bookings, moment, closes):
 
 
 def free_places(bookings, opens, closes, first, last, length, shortest=timedelta(0)):
-    """The free times to tap on: in every hour one, which starts at the first quarter
+    """The free times that we suggest: in every hour one, which starts at the first quarter
     that is free. It ends after length, or when the room is not free any more. With
     shortest, a quarter only counts if the room stays free for this long.
     A booking can start after first and until last."""
@@ -93,17 +93,16 @@ def calendar():
     last = now + timedelta(days=int(settings["max_advance_days"]))
     groups = {"Free": [], "Free for a shorter time": [], "Booked": []} if time else {}      # title -> its rooms
     for room in rooms:
-        bookings = plan["busy"].get(room["room_id"], [])
-        room["places"] = [bar_block(start, end, settings) for start, end
-                          in free_places(bookings, opens, closes, now, last, length)]
         title, room["place"] = f"Floor {room['floor']}", None      # all day: the booking form suggests a time
         if time:
+            bookings = plan["busy"].get(room["room_id"], [])
             is_free, room["until"] = free_or_booked(bookings, time, closes)
             title = "Booked"
             if is_free:
                 title = "Free" if room["until"] >= chosen[1] else "Free for a shorter time"
-            # The chosen time, or the first free time after it
-            room["place"] = next((place for place in room["places"] if place["start"] >= time), None)
+            # The link of the room: the chosen time, or the first free time after it
+            places = free_places(bookings, opens, closes, now, last, length)
+            room["place"] = next((place for place in places if place[0] >= time), None)
         groups.setdefault(title, []).append(room)
     ban_end, made = active_ban(), bookings_made(days)
     return render_template("calendar.html", rooms=rooms, groups=groups, plan=plan, settings=settings, now=now,

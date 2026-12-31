@@ -59,7 +59,7 @@ firstDay?.addEventListener("blur", () => {
 // "From" and "To" times on the search form and the booking form
 const startField = document.querySelector("#start");
 const endField = document.querySelector("#end");
-const longest = Number(endField?.dataset.longest);      // the longest booking that is allowed, in minutes
+const longest = Number(document.querySelector("[data-longest]")?.dataset.longest);      // the longest booking, in minutes
 let wantedLength = 60;
 
 const toMinutes = (time) => 60 * Number(time.slice(0, 2)) + Number(time.slice(3));    // "08:30" becomes 510

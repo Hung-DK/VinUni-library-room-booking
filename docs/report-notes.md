@@ -106,7 +106,7 @@ The library's own [room booking page](https://library.vinuni.edu.vn/room-booking
 ### How it looks and why
 - Colours, logo and photo come from vinuni.edu.vn, so the app feels familiar. The footer says it is a student project, not an official service, and links to the library's real booking page.
 - The home page works like a booking website: one search bar, then a card for each room with a drawing, the size, the equipment and its next three free hours. The free rooms come first. A tap on an hour opens the booking form with everything filled in.
-- The **day bar** shows one room from opening to closing time. Green is free, grey is booked, light blue is your own booking, dark blue is the time you searched for and a red line is now. You see at once when a room is free, instead of trying one time after another.
+- The **day bar** shows one room from opening to closing time. Green is free, grey is booked, light blue is your own booking, amber is the time you choose and a red line is now. You see at once when a room is free, instead of trying one time after another.
 - The booking form has two numbered steps. On a computer, the chosen room and time, the button and the rules (check-in, cancelling, penalties) are in a column next to it that stays in view. On a phone they come after the steps. The limits in the rules come from the settings table.
 - After booking, a page says what is booked and what happens next: tell your group, check in, or cancel in time. A button copies the details for a chat.
 - On phones and tablets the menu is a bar at the bottom of the screen.
@@ -282,11 +282,17 @@ Measured on 29 Dec 2026, on MySQL 26.7.0 on Hieu's Mac.
 ### The calendar of all rooms
 - The page "Calendar" answers two questions. **All day:** when is each room free on this day? **One time**, for example 14:00: which rooms are free then, and until when?
 - There is one button for each day that can be booked, one for "All day" and one for each full hour. So every question takes one or two taps, and nothing has to be typed.
-- All day shows one row for each room, like the day bars, with a line for each hour. A tap on a free hour opens the booking form with the room, the day and the time filled in.
+- All day shows one row for each room, like the day bars, with a line for each hour. Press on a free time and **drag** to choose from when to when, in steps of 15 minutes. The block stops at the next booking and at the longest booking that is allowed. Its two ends can be pulled, its middle moves it, and one tap takes one hour. The button below it opens the booking form with the room, the day and the time filled in.
+- On a phone, 15 minutes are only 4 pixels wide. So there a tap on the row opens the booking form.
 - One time shows the free rooms first, then the booked ones, each with "until 16:30". A tap on a booked room suggests the first free time after it.
-- Past hours, and times that are still too far ahead, have stripes and cannot be tapped.
+- Past hours, and times that are still too far ahead, have stripes and cannot be chosen.
 - Librarians reach the calendar from their "Today" page. There, a tap shows the bookings of that room.
-- `calendar()` in `app/home.py` needs one query for the rooms and one for all bookings of the day. `free_places()` then looks at each quarter of an hour. The page is plain HTML and SVG, so it also works without JavaScript.
+- `calendar()` in `app/home.py` needs one query for the rooms and one for all bookings of the day. The page is plain HTML and SVG, and each booked time in it also has its start and end as numbers. From these, `drag.js` works out the free time around the mouse, and `all-rooms.js` draws the block and its button. Without JavaScript, the name of the room still opens the booking form.
+- The script only helps to choose. MySQL checks the time again when the user books.
+
+### Changed after the first try of the online version (31 Dec 2026)
+- **Drag instead of fixed hours.** Before, a tap in the calendar of all rooms could only choose one hour. Every other time had to be changed in the form.
+- **The time you choose is amber.** It was navy, and next to the grey-blue of the booked times it looked like one more booking. We measured five other colours against everything else in the bars, for normal sight and for three kinds of colour blindness. Amber kept the largest distance: 19 to the colour closest to it. For gold it was 17, orange 14, violet 10 and blue 6 (OKLab distance times 100).
 
 ### The week calendar on the booking page
 - It shows one room: a column for every day that can be booked, with the booked times, the user's own bookings in all rooms, the current time and the chosen time.
@@ -324,6 +330,8 @@ These features need no new table. The scripts are plain JavaScript without a lib
 |---|---|
 | Calendar of one room compared with the search procedure, for every quarter of an hour of a whole week | 392 of 392 times agree |
 | Calendar of all rooms compared with the search procedure: 19 rooms, 8 days, every quarter of an hour | The same free times for every room on every day |
+| Dragging, in the browser: the free times of the script compared with the search procedure, for 19 rooms, 8 days and every quarter of an hour | 7,904 of 7,904 agree |
+| 608 random drags, also at the ends of the block and beyond the bar | All 262 times that the script allowed are free in MySQL, and 15 to 120 minutes long |
 | First and last possible start, at 8 different clock times, for example one second after opening | Correct |
 | Search with nothing to suggest (the slowest case, 32 calls) | 0.17 to 0.34 seconds, on a busy computer |
 | Bookings counted by the function and by Python, for more than 100 people and 3 weeks | 0 differences |
@@ -344,6 +352,7 @@ These features need no new table. The scripts are plain JavaScript without a lib
 - Some Windows computers send `.js` files with the wrong type. With our security headers, the browser would then refuse all scripts. The app now sets the types itself.
 - After the Back button, the calendar could belong to another room than the one in the list, so the page could call a booked time free.
 - On the last day that can be booked, the page suggested an hour that the procedure refused.
+- On the same day, the ends of a dragged time could not be pulled if it ended after the last possible start.
 
 ### Usability check, for the usability section
 Common tasks of a member and a librarian were tried in a browser at phone and desktop size. This was done with an AI tool, not with real users, so please do not write that students tested the app. Letting two or three classmates book a room before the deadline would be a better test.
@@ -389,7 +398,7 @@ The tests check what the server sends, but they do not run the scripts in the br
 7. Send the form for a time that is taken. Free rooms appear. Tap one: the room changes, and the purpose is still there.
 8. Confirm the booking. The next page says "Your room is booked" and until when you can cancel without a penalty. Press "Copy details" and paste them into a chat.
 9. Leave the home page open and book a room for now with another account. Within a minute, the list changes by itself.
-10. Open "Calendar", choose tomorrow and 14:00. The free rooms come first. Choose "All day" and tap a free hour: the booking form has the room, the day and the time.
+10. Open "Calendar", choose tomorrow and 14:00. The free rooms come first. Choose "All day", press on a free time and drag to the right: an amber block grows in steps of 15 minutes, and stops at the next booking or after 120 minutes. Pull one of its ends, then press the button below it: the booking form has the room, the day and the time.
 11. Log out, type a password and choose "Show password". The password can be read, and the login works.
 12. As a librarian, open "Bookings". Choose a From date after the To date and leave the field: the To date moves along. Tap the tab "No-show": only these bookings stay, and the dates are kept.
 13. Open the reports and point at a bar. The number appears.

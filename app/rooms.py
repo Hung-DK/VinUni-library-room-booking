@@ -70,7 +70,7 @@ def bar_block(start, end, settings):
     """A part of a day bar, for example one booking."""
     left = percent(minutes_of(start), settings)
     return {"left": left, "width": round(percent(minutes_of(end), settings) - left, 2),
-            "start": start, "end": end}
+            "start": start, "end": end, "minutes": (minutes_of(start), minutes_of(end))}
 
 
 def day_plan(day, settings, now, chosen=None, hour_step=2):
@@ -96,6 +96,7 @@ def day_plan(day, settings, now, chosen=None, hour_step=2):
     clock = percent(minutes_of(now), settings)
     inside = min(max(clock, 0), 100)      # before the library opens 0, after it closes 100
     return {"busy": busy, "has_mine": any(row["is_mine"] for row in rows),
+            "opens": opens, "closes": closes, "minute": minutes_of(now),
             "chosen": bar_block(*chosen, settings) if chosen else None,
             "now": clock if is_today and opens <= minutes_of(now) < closes else None,
             "past": inside if is_today else 0,          # everything before this is over
