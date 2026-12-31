@@ -131,7 +131,7 @@ The application changes bookings only through these, and uses them to search for
 - `sp_leave_booking` takes a member out of an upcoming booking. It raises error 1644 if the group would then be too small, because a booking never breaks its own rules.
 - `sp_set_password` is for the user, or for a librarian who helps somebody that forgot the password. The app checks the old password first, because only the app can compare it with the hash.
 - `sp_lift_ban` ends the user's current ban now. It raises error 1644 if the user is not banned, or if the first id is not an active librarian.
-- `sp_search_rooms` and the booking procedures check the time with the same procedure, `sp_check_booking_time`.
+- `sp_search_rooms` and the booking procedures check the time with the same procedure, `sp_check_booking_time`. The functions `fn_open_time` and `fn_close_time` tell it when the library opens and closes on that day, because weekends have their own hours.
 - The booking procedures and the booking page count a user's bookings with the same function, `fn_bookings_made` (user, first day, number of days, booking to leave out), so the page always agrees with the daily and weekly limits. Cancelled bookings do not count.
 - A broken rule raises error 1644 (SQLSTATE 45000) with a message that can be shown to the user. Times that are not on a 15-minute mark, an end before the start, or a blank purpose raise error 3819 from the `CHECK` constraints.
 - `sp_register_user` always creates an active Student. An email that is already registered raises error 1644, and one outside `@vinuni.edu.vn` raises error 3819.
@@ -167,7 +167,7 @@ Settings such as the number of users, the date range and the no-show rate are at
 - 300 users (mostly students, some staff, 5 librarians; a few inactive), all invented.
 - 19 rooms, the real group discussion rooms of the library: 13 on floor 1 and 6 on floor 2, for 3 to 10 people. Each has a TV screen and a whiteboard. A107 and A113 have two boards, so they also have the amenity "Second whiteboard".
 - About 5,000 bookings: the past 60 days plus the next 7.
-- Every booking follows the rules: no overlapping bookings in a room, at most 2 hours, at most 2 bookings per user per day and 4 per week (Monday to Sunday), 08:00–21:00 only, on 15-minute marks, booked at most 7 days ahead, never by a banned user, an inactive user or a librarian.
+- Every booking follows the rules: no overlapping bookings in a room, at most 2 hours, at most 2 bookings per user per day and 4 per week (Monday to Sunday), only while the library is open (08:00–21:00, on weekends 09:00–17:00), on 15-minute marks, booked at most 7 days ahead, never by a banned user, an inactive user or a librarian.
 - Statuses match the time: past bookings are Completed, NoShow or Cancelled; bookings happening now can be CheckedIn; future ones are Confirmed or Cancelled.
 - Every booking has a creator and at least one member, and fits the room.
 - Check-ins, penalties, bans and log rows come from the same simulation, so they match the booking statuses.

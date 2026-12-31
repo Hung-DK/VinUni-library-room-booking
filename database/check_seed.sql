@@ -19,7 +19,9 @@ cfg AS (
            MAX(IF(setting_key = 'ban_threshold',         setting_value + 0, NULL)) AS threshold,
            MAX(IF(setting_key = 'ban_window_days',       setting_value + 0, NULL)) AS window_days,
            MAX(IF(setting_key = 'open_time',  CAST(setting_value AS TIME), NULL))  AS open_time,
-           MAX(IF(setting_key = 'close_time', CAST(setting_value AS TIME), NULL))  AS close_time
+           MAX(IF(setting_key = 'close_time', CAST(setting_value AS TIME), NULL))  AS close_time,
+           MAX(IF(setting_key = 'weekend_open_time',  CAST(setting_value AS TIME), NULL)) AS weekend_open,
+           MAX(IF(setting_key = 'weekend_close_time', CAST(setting_value AS TIME), NULL)) AS weekend_close
     FROM System_Setting
 ),
 group_size AS (
@@ -46,7 +48,8 @@ SELECT 'Longer than the maximum duration', COUNT(*) FROM Booking, cfg
 WHERE TIMESTAMPDIFF(MINUTE, start_time, end_time) > max_minutes
 UNION ALL
 SELECT 'Outside opening hours', COUNT(*) FROM Booking, cfg
-WHERE TIME(start_time) < open_time OR TIME(end_time) > close_time
+WHERE TIME(start_time) < IF(WEEKDAY(start_time) < 5, open_time, weekend_open)
+   OR TIME(end_time) > IF(WEEKDAY(start_time) < 5, close_time, weekend_close)
 UNION ALL
 SELECT 'Booked in the past or too far ahead', COUNT(*) FROM Booking, cfg
 WHERE created_at > start_time OR start_time > created_at + INTERVAL max_advance DAY

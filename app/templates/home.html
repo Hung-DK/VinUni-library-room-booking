@@ -46,7 +46,7 @@
 {% if not rooms %}
 <p class="panel">There are no rooms yet.</p>
 {% elif plan.now is none %}
-<p>The rooms are closed now. They are open from {{ settings.open_time }} to {{ settings.close_time }}.</p>
+<p>The rooms are closed now. They are open from {{ parts.opening_hours(settings) }}.</p>
 {% else %}
 <p>{{ rooms | selectattr('is_free') | list | length }} of {{ rooms | length }} rooms are free right now.</p>
 {% endif %}

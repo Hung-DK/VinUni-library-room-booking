@@ -3,7 +3,8 @@
 //
 // A bar is one room on one day, from opening to closing time. The server draws it, and writes into
 // every part that is not free from when to when it goes: data-start and data-end, in minutes since
-// midnight. This only helps to choose a time: MySQL checks it when the user books.
+// midnight. In the week calendar all days have one scale, so the closed hours of a Saturday are such
+// a part too. This only helps to choose a time: MySQL checks it when the user books.
 // longest and wantedLength are in app.js.
 
 const STEP = 15;
@@ -42,7 +43,7 @@ function blocksOf(bar, kinds) {
 // null if it is not free, or not for 15 minutes.
 function freeTime(bar, minute) {
   const [opens, closes] = openingHours(bar);
-  const taken = blocksOf(bar, ".limit, .past, .busy, .mine");
+  const taken = blocksOf(bar, ".limit, .closed, .past, .busy, .mine");
   const later = blocksOf(bar, ".later");      // no booking can start here yet, but it can end here
   if ([...taken, ...later].some((block) => block.start <= minute && block.end > minute)) return null;
 

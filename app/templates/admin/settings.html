@@ -3,7 +3,7 @@
 {% block title %}Settings{% endblock %}
 {% block content %}
 {% set groups = {
-  'Opening hours': ['open_time', 'close_time'],
+  'Opening hours': ['open_time', 'close_time', 'weekend_open_time', 'weekend_close_time'],
   'Booking limits': ['max_duration_minutes', 'max_advance_days', 'min_group_size',
                      'max_bookings_per_day', 'max_bookings_per_week'],
   'Check-in and cancelling': ['checkin_open_minutes', 'noshow_grace_minutes', 'late_cancel_minutes'],

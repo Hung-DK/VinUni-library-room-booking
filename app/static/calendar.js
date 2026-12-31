@@ -34,7 +34,7 @@ function showChoice(whenFree = "This time is free") {
     // What is in the way? For "later" only the start counts, see week_plan() in rooms.py.
     const isDuring = (block) => block.start < to && block.end > from;
     const problems = [
-      ...blocksOf(day, ".limit, .past, .busy").filter(isDuring),
+      ...blocksOf(day, ".limit, .closed, .past, .busy").filter(isDuring),
       ...blocksOf(day, ".later").filter((block) => block.start < from),
     ].map((block) => block.text);
     if (from < opens || to > closes) problems.push("The library is closed at this time");
@@ -43,7 +43,8 @@ function showChoice(whenFree = "This time is free") {
     // Two rooms at the same time are allowed, so the user's own booking in another room is only a hint
     const hints = blocksOf(day, ".mine:not(.busy)").filter(isDuring)
       .map((block) => `${block.text}, is at the same time`);
-    const texts = problems.length > 0 ? problems : [whenFree, ...hints];
+    // A Set, because a time can begin before the library opens and also end after it closes
+    const texts = problems.length > 0 ? [...new Set(problems)] : [whenFree, ...hints];
     say(`${day.dataset.name}, ${startField.value} to ${endField.value}. ${texts.join(". ")}.`, problems.length > 0);
   }
   // The same in the summary next to the button, below the name of the room

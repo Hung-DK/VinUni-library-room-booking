@@ -2,15 +2,15 @@
 
 import html
 import re
-from datetime import timedelta
+from datetime import datetime, timedelta
 from types import SimpleNamespace
 
 import mysql.connector
 import pytest
-from conftest import post
+from conftest import ROOT, post
 from flask import g
 
-from app.bookings import first_free_hour, form_choices
+from app.bookings import first_free_hour, form_choices, next_hour
 from app.rooms import get_settings, to_minutes, week_plan
 
 
@@ -64,14 +64,22 @@ def test_shows_the_booked_times_of_this_room_only(student, busy_room, admin_sql)
              f"Booked {row['start_time']:%H:%M} to {row['end_time']:%H:%M}") for row in rows]
 
 
-def test_agrees_with_the_room_search_for_the_whole_week(student, busy_room, admin_sql):
-    """Ask the procedure about every quarter of an hour: is this room free for one hour?"""
-    days = read_calendar(student.client.get(f"/rooms/calendar?room={busy_room}").text)
+@pytest.mark.parametrize("weekend", [("08:00", "21:00"), ("09:00", "17:00"), ("07:00", "22:30")])
+def test_agrees_with_the_room_search_for_the_whole_week(student, busy_room, admin_sql, setting, weekend):
+    """Ask the procedure about every quarter of an hour: is this room free for one hour? If the weekend
+    has longer hours than the other days, these days have closed hours in the calendar."""
+    setting("weekend_open_time", weekend[0])
+    setting("weekend_close_time", weekend[1])
+    admin_sql("CALL sp_close_expired_bookings()")       # the event does this every minute
+    page = student.client.get(f"/rooms/calendar?room={busy_room}").text
+    opens, closes = min(480, to_minutes(weekend[0])), max(1260, to_minutes(weekend[1]))
+    assert f'data-opens="{opens}" data-closes="{closes}"' in page
+    days = read_calendar(page)
     now = admin_sql("SELECT NOW() AS now")[0]["now"]
     first = now.replace(hour=0, minute=0, second=0, microsecond=0)
     checked = 0
     for number, (date, blocks) in enumerate(days.items()):
-        for minute in range(480, 1201, 15):
+        for minute in range(opens, closes - 59, 15):
             start = first + timedelta(days=number, minutes=minute)
             if min(abs(start - now), abs(start - now - timedelta(days=7))) < timedelta(seconds=5):
                 continue        # the time could pass during this test
@@ -128,6 +136,25 @@ def tomorrow_at(now):
     """tomorrow_at(10) is tomorrow at 10:00."""
     midnight = now.replace(hour=0, minute=0, second=0, microsecond=0) + timedelta(days=1)
     return lambda hour: midnight + timedelta(hours=hour)
+
+
+def test_closed_hours_on_a_saturday(student, room, saturday):
+    """All days have one scale. Two days after the Saturday is a Monday."""
+    page = student.client.get(f"/rooms/calendar?room={room.id}").text
+    days, text = read_calendar(page), "The library is closed at this time"
+    assert days[f"{saturday:%Y-%m-%d}"] == [("closed", 480, 540, text), ("closed", 1020, 1260, text)]
+    assert days[f"{saturday + timedelta(days=2):%Y-%m-%d}"] == []
+    assert f'aria-label="{saturday:%A %d %B}, open 09:00 to 17:00: No bookings"' in page
+    # The first and the last hour of the 13 hours, and the four from 17:00 on
+    assert 'class="closed" y="0.0%" width="100%" height="7.69%"' in page
+    assert 'class="closed" y="69.23%" width="100%" height="30.77%"' in page
+
+
+@pytest.mark.parametrize("file", ["style.css", "drag.js", "calendar.js"])
+def test_the_browser_knows_every_kind_of_block(file):
+    """A new kind of block must look closed (style.css), and nobody may choose a time in it."""
+    text = (ROOT / "app/static" / file).read_text(encoding="utf-8")
+    assert all(f".{kind}" in text for kind in ("limit", "closed", "past", "later", "busy", "mine"))
 
 
 def test_shows_my_bookings_in_every_room_and_no_names(make_user, room, busy_room, admin_sql, tomorrow_at):
@@ -238,10 +265,49 @@ def test_suggests_a_shorter_time_if_one_hour_is_not_allowed(student, room, setti
         assert 'data-longest="45"' in page      # app.js offers no later end
 
 
-def test_a_time_that_is_no_longer_offered_keeps_the_list_in_order(student, room, setting, admin_sql, tomorrow_at):
+WEEKEND_SETTINGS = {"open_time": "08:00", "close_time": "21:00", "weekend_open_time": "09:00",
+                    "weekend_close_time": "17:00", "max_advance_days": "7", "max_duration_minutes": "120",
+                    "min_group_size": "2"}
+
+
+@pytest.mark.parametrize("clock, suggestion", [
+    ("2027-01-01 20:30", "2027-01-01 20:45 21:00"),         # a Friday evening
+    ("2027-01-01 20:45", "2027-01-02 09:00 10:00"),         # nothing left: on Saturday from 9:00
+    ("2027-01-02 07:30", "2027-01-02 09:00 10:00"),
+    ("2027-01-02 14:59", "2027-01-02 15:00 16:00"),
+    ("2027-01-02 16:30", "2027-01-02 16:45 17:00"),
+    ("2027-01-02 16:45", "2027-01-03 09:00 10:00"),
+    ("2027-01-03 20:00", "2027-01-04 08:00 09:00"),         # a Sunday evening: on Monday from 8:00
+    ("2027-01-04 07:59", "2027-01-04 08:00 09:00")])
+def test_the_next_hour_is_in_the_opening_hours_of_its_day(clock, suggestion):
+    choices = form_choices(WEEKEND_SETTINGS, datetime.strptime(clock, "%Y-%m-%d %H:%M"))
+    assert " ".join(next_hour(choices, WEEKEND_SETTINGS).values()) == suggestion
+
+
+@pytest.mark.parametrize("weekend, first, last", [
+    (("09:00", "17:00"), "08:00", "21:00"), (("07:00", "22:30"), "07:00", "22:30")])
+def test_the_lists_have_the_times_of_every_day(now, weekend, first, last):
+    settings = {**WEEKEND_SETTINGS, "weekend_open_time": weekend[0], "weekend_close_time": weekend[1]}
+    times = form_choices(settings, now)["times"]
+    assert (times[0], times[-1]) == (first, last)
+
+
+@pytest.mark.parametrize("days_ahead, scale", [("7", (480, 1260)), ("1", (540, 1020))])
+def test_suggests_the_first_hour_of_a_saturday(app, student, room, days_ahead, scale):
+    """At 7:30 on a Saturday. With 1 day ahead, the calendar has only a weekend, and no hour before 9:00."""
+    settings, now = {**WEEKEND_SETTINGS, "max_advance_days": days_ahead}, datetime(2027, 1, 2, 7, 30)
+    with app.test_request_context():
+        g.user = {"user_id": student.id, "role": "Student"}
+        week = week_plan(room.id, settings, now, made=[])
+    assert (week["opens"], week["closes"]) == scale
+    first = first_free_hour(week, form_choices(settings, now))
+    assert first == {"date": "2027-01-02", "start": "09:00", "end": "10:00"}
+
+
+def test_a_time_that_is_no_longer_offered_keeps_the_list_in_order(student, room, open_from, admin_sql, tomorrow_at):
     """calendar.js takes the first time in the list that fits, so the order matters."""
     booking_id = add_booking(admin_sql, student, room, tomorrow_at(18))
-    setting("close_time", "17:00")
+    open_from("08:00", "17:00")
     page = student.client.get(f"/bookings/{booking_id}/edit").text
     assert chosen(page)[1:] == ("18:00", "19:00")
     for name in ("start", "end"):

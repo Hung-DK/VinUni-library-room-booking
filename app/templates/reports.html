@@ -91,7 +91,7 @@
       <p class="muted">
         {%- if busiest %}The busiest time is {{ busiest.weekday }} from {{ busiest.hour }}:00 to
         {{ busiest.hour + 1 }}:00: {{ '%.0f' | format(busiest.value) }}% of the room time is used. {% endif -%}
-        All numbers are percentages, and darker is busier.</p>
+        All numbers are percentages, and darker is busier. &ldquo;–&rdquo; means closed, or not in this period.</p>
       <table class="heat" id="hours" aria-label="Busiest hours">
         <thead><tr><th scope="col">From</th>
           {% for name in weekdays %}<th scope="col"><abbr title="{{ name }}">{{ name[:3] }}</abbr></th>{% endfor %}</tr></thead>
@@ -201,8 +201,8 @@
 <ul>
   <li><strong>Used</strong> bookings are the ones with a check-in.</li>
   <li><strong>Room time used</strong> is the booked time of used bookings, divided by the opening hours of all
-    active rooms. It always uses the rooms and opening hours of today, so the percentages of earlier days change if you
-    close a room or change the opening hours.</li>
+    active rooms. Weekends count with their own hours. It always uses the rooms and opening hours as they are now, so the
+    percentages of earlier days change if you close a room or change the opening hours.</li>
   <li>The rates for <strong>no-shows</strong> and <strong>cancelled</strong> bookings are divided by all bookings,
     including the cancelled ones.</li>
   <li>A penalty <strong>counts for a ban</strong> if it is new enough and was given after the last ban.</li>

@@ -18,10 +18,10 @@ def day(now):
 @pytest.fixture
 def book(admin_sql, make_user, room, day):
     """Book the test room on this day, for example book("10:00", "11:30")."""
-    def insert(start, end, status="Confirmed"):
+    def insert(start, end, status="Confirmed", user=None):
         admin_sql("INSERT INTO Booking (user_id, room_id, start_time, end_time, purpose, status) "
                   "VALUES (%s, %s, %s, %s, 'Group project', %s)",
-                  (make_user().id, room.id, f"{day:%Y-%m-%d} {start}", f"{day:%Y-%m-%d} {end}", status))
+                  ((user or make_user()).id, room.id, f"{day:%Y-%m-%d} {start}", f"{day:%Y-%m-%d} {end}", status))
     return insert
 
 
@@ -92,14 +92,13 @@ def test_only_days_that_can_be_booked(make_user, now, day):
     assert f"{day:%A %d %B}</h2>" in page and "Today, " not in page
 
 
-def test_the_full_opening_hours_can_be_chosen(make_user, day, setting):
+def test_the_full_opening_hours_can_be_chosen(make_user, day, open_from):
     user = make_user()
     times, chosen = choices("Time", calendar(user, day))
     assert list(times) == ["All day"] + [f"{hour}:00" for hour in range(8, 21)] and chosen == ["All day"]
     for wrong in ("7:00", "07:00", "21:00", "24:00", "14:30", "14", "14:00:00", "x", " ", "\0", "Ω", "1" * 5000):
         assert choices("Time", calendar(user, day, wrong))[1] == ["All day"], wrong[:20]
-    setting("open_time", "09:30")
-    setting("close_time", "12:00")
+    open_from("09:30", "12:00")
     assert list(choices("Time", calendar(user, day))[0]) == ["All day", "10:00", "11:00"]
 
 
@@ -194,27 +193,50 @@ def test_the_page_knows_the_longest_booking(make_user, day, setting):
     assert 'data-longest="90"' in page and "to choose up to 90 minutes, or tap" in text_of(page)
 
 
-def test_free_times_begin_when_the_library_opens(make_user, room, day, setting):
-    setting("open_time", "08:30")
-    setting("close_time", "10:15")
+def test_free_times_begin_when_the_library_opens(make_user, room, day, open_from):
+    open_from("08:30", "10:15")
     page = calendar(make_user(), day)
     assert free_times(room.name, page) == [("08:30", "10:15")]
     assert list(choices("Time", page)[0]) == ["All day", "9:00", "10:00"]
 
 
-def test_bookings_outside_the_opening_hours(make_user, room, book, day):
-    """The hours can change after a booking."""
-    for start, end in (("06:00", "07:00"), ("07:00", "09:00"), ("22:00", "23:00")):
-        book(start, end)
+def test_saturday_has_its_own_hours(make_user, room, saturday, admin_sql):
+    """Open for eight hours, so one hour is 12.5% of the width. Two days later is a Monday."""
+    user, date = make_user(), f"{saturday:%Y-%m-%d}"
+    admin_sql("INSERT INTO Booking (user_id, room_id, start_time, end_time, purpose) "
+              "VALUES (%s, %s, %s, %s, 'Group project')",
+              (make_user().id, room.id, f"{date} 10:00", f"{date} 11:00"))
+    page = calendar(user, saturday)
+    assert "Open 09:00 to 17:00." in page
+    assert list(choices("Time", page)[0]) == ["All day"] + [f"{hour}:00" for hour in range(9, 17)]
+    assert free_times(room.name, page) == [("09:00", "10:00"), ("11:00", "17:00")]
+    assert '<rect class="busy" x="12.5%" width="12.5%"' in row_of(room.name, page)
+    page = calendar(user, saturday, "16:00")
+    assert "until closing" in row_of(room.name, page) and "&start=16:00&end=17:00" in link_of(room.name, page)
+    for closed in ("08:00", "17:00"):
+        assert choices("Time", calendar(user, saturday, closed))[1] == ["All day"]
+
+    monday = calendar(user, saturday + timedelta(days=2))
+    assert "Open 08:00 to 21:00." in monday and free_times(room.name, monday) == ALL_DAY
+
+
+def test_bookings_outside_the_opening_hours(make_user, room, book, day, setting):
+    """The hours can change after a booking. The library is open for 13 hours, so one is 7.69% of the width."""
+    setting("max_bookings_per_day", "4")        # after these three, this user can still book
     user = make_user()
-    assert free_times(room.name, calendar(user, day)) == [("09:00", "21:00")]
+    for start, end in (("06:00", "07:00"), ("07:00", "09:00"), ("22:00", "23:00")):
+        book(start, end, user=user)
+    page = calendar(user, day)
+    assert free_times(room.name, page) == [("09:00", "21:00")]
+    places = re.findall(r'class="busy mine" x="([\d.]+)%" width="([\d.]+)%"', row_of(room.name, page))
+    assert [tuple(map(float, place)) for place in places] == [(0, 0), (0, 7.69), (100, 0)]
+    assert row_of(room.name, page).count(">You</text>") == 1, "only where a part of the booking can be seen"
     assert "until closing" in row_of(room.name, calendar(user, day, "20:00"))
 
 
-def test_everything_is_drawn_in_the_right_place(make_user, room, book, day, setting):
+def test_everything_is_drawn_in_the_right_place(make_user, room, book, day, open_from):
     """The library is open for ten hours here, so one hour is 10% of the width."""
-    setting("open_time", "08:00")
-    setting("close_time", "18:00")
+    open_from("08:00", "18:00")
     book("10:00", "11:30")
     user = make_user()
     row = row_of(room.name, calendar(user, day))
@@ -258,13 +280,17 @@ def test_agrees_with_the_room_search_for_the_whole_week(make_user, admin_sql, no
     """Ask the procedure about every quarter of an hour: which rooms are free?"""
     user, midnight = make_user(), now.replace(hour=0, minute=0, second=0, microsecond=0)
     names = [row["room_name"] for row in admin_sql("SELECT room_name FROM Room WHERE status = 'Active'")]
+    # The event does this every minute. Until then, the calendar still shows a booking 10 minutes
+    # after its start without a check-in, and the search already offers the room.
+    admin_sql("CALL sp_close_expired_bookings()")
     checked = 0
     for number in range(8):
         day = midnight + timedelta(days=number)
         free = {}       # "14:15" -> the names of the rooms that are free from 14:15 to 14:30
         for minute in range(480, 1260, 15):
             start = day + timedelta(minutes=minute)
-            if min(abs(start - now), abs(start - now - timedelta(days=7))) < timedelta(seconds=20):
+            if min(abs(start + wait - now) for wait in (timedelta(0), timedelta(minutes=10), timedelta(days=-7))
+                   ) < timedelta(seconds=20):
                 pytest.skip("the time could pass during this test")
             try:
                 rooms = admin_sql("CALL sp_search_rooms(%s, %s, 1, '[]')", (start, start + timedelta(minutes=15)))
@@ -303,9 +329,8 @@ def test_other_days_have_no_now(make_user, day, open_all_day):
     assert not any(text in page for text in ('class="now"', 'class="past"', 'class="later"', "Cannot be booked"))
 
 
-def test_after_closing_time(make_user, room, setting):
-    setting("open_time", "00:00")
-    setting("close_time", "00:01")
+def test_after_closing_time(make_user, room, open_from):
+    open_from("00:00", "00:01")
     page = calendar(make_user())
     assert "The library is closed for today." in page and 'class="now"' not in page
     assert free_times(room.name, page) == []
@@ -341,10 +366,9 @@ def test_stripes_are_on_every_page_that_needs_them(make_user, room, now, day, op
     assert 'id="stripes"' not in calendar(user, day)
 
 
-def test_last_day_before_the_library_opens(make_user, room, now, setting):
+def test_last_day_before_the_library_opens(make_user, room, now, open_from):
     """At 7:30 nothing can be booked yet on the last day: it starts with the first time, at 8:00."""
-    setting("open_time", "23:58")
-    setting("close_time", "23:59")
+    open_from("23:58", "23:59")
     page = calendar(make_user(), now + timedelta(days=7))
     assert "You can book this day from 23:58 today." in page and "start times up to" not in page
     assert '<rect class="later" x="0%" width="100%"' in row_of(room.name, page)

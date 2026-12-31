@@ -102,7 +102,7 @@ Tests without a file name are in `test_rules.py`.
 | 14 | Penalty for cancelling late | `test_cancelling_30_minutes_before`: exactly 30 minutes, no penalty | The same test: 1 second later, one penalty |
 | 15 | 3 penalties in 30 days: banned for 7 days | `test_third_penalty_bans_for_seven_days`: 2 penalties. `test_only_penalties_of_the_last_30_days_count`: 3 in exactly 30 days | The same tests: the third penalty, and 1 second less than 30 days |
 | 16 | Who can book, and which rooms | `test_students_and_staff_can_book`. Inactive people as members: `test_book_again_with_someone_whose_account_is_inactive` (`test_booking_cards.py`) | `test_who_and_what_cannot_be_booked`: inactive user, librarian, inactive room |
-| 17 | From 8:00 to 21:00 | `test_limits_of_the_time`: from 8:00, and until 21:00 | The same test: from 7:45, and until 21:15 |
+| 17 | From 8:00 to 21:00, on weekends from 9:00 to 17:00 | `test_limits_of_the_time`: from 8:00, and until 21:00. `test_weekend_hours`: from 9:00, and until 17:00 | The same tests: from 7:45, and until 21:15. On a weekend from 8:45, and until 17:15 |
 
 | Bans | Test |
 |---|---|

@@ -596,7 +596,9 @@ def test_new_setting_applies_to_the_next_booking(make_user, librarian, room, now
     ("max_bookings_per_week", "1", "lower than the daily"), ("noshow_grace_minutes", "0", "from 1 to 60"),
     ("ban_days", "9999999999", "from 1 to 365"), ("open_time", "8am", "15-minute mark"),
     ("open_time", "08:10", "15-minute mark"), ("open_time", "21:00", "open before it closes"),
-    ("close_time", "24:00", "15-minute mark"),
+    ("close_time", "24:00", "15-minute mark"), ("weekend_open_time", "09:05", "15-minute mark"),
+    ("weekend_close_time", "", "15-minute mark"),
+    ("weekend_open_time", "21:00", "On Saturday and Sunday too, the library must open before it closes"),
 ])
 def test_wrong_settings_are_refused(librarian, all_settings, admin_sql, key, value, message):
     """One wrong value means that nothing is saved, not even the good changes."""
@@ -608,11 +610,20 @@ def test_wrong_settings_are_refused(librarian, all_settings, admin_sql, key, val
     assert {row["setting_key"]: row["setting_value"] for row in rows} == all_settings
 
 
+def test_weekend_hours_can_be_changed(librarian, make_user, all_settings):
+    reply = post(librarian.client, "/admin/settings",
+                 {**all_settings, "weekend_open_time": "10:15", "weekend_close_time": "16:30"})
+    assert reply.location == "/admin/settings"
+    assert "Open 08:00 to 21:00, on weekends 10:15 to 16:30." in text_of(make_user().client.get("/search"))
+    post(librarian.client, "/admin/settings", all_settings)         # the same hours every day
+    assert "Open 08:00 to 21:00." in text_of(make_user().client.get("/search"))
+
+
 def test_settings_page_has_a_field_for_every_setting(librarian, all_settings):
     page = librarian.client.get("/admin/settings").text
     for key, value in all_settings.items():
         assert re.search(rf'id="{key}" name="{key}" value="{value}"', page), key
-    assert len(all_settings) == 13
+    assert len(all_settings) == 15
 
 
 # ---------- Who changed what ----------

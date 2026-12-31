@@ -105,9 +105,8 @@ def test_a_free_hour_can_begin_at_every_quarter(bookings, expected):
     assert all(end - start == hour for start, end in places)
 
 
-def test_home_says_when_no_time_is_left_today(make_user, room, now, setting):
-    setting("open_time", "00:00")
-    setting("close_time", f"{now + timedelta(minutes=1):%H:%M}" if now.hour < 23 else "23:59")
+def test_home_says_when_no_time_is_left_today(make_user, room, now, open_from):
+    open_from("00:00", f"{now + timedelta(minutes=1):%H:%M}" if now.hour < 23 else "23:59")
     row = row_of(room, make_user().client.get("/").text)
     if now.hour < 23:
         assert "No free hour left today" in row and f'/bookings/new?room_id={room.id}">Another day</a>' in row
@@ -123,13 +122,15 @@ def test_the_drawing_shows_the_size_and_the_equipment(make_user, room, admin_sql
         assert (row.count('class="screen"'), row.count('class="board"')) == (screens, boards), amenity
 
 
-def test_home_says_when_the_library_is_closed(make_user, room, now, setting):
-    opens, closes = ("20:00", "22:00") if now.hour < 12 else ("08:00", "10:00")
-    setting("open_time", opens)
-    setting("close_time", closes)
+def test_home_says_when_the_library_is_closed(make_user, room, now, open_from, setting):
+    opens, middle, closes = ("20:00", "21:00", "22:00") if now.hour < 12 else ("08:00", "09:00", "10:00")
+    open_from(opens, closes)
     page = make_user().client.get("/").text
-    assert f"They are open from {opens} to {closes}" in page
+    assert f"They are open from {opens} to {closes}." in page
     assert room.name in page and " until " not in page
+    setting("weekend_open_time", middle)
+    page = make_user().client.get("/").text
+    assert f"They are open from {opens} to {closes}, on weekends {middle} to {closes}." in page
 
 
 def test_home_shows_the_next_booking(make_user, now, open_all_day, insert_booking):

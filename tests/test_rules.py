@@ -223,6 +223,24 @@ def test_limits_of_the_time(make_user, at, book, status_of, ten, start, end, ahe
         assert status_of(book(user, friend, start=start, end=end)) == "Confirmed"
 
 
+@pytest.mark.parametrize("start, end, open_on_weekends", [
+    ("09:00", "11:00", True), ("08:45", "10:45", False), ("15:00", "17:00", True), ("15:15", "17:15", False)])
+def test_weekend_hours(make_user, short_weekend, at, book, ten, start, end, open_on_weekends):
+    """Rule 17 again, on seven days: from 8:00 to 21:00, but on two of them only from 9:00 to 17:00."""
+    accepted = 0
+    for day in (ten + number * DAY for number in range(7)):
+        times = {name: day.replace(hour=int(text[:2]), minute=int(text[3:]))
+                 for name, text in (("start", start), ("end", end))}
+        user, friend = make_user(), make_user()
+        at(day.replace(hour=7))
+        if open_on_weekends or day.weekday() not in (5, 6):
+            accepted += book(user, friend, **times) > 0
+        else:
+            with refused("outside opening hours"):
+                book(user, friend, **times)
+    assert accepted == (7 if open_on_weekends else 5)
+
+
 def test_a_group_can_fill_the_room(make_user, book, ten):
     """Rule 11. The room is for 4 people, and the creator is one of them."""
     user, *others = [make_user() for _ in range(5)]

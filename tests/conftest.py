@@ -9,6 +9,7 @@ import html
 import re
 import time
 import uuid
+from datetime import timedelta
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -75,6 +76,20 @@ def admin_sql():
     connection.close()
 
 
+@pytest.fixture(scope="session", autouse=True)
+def same_hours_every_day(admin_sql):
+    """Many tests use tomorrow or the day after, and expect that the library is open from 8:00 to
+    21:00. They must also pass if that day is a Saturday. So during all tests, the weekend has the
+    same hours as the other days. The tests about the weekend use the fixture short_weekend."""
+    before = admin_sql("SELECT setting_key, setting_value FROM System_Setting WHERE setting_key LIKE 'weekend%'")
+    for key, value in (("weekend_open_time", "08:00"), ("weekend_close_time", "21:00")):
+        admin_sql("UPDATE System_Setting SET setting_value = %s WHERE setting_key = %s", (value, key))
+    yield
+    for row in before:
+        admin_sql("UPDATE System_Setting SET setting_value = %s WHERE setting_key = %s",
+                  (row["setting_value"], row["setting_key"]))
+
+
 @pytest.fixture
 def now(admin_sql):
     return admin_sql("SELECT NOW() AS now")[0]["now"]
@@ -133,9 +148,32 @@ def ban(admin_sql):
 
 
 @pytest.fixture
-def open_all_day(setting):
-    setting("open_time", "00:00")
-    setting("close_time", "23:59")
+def open_from(setting):
+    """Change when the library opens and closes, on every day of the week."""
+    def change(opens, closes):
+        for prefix in ("", "weekend_"):
+            setting(f"{prefix}open_time", opens)
+            setting(f"{prefix}close_time", closes)
+    return change
+
+
+@pytest.fixture
+def open_all_day(open_from):
+    open_from("00:00", "23:59")
+
+
+@pytest.fixture
+def short_weekend(setting):
+    """On Saturday and Sunday the library is open from 9:00 to 17:00, as in schema.sql."""
+    setting("weekend_open_time", "09:00")
+    setting("weekend_close_time", "17:00")
+
+
+@pytest.fixture
+def saturday(now, setting, short_weekend):
+    """The next Saturday after today. All of it can be booked."""
+    setting("max_advance_days", "14")
+    return now + timedelta(days=(4 - now.weekday()) % 7 + 1)
 
 
 def text_of(page):

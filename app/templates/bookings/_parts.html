@@ -21,6 +21,13 @@
 <div class="{{ time_class }}">{{ time_select('end', 'To', values.end, choices) }}</div>
 {% endmacro %}
 
+{# For example "08:00 to 21:00, on weekends 09:00 to 17:00" #}
+{% macro opening_hours(settings) %}
+{%- set week = settings.open_time ~ ' to ' ~ settings.close_time %}
+{%- set weekend = settings.weekend_open_time ~ ' to ' ~ settings.weekend_close_time %}
+{{- week }}{{ ', on weekends ' ~ weekend if weekend != week }}
+{%- endmacro %}
+
 {% macro people_field(values, choices) %}
 <label class="form-label" for="people">Number of people</label>
 <input class="form-control" type="number" id="people" name="people" min="{{ choices.smallest_group }}" max="100"

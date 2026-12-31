@@ -199,7 +199,7 @@ Found and fixed while checking: menu words broke in the middle on a tablet, and 
 | Bookings | Today first. Choose the first and the last day, or a button such as "Next 7 days". Filter by room and person. One tab for each status with its number, a heading for each day, 25 bookings per page. See members, check-in, penalty and the full history of a booking. Edit or cancel it | FR11 |
 | Rooms and amenities | Search, sort, add, edit, make inactive, delete. See the bookings that are still to come. Print a QR code poster for one room or for all | FR6, FR9 |
 | Users | Search, change role and status, see penalties, lift a ban | FR8 (librarians can override) |
-| Settings | All 13 booking rules | FR10 |
+| Settings | All 15 settings of the booking rules | FR10 |
 
 ### How it works
 - One check at the top of each file protects all pages in it: `check_role("Librarian")` in `app/admin.py` and `app/reports.py`. A test finds all addresses by itself, so a page added later is tested too.
@@ -209,7 +209,7 @@ Found and fixed while checking: menu words broke in the middle on a tablet, and 
 - Librarians see the logs on the pages of a booking, a user and the settings. Their MySQL account can read them, but not change or delete a row.
 - `sp_lift_ban` ends a ban by setting its end date to now, so the ban stays in the history. The librarian account cannot change the `Ban` table directly. Penalties from before that moment do not count toward the next ban.
 - If a librarian cancels less than 30 minutes before the start, the person who booked gets the penalty. The page warns about this by name. After every change it asks the librarian to tell the person, because the app sends no messages.
-- A room and its amenities are saved in one **transaction**, and so are the 13 settings: everything is saved, or nothing is.
+- A room and its amenities are saved in one **transaction**, and so are the 15 settings: everything is saved, or nothing is.
 - A room with bookings cannot be deleted: the **foreign key** refuses it, because the reports need the old bookings. The page offers to make the room inactive instead.
 - Lists use `COUNT(*) OVER ()`, a **window function**, to get one page of rows and the total number in one query.
 - The settings table stores text, so MySQL cannot refuse a typing mistake such as "2 hours". It would count as 0 or 2 and could block every booking. The page therefore checks each value before saving.
@@ -250,7 +250,7 @@ A whole number with 30 digits in an address, for example `/bookings/999...9/edit
 
 ### How it works
 - The page reads the views with its own MySQL account, `lib_report`. This account can read the six views and nothing else: not the tables, not the password hashes.
-- **Room time used** is the booked time of used bookings divided by the opening hours. Both numbers are only about active rooms, and it uses the rooms and opening hours of today.
+- **Room time used** is the booked time of used bookings divided by the opening hours. Each day counts with its own hours: 13 from Monday to Friday, 8 on a Saturday or Sunday. Both numbers are only about active rooms, and it uses the rooms and opening hours of today.
 - **No-show rate** is the number of no-shows divided by all bookings, including cancelled ones.
 - The default period is the last 30 full days. Today is not included, because its low numbers would look like a drop.
 - A day without bookings is not in the view. The page adds it with zeros, otherwise the chart would hide it.
@@ -292,6 +292,7 @@ Measured on 29 Dec 2026, on MySQL 26.7.0 on Hieu's Mac.
 - On a phone, 15 minutes are only 4 pixels wide. So there a tap on the row opens the booking form.
 - One time shows the free rooms first, then the booked ones, each with "until 16:30". A tap on a booked room suggests the first free time after it.
 - Past hours, and times that are still too far ahead, have stripes and cannot be chosen.
+- The bars and the buttons for the time go from the opening to the closing time of the chosen day, so on a Saturday from 9:00 to 17:00.
 - Librarians reach the calendar from their "Today" page. There, a tap shows the bookings of that room.
 - `calendar()` in `app/home.py` needs one query for the rooms and one for all bookings of the day. The page is plain HTML and SVG, and each booked time in it also has its start and end as numbers. From these, `drag.js` works out the free time around the mouse, and `all-rooms.js` draws the block and its button. Without JavaScript, the name of the room still opens the booking form.
 - The script only helps to choose. MySQL checks the time again when the user books.
@@ -302,6 +303,7 @@ Measured on 29 Dec 2026, on MySQL 26.7.0 on Hieu's Mac.
 
 ### The week calendar on the booking page
 - It shows one room: a column for every day that can be booked, with the booked times, the user's own bookings in all rooms, the current time and the chosen time.
+- All columns have the same scale. On a Saturday and a Sunday, the hours before 9:00 and after 17:00 have stripes: the library is closed then.
 - Dragging over a free time fills in the date, From and To. So does a tap, with the length the user chose before. If the free time there is shorter than that, the page says how many minutes are free.
 - On a phone, a finger that moves over the calendar scrolls the page. So there a tap chooses the time, and From and To change its length.
 - If the chosen time cannot be booked, the calendar turns it red and a sentence says why: booked, over, outside the opening hours, too long, a closed room, or no booking left. If the user has a booking in another room at the same time, the sentence only mentions it.
@@ -427,7 +429,7 @@ Read on 30 Dec 2026: the [room booking page](https://library.vinuni.edu.vn/room-
 
 | Different | Library | Our app |
 |---|---|---|
-| Opening hours | Monday to Friday 8:30 to 21:00, Saturday and Sunday 9:00 to 17:00. The policy, which our README quotes, still says 8:00: the library [changed it on 7 Dec 2026](https://library.vinuni.edu.vn/newss/library-announcement-library-new-opening-hours/) | 8:00 to 21:00 every day. A librarian can change the hours on the Settings page, but not for single days. About 4 of 10 weekend bookings in the sample data are outside the real hours |
+| Opening hours | Monday to Friday 8:30 to 21:00, Saturday and Sunday 9:00 to 17:00. The policy, which our README quotes, still says 8:00: the library [changed it on 7 Dec 2026](https://library.vinuni.edu.vn/newss/library-announcement-library-new-opening-hours/) | Weekends the same. Monday to Friday 8:00 to 21:00, as the policy says. A librarian can change these hours on the Settings page, but not for single days |
 | Holidays | Closed on national holidays, other hours in summer | No such days. A librarian can only make rooms inactive |
 | Who the limits count for | The group | The person who books |
 | One person alone in the room for more than 10 minutes | [Another group may take the room](https://library.vinuni.edu.vn/services/borrow-and-request/undergraduate-and-staff/) | The booking form and the QR posters say it, but the app cannot check it |

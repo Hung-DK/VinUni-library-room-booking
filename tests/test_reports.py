@@ -203,6 +203,31 @@ def test_main_numbers(closed_rooms, read_report, today, bookings, open_minutes):
                                f"{percent(count(before, status), len(before))}")
 
 
+def test_weekend_days_count_with_their_own_hours(short_weekend, read_report, today, bookings, admin_sql):
+    """From 9:00 to 17:00 is 480 minutes, from 8:00 to 21:00 is 780."""
+    dates = [today - timedelta(days=number) for number in range(30, 0, -1)]
+    minutes = {date: 480 if date.weekday() in (5, 6) else 780 for date in dates}
+    period = between(bookings, dates[0], dates[-1])
+    active = {row["room_id"]: row["room_name"] for row in
+              admin_sql("SELECT room_id, room_name FROM Room WHERE status = 'Active'")}
+    page = read_report()
+    assert [row[-1] for row in table(page, "days")] == [
+        room_time(between(bookings, date, date), len(active) * minutes[date]) for date in dates]
+    assert tiles(page)["Room time used"].startswith(room_time(period, len(active) * sum(minutes.values())))
+    shares = {row[0].split(". ")[1]: row[2] for row in table(page, "rooms")}
+    for room_id, name in active.items():
+        assert shares[name] == percent(used_minutes(b for b in period if b["room_id"] == room_id),
+                                       sum(minutes.values())), name
+
+
+def test_occupancy_in_the_view_uses_the_hours_of_the_day(short_weekend, admin_sql):
+    rows = admin_sql("SELECT usage_date, used_minutes, occupancy_pct FROM vw_daily_room_usage")
+    assert {row["usage_date"].weekday() for row in rows} == set(range(7))
+    for row in rows:
+        minutes = 480 if row["usage_date"].weekday() in (5, 6) else 780
+        assert float(row["occupancy_pct"]) == pytest.approx(100 * float(row["used_minutes"]) / minutes, abs=0.051)
+
+
 def test_one_day_is_compared_with_the_day_before(read_report, today, bookings):
     day = today - timedelta(days=5)
     now, before = (len(between(bookings, date, date)) for date in (day, day - timedelta(days=1)))
@@ -243,9 +268,8 @@ def minutes_in_hour(booking, hour):
 
 @pytest.mark.parametrize("opens, closes, first, last", [
     ("08:00", "21:00", 8, 20), ("08:30", "20:15", 8, 20), ("09:00", "17:00", 9, 16)])
-def test_busiest_hours(closed_rooms, read_report, today, bookings, admin_sql, setting, opens, closes, first, last):
-    setting("open_time", opens)
-    setting("close_time", closes)
+def test_busiest_hours(closed_rooms, read_report, today, bookings, admin_sql, open_from, opens, closes, first, last):
+    open_from(opens, closes)
     rooms = admin_sql("SELECT COUNT(*) AS n FROM Room WHERE status = 'Active'")[0]["n"]
     dates = [today - timedelta(days=number) for number in range(1, 31)]
     used = [b for b in between(bookings, dates[-1], dates[0])
@@ -271,6 +295,13 @@ def test_busiest_hours(closed_rooms, read_report, today, bookings, admin_sql, se
     colours = [int(colour) for colour in re.findall(r'<td class="heat-(\d)">\d+</td>', page)]
     numbers = [round(value) for value in values.values()]
     assert colours == [round(7 * number / max(numbers)) for number in numbers]
+
+
+def test_closed_hours_have_no_number(short_weekend, read_report):
+    """From 8:00 to 9:00 and from 17:00 on, the library is only open from Monday to Friday."""
+    for hour, *values in table(read_report(), "hours"):
+        closed = int(hour.split(":")[0]) not in range(9, 17)
+        assert [text == "–" for text in values] == [False] * 5 + [closed] * 2, hour
 
 
 def test_weekdays_outside_the_period_have_no_number(read_report, today):

@@ -101,13 +101,12 @@ def test_a_login_ends_after_twelve_hours(app, client, monkeypatch):
     assert client.get("/").location == "/login?next=/"
 
 
-def test_login_page_says_how_many_rooms_are_free(client, make_user, open_all_day, setting):
+def test_login_page_says_how_many_rooms_are_free(client, make_user, open_all_day, open_from):
     text = "rooms are free right now"
     home = make_user().client.get("/").text
     number = re.search(rf"\d+ of \d+ {text}", home).group()
     assert number in client.get("/login").text
-    setting("open_time", "00:00")
-    setting("close_time", "00:01")
+    open_from("00:00", "00:01")
     assert text not in client.get("/login").text, "the library is closed"
 
 

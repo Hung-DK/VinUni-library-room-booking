@@ -40,7 +40,7 @@ def index():
     rooms.sort(key=lambda room: (room["times"][0][0] if room["times"] else closes, not room["is_free"]))
     ban_end, made = active_ban(), bookings_made(bookable_days(settings, now))
     return render_template("home.html", rooms=rooms, plan=plan, settings=settings, choices=choices,
-                           values=next_hour(choices),
+                           values=next_hour(choices, settings),
                            next_booking=None if g.user["role"] == "Librarian" else next_booking(),
                            ban_end=ban_end, made=made,
                            can_book_today=has_booking_left(choices["first_date"], ban_end, made))
@@ -108,5 +108,6 @@ def calendar():
         groups.setdefault(title, []).append(room)
     ban_end, made = active_ban(), bookings_made(days)
     return render_template("calendar.html", rooms=rooms, groups=groups, plan=plan, settings=settings, now=now,
-                           days=days, day=day, hours=hours, time=time, closes=closes, ban_end=ban_end, made=made,
+                           days=days, day=day, hours=hours, time=time, opens=opens, closes=closes,
+                           ban_end=ban_end, made=made,
                            can_book=has_booking_left(f"{day:%Y-%m-%d}", ban_end, made))

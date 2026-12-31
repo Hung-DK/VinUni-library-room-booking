@@ -35,6 +35,15 @@ BEGIN
     RETURN v_value;
 END$$
 
+-- When the library opens and closes on this day. WEEKDAY() is 5 on Saturday and 6 on Sunday.
+CREATE FUNCTION fn_open_time(p_day DATE) RETURNS TIME
+READS SQL DATA
+    RETURN CAST(fn_setting(IF(WEEKDAY(p_day) < 5, 'open_time', 'weekend_open_time')) AS TIME)$$
+
+CREATE FUNCTION fn_close_time(p_day DATE) RETURNS TIME
+READS SQL DATA
+    RETURN CAST(fn_setting(IF(WEEKDAY(p_day) < 5, 'close_time', 'weekend_close_time')) AS TIME)$$
+
 -- Start a transaction and lock every user it involves. Members are locked
 -- too, because the foreign keys to User would lock them later in any order.
 -- READ COMMITTED: checks made after waiting for a lock must see what the
@@ -76,8 +85,8 @@ BEGIN
     IF TIMESTAMPDIFF(MINUTE, p_start, p_end) > fn_setting('max_duration_minutes') THEN
         SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'The booking is longer than allowed';
     END IF;
-    IF TIME(p_start) < CAST(fn_setting('open_time') AS TIME)
-       OR TIME(p_end) > CAST(fn_setting('close_time') AS TIME) THEN
+    IF TIME(p_start) < fn_open_time(DATE(p_start))
+       OR TIME(p_end) > fn_close_time(DATE(p_start)) THEN
         SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'The booking is outside opening hours';
     END IF;
 END$$

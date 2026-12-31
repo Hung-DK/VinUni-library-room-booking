@@ -4,8 +4,8 @@
 {% block title %}Find a room{% endblock %}
 {% block content %}
 <h1 class="mb-1">Find a room</h1>
-<p class="muted">Up to {{ settings.max_advance_days }} days ahead, {{ settings.open_time }} to
-  {{ settings.close_time }}, at most {{ settings.max_duration_minutes }} minutes</p>
+<p class="muted">Up to {{ settings.max_advance_days }} days ahead, at most {{ settings.max_duration_minutes }} minutes.
+  Open {{ parts.opening_hours(settings) }}.</p>
 
 <form id="search" action="#results">
   <div class="search-bar">

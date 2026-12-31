@@ -42,11 +42,11 @@
       {% if plan.past == 100 %}The library is closed for today. Please choose another day.
       {% elif time %}{{ groups['Free'] | length }} of {{ rooms | length }} rooms are free from
       {{ time.strftime('%H:%M') }} to {{ plan.chosen.end.strftime('%H:%M') }}.
-      {% else %}Open {{ settings.open_time }} to {{ settings.close_time }}.{% endif %}
+      {% else %}Open {{ opens.strftime('%H:%M') }} to {{ closes.strftime('%H:%M') }}.{% endif %}
       {# A booking may start at most max_advance_days times 24 hours from now, so the last day opens during today #}
       {% if for_librarian %}Tap a room to see its bookings.
       {% elif not can_book %}{# The message above says why #}
-      {% elif plan.later == 0 %}You can book this day from {{ settings.open_time }} today.
+      {% elif plan.later == 0 %}You can book this day from {{ opens.strftime('%H:%M') }} today.
       {% elif plan.later < 100 %}For now you can only book start times up to {{ now.strftime('%H:%M') }}
       on this day. Tomorrow the whole day is open.
       {% elif plan.past < 100 %}

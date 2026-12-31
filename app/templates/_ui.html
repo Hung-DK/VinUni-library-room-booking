@@ -54,7 +54,7 @@
   {% for left, hour in plan.hours %}<line class="hour" x1="{{ left }}%" x2="{{ left }}%" y2="100%"/>{% endfor %}
   {% for b in busy %}<rect class="busy{{ ' mine' if b.is_mine }}" x="{{ b.left }}%" width="{{ b.width }}%" height="100%"
     data-start="{{ b.minutes[0] }}" data-end="{{ b.minutes[1] }}"/>
-  {% if b.is_mine %}<text x="{{ (b.left + b.width / 2) | round(2) }}%" y="50%">You</text>{% endif %}{% endfor %}
+  {% if b.is_mine and b.width %}<text x="{{ (b.left + b.width / 2) | round(2) }}%" y="50%">You</text>{% endif %}{% endfor %}
   {% if plan.chosen %}<rect class="chosen" x="{{ plan.chosen.left }}%" width="{{ plan.chosen.width }}%" height="100%"/>{% endif %}
   {% if plan.now is not none %}<line class="now" x1="{{ plan.now }}%" x2="{{ plan.now }}%" y2="100%"/>{% endif %}
 </svg>

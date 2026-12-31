@@ -16,7 +16,7 @@ from app import ics
 from app.auth import check_role
 from app.db import query, user_message
 from app.rooms import (AMENITIES, bookable_days, bookings_made, day_plan, get_settings,
-                       mysql_now, to_minutes, week_plan)
+                       mysql_now, opening_hours, to_minutes, week_plan)
 
 bp = Blueprint("bookings", __name__)
 
@@ -54,8 +54,11 @@ def members_only():
 def form_choices(settings, now):
     """The dates and times a form offers. They follow the settings and
     MySQL's clock, so nothing changes here when a librarian changes a rule."""
+    # The lists are for every date: from the earliest opening to the latest closing time of the week
+    opens = min(settings["open_time"], settings["weekend_open_time"])
+    closes = max(settings["close_time"], settings["weekend_close_time"])
     times = [f"{minute // 60:02}:{minute % 60:02}" for minute in
-             range(to_minutes(settings["open_time"]), to_minutes(settings["close_time"]) + 1, 15)]
+             range(to_minutes(opens), to_minutes(closes) + 1, 15)]
     last_day = now + timedelta(days=int(settings["max_advance_days"]))
     longest = int(settings["max_duration_minutes"])
     return {"times": times, "now": now, "first_date": f"{now:%Y-%m-%d}",
@@ -66,14 +69,16 @@ def form_choices(settings, now):
             "steps": min(longest, 60) // 15}
 
 
-def next_hour(choices):
+def next_hour(choices, settings):
     """Suggest the next possible start today, or tomorrow morning, for one hour."""
-    times, now = choices["times"], choices["now"]
-    later_today = [time for time in times[:-1] if time > f"{now:%H:%M}"]
-    date = now if later_today else now + timedelta(days=1)
-    start = later_today[0] if later_today else times[0]
-    end = times[min(times.index(start) + choices["steps"], len(times) - 1)]
-    return {"date": f"{date:%Y-%m-%d}", "start": start, "end": end}
+    now = choices["now"]
+    next_quarter = now - timedelta(minutes=now.minute % 15, seconds=now.second) + QUARTER
+    opens, closes = opening_hours(now, settings)
+    start = max(opens, next_quarter)
+    if start >= closes:         # tomorrow can have other hours than today
+        start, closes = opening_hours(now + DAY, settings)
+    end = min(start + choices["steps"] * QUARTER, closes)
+    return {"date": f"{start:%Y-%m-%d}", "start": f"{start:%H:%M}", "end": f"{end:%H:%M}"}
 
 
 def in_the_way(block, start, end):
@@ -87,7 +92,8 @@ def in_the_way(block, start, end):
 def first_free_hour(week, choices, date=None):
     """Suggest the first hour in which this room is free and the user has no other
     booking, on this date if there is one. None if there is no such hour."""
-    times, steps = choices["times"], choices["steps"]
+    times = [time for time in choices["times"] if week["opens"] <= to_minutes(time) <= week["closes"]]
+    steps = choices["steps"]
     for day in week["days"]:
         if date and date != f"{day['date']:%Y-%m-%d}":
             continue
@@ -195,7 +201,7 @@ def nearest_times(*wanted):
 def search():
     settings, now = get_settings(), mysql_now()
     choices = form_choices(settings, now)
-    values = request.args if "date" in request.args else next_hour(choices)
+    values = request.args if "date" in request.args else next_hour(choices, settings)
     amenity_ids = request.args.getlist("amenity", type=int)
     sort = request.args.get("sort")
     if sort not in SORT_COLUMNS:
@@ -281,7 +287,7 @@ def show_booking_form(title, values, booking=None, back_url=None, problem=None):
     is_chosen = (room and not booking and all(values.get(name) for name in ("date", "start", "end"))
                  and problem == people_problem)
     # The suggested time only counts where the link or form did not fill in something
-    values = {**(suggestion or next_hour(choices)), **values.to_dict()}
+    values = {**(suggestion or next_hour(choices, settings)), **values.to_dict()}
     return render_template("bookings/form.html", title=title, values=values, rooms=rooms, room=room,
                            week=week, settings=settings, choices=choices, booking=booking, back_url=back_url,
                            people=booked_with_before(), ban_end=active_ban(), made=made, problem=problem,

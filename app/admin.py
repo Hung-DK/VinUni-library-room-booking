@@ -46,7 +46,7 @@ NUMBER_SETTINGS = {
     "ban_window_days": (1, 365, 1),
     "ban_days": (1, 365, 1),
 }
-TIME_SETTINGS = ("open_time", "close_time")
+TIME_SETTINGS = ("open_time", "close_time", "weekend_open_time", "weekend_close_time")
 
 
 @bp.before_request
@@ -447,6 +447,8 @@ def setting_problems(values, names):
     if not problems:
         if values["open_time"] >= values["close_time"]:
             problems.append("The library must open before it closes.")
+        if values["weekend_open_time"] >= values["weekend_close_time"]:
+            problems.append("On Saturday and Sunday too, the library must open before it closes.")
         if int(values["max_bookings_per_week"]) < int(values["max_bookings_per_day"]):
             problems.append("The weekly limit cannot be lower than the daily limit.")
     return problems

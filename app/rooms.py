@@ -42,9 +42,8 @@ def minutes_of(moment):
     return moment.hour * 60 + moment.minute
 
 
-def percent(minute, settings):
+def percent(minute, opens, closes):
     """Where this minute is on the way from opening time (0) to closing time (100)."""
-    opens, closes = to_minutes(settings["open_time"]), to_minutes(settings["close_time"])
     return round(100 * (minute - opens) / max(closes - opens, 1), 2)
 
 
@@ -52,10 +51,17 @@ def mysql_now():
     return query("SELECT NOW() AS now")[0]["now"]
 
 
+def hours_of(weekday, settings):
+    """When the library opens and closes on this weekday (0 is Monday), in minutes since
+    midnight. In MySQL, fn_open_time and fn_close_time do the same."""
+    keys = ("open_time", "close_time") if weekday < 5 else ("weekend_open_time", "weekend_close_time")
+    return [to_minutes(settings[key]) for key in keys]
+
+
 def opening_hours(day, settings):
     """When the library opens and closes on this day, as two datetimes."""
     midnight = day.replace(hour=0, minute=0, second=0)
-    return [midnight + timedelta(minutes=to_minutes(settings[key])) for key in ("open_time", "close_time")]
+    return [midnight + timedelta(minutes=minute) for minute in hours_of(day.weekday(), settings)]
 
 
 def bookable_days(settings, now):
@@ -66,10 +72,11 @@ def bookable_days(settings, now):
                     for number in range(1, int(settings["max_advance_days"]) + 1)]
 
 
-def bar_block(start, end, settings):
-    """A part of a day bar, for example one booking."""
-    left = percent(minutes_of(start), settings)
-    return {"left": left, "width": round(percent(minutes_of(end), settings) - left, 2),
+def bar_block(start, end, opens, closes):
+    """A part of a day bar, for example one booking. If the opening hours have changed since
+    then, a part of it can be outside of the bar. That part is cut off."""
+    left, right = [min(max(percent(minutes_of(moment), opens, closes), 0), 100) for moment in (start, end)]
+    return {"left": left, "width": round(right - left, 2),
             "start": start, "end": end, "minutes": (minutes_of(start), minutes_of(end))}
 
 
@@ -85,23 +92,23 @@ def day_plan(day, settings, now, chosen=None, hour_step=2):
                  "WHERE b.start_time >= %s AND b.start_time < %s "
                  "AND b.status IN ('Confirmed', 'CheckedIn') ORDER BY b.start_time",
                  (user_id, user_id, first, first + timedelta(days=1)))
+    opens, closes = hours_of(day.weekday(), settings)
     busy = {}      # room_id -> its bookings on this day, in order
     for row in rows:
-        block = bar_block(row["start_time"], row["end_time"], settings)
+        block = bar_block(row["start_time"], row["end_time"], opens, closes)
         busy.setdefault(row["room_id"], []).append({**block, "is_mine": row["is_mine"]})
 
-    opens, closes = to_minutes(settings["open_time"]), to_minutes(settings["close_time"])
     is_today = now.date() == day.date()
     is_last = (now + timedelta(days=int(settings["max_advance_days"]))).date() == day.date()
-    clock = percent(minutes_of(now), settings)
+    clock = percent(minutes_of(now), opens, closes)
     inside = min(max(clock, 0), 100)      # before the library opens 0, after it closes 100
     return {"busy": busy, "has_mine": any(row["is_mine"] for row in rows),
             "opens": opens, "closes": closes, "minute": minutes_of(now),
-            "chosen": bar_block(*chosen, settings) if chosen else None,
+            "chosen": bar_block(*chosen, opens, closes) if chosen else None,
             "now": clock if is_today and opens <= minutes_of(now) < closes else None,
             "past": inside if is_today else 0,          # everything before this is over
             "later": inside if is_last else 100,        # nothing can start after this yet
-            "hours": [(percent(60 * hour, settings), hour) for hour in range(0, 24, hour_step)
+            "hours": [(percent(60 * hour, opens, closes), hour) for hour in range(0, 24, hour_step)
                       if opens <= 60 * hour < closes]}
 
 
@@ -140,21 +147,22 @@ def bookings_made(days, leave_out=0):
 def week_plan(room_id, settings, now, made, leave_out=0):
     """The calendar of one room: one column for every day that can be booked.
 
-    A column goes from opening time (0%, at the top) to closing time (100%).
-    made is what bookings_made() returns for these days. leave_out is the
-    booking that is being changed: its own time is free for it.
+    All columns go from the earliest opening time of these days (0%, at the top) to the
+    latest closing time (100%). made is what bookings_made() returns for these days.
+    leave_out is the booking that is being changed: its own time is free for it.
     """
-    opens, closes = to_minutes(settings["open_time"]), to_minutes(settings["close_time"])
+    first = now.replace(hour=0, minute=0, second=0)
+    days = [{"date": day, "hours": opening_hours(day, settings), "blocks": []}
+            for day in bookable_days(settings, now)]
+    opens = min(minutes_of(day["hours"][0]) for day in days)
+    closes = max(minutes_of(day["hours"][1]) for day in days)
 
     def block(kind, start, end, text):
         """A coloured part of a day. kind is its CSS class; start and end are
         minutes since midnight."""
-        top = percent(start, settings)
+        top = percent(start, opens, closes)
         return {"kind": kind, "start": start, "end": end, "text": text,
-                "top": top, "height": round(percent(end, settings) - top, 2)}
-
-    first = now.replace(hour=0, minute=0, second=0)
-    days = [{"date": day, "blocks": []} for day in bookable_days(settings, now)]
+                "top": top, "height": round(percent(end, opens, closes) - top, 2)}
 
     # A closed room is only shown if someone edits a booking that was made before
     if query("SELECT status FROM Room WHERE room_id = %s", (room_id,))[0]["status"] != "Active":
@@ -167,6 +175,13 @@ def week_plan(room_id, settings, now, made, leave_out=0):
         if limits["day_full"] or limits["week_full"]:
             text = f"You have used all your bookings for this {'week' if limits['week_full'] else 'day'}"
             day["blocks"].append(block("limit", opens, closes, text))
+
+    # On some days the library opens later or closes earlier, for example on a Saturday
+    for day in days:
+        day_opens, day_closes = [minutes_of(moment) for moment in day["hours"]]
+        for start, end in ((opens, day_opens), (day_closes, closes)):
+            if start < end:
+                day["blocks"].append(block("closed", start, end, "The library is closed at this time"))
 
     # A booking can start between now and the same time on the last day. "later"
     # is about the start only: a booking may begin before it and end inside it.
@@ -194,8 +209,8 @@ def week_plan(room_id, settings, now, made, leave_out=0):
             block(kind, minutes_of(start), minutes_of(end), text))
 
     return {"days": days, "opens": opens, "closes": closes,
-            "now": percent(minute, settings) if opens <= minute < closes else None,
-            "hours": [(percent(60 * hour, settings), f"{hour}:00") for hour in range(25)
+            "now": percent(minute, opens, closes) if opens <= minute < closes else None,
+            "hours": [(percent(60 * hour, opens, closes), f"{hour}:00") for hour in range(25)
                       if opens <= 60 * hour <= closes]}
 
 

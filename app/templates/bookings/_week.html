@@ -13,9 +13,11 @@
     {# The date is crossed out if the user has no booking left on this day #}
     <div class="week-name{{ ' no-booking-left' if 'limit' in day.blocks | map(attribute='kind') }}" aria-hidden="true">
       {{ day.date.strftime('%a') }} <strong>{{ day.date.day }}</strong></div>
+    {# The label has the opening hours of this day instead of the closed parts #}
     <svg class="day-bar week-bar" role="img" data-date="{{ day.date.strftime('%Y-%m-%d') }}"
          data-name="{{ day.date.strftime('%A %d %B') }}" aria-label="
-         {{- day.date.strftime('%A %d %B') }}: {{ day.blocks | map(attribute='text') | join(', ') or 'No bookings' }}">
+         {{- day.date.strftime('%A %d %B') }}, open {{ day.hours[0].strftime('%H:%M') }} to {{ day.hours[1].strftime('%H:%M: ') }}
+         {{- day.blocks | rejectattr('kind', 'eq', 'closed') | map(attribute='text') | join(', ') or 'No bookings' }}">
       {% for top, name in week.hours %}<line class="hour" x2="100%" y1="{{ top }}%" y2="{{ top }}%"/>{% endfor %}
       {% for block in day.blocks %}
       <rect class="{{ block.kind }}" y="{{ block.top }}%" width="100%" height="{{ block.height }}%"

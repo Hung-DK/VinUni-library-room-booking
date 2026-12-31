@@ -33,7 +33,8 @@ DAYS_PAST = 60                # history, for reports
 DAYS_FUTURE = 7               # upcoming bookings (the advance-booking window)
 
 # Booking rules: keep these equal to the System_Setting defaults in schema.sql
-OPEN_HOUR, CLOSE_HOUR = 8, 21
+OPEN_HOUR, CLOSE_HOUR = 8, 21                   # Monday to Friday
+WEEKEND_OPEN_HOUR, WEEKEND_CLOSE_HOUR = 9, 17
 MAX_DURATION_MIN = 120
 MAX_BOOKINGS_PER_DAY = 2
 MAX_BOOKINGS_PER_WEEK = 4     # Monday to Sunday
@@ -192,8 +193,9 @@ def make_room_amenities(rooms):
 def room_timeline(rng, room, day, day_factor):
     """Walk one room's day from opening to closing. Bookings are placed one
     after another, so they can never overlap."""
-    t = day.replace(hour=OPEN_HOUR)
-    close = day.replace(hour=CLOSE_HOUR)
+    is_weekend = day.weekday() >= 5
+    t = day.replace(hour=WEEKEND_OPEN_HOUR if is_weekend else OPEN_HOUR)
+    close = day.replace(hour=WEEKEND_CLOSE_HOUR if is_weekend else CLOSE_HOUR)
     slots = []
     while t < close:
         p = BASE_START_PROB * HOUR_WEIGHT[t.hour] * day_factor * room["popularity"]

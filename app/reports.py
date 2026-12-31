@@ -10,7 +10,7 @@ from flask import Blueprint, render_template, request
 
 from app.auth import check_role
 from app.db import query
-from app.rooms import get_settings, mysql_now, to_minutes
+from app.rooms import get_settings, hours_of, mysql_now
 
 bp = Blueprint("reports", __name__, url_prefix="/admin/reports")
 
@@ -57,11 +57,17 @@ def percent(part, whole):
     return float(100 * part / whole) if whole else 0
 
 
-def read_days(first, last, open_minutes):
+def minutes_open(day, rooms):
+    """How many minutes can be booked on this day? rooms is one row of vw_room_open_minutes,
+    or the sum of several rows."""
+    return rooms["open_minutes" if day["usage_date"].weekday() < 5 else "weekend_open_minutes"]
+
+
+def read_days(first, last, active):
     """One row per day. A day without any booking is not in the view, so it gets zeros.
 
-    The used minutes are only those in active rooms, because open_minutes is also
-    about active rooms. The other numbers are about all bookings.
+    active has the open minutes of all active rooms together. So the used minutes are
+    also only those in active rooms. The other numbers are about all bookings.
     """
     rows = {row["usage_date"]: row for row in report("""
         SELECT u.usage_date, SUM(u.total_bookings) AS bookings, SUM(u.used_bookings) AS used,
@@ -74,15 +80,17 @@ def read_days(first, last, open_minutes):
     dates = [first + timedelta(days=number) for number in range((last - first).days + 1)]
     days = [{"usage_date": day, **rows.get(day, nothing)} for day in dates]
     for day in days:
-        day["occupancy"] = percent(day["used_minutes"], open_minutes)
+        day["open_minutes"] = minutes_open(day, active)
+        day["occupancy"] = percent(day["used_minutes"], day["open_minutes"])
     return days
 
 
-def add_up(days, open_minutes):
+def add_up(days):
     """The four main numbers for a list of days."""
     bookings = sum(day["bookings"] for day in days)
     return {"bookings": bookings,
-            "occupancy": percent(sum(day["used_minutes"] for day in days), open_minutes * len(days)),
+            "occupancy": percent(sum(day["used_minutes"] for day in days),
+                                 sum(day["open_minutes"] for day in days)),
             "no_show_rate": percent(sum(day["no_shows"] for day in days), bookings),
             "cancel_rate": percent(sum(day["cancelled"] for day in days), bookings)}
 
@@ -90,22 +98,24 @@ def add_up(days, open_minutes):
 def read_hours(days, rooms):
     """How busy is each hour of the week? {hour: [Monday, ..., Sunday]} in percent.
 
-    100 means that all active rooms were used during the whole hour. A weekday
-    that is not in the period gets None instead of a number.
+    100 means that all active rooms were used during the whole hour. There is None instead
+    of a number if the library is closed, or if this weekday is not in the period.
     """
     used = {(row["weekday"], row["hour_of_day"]): row["used_minutes"] for row in report("""
         SELECT WEEKDAY(usage_date) AS weekday, hour_of_day, SUM(used_minutes) AS used_minutes
         FROM vw_hourly_usage WHERE usage_date BETWEEN %s AND %s
         GROUP BY weekday, hour_of_day""", (days[0]["usage_date"], days[-1]["usage_date"]))}
     settings = get_settings()
-    opens, closes = to_minutes(settings["open_time"]), to_minutes(settings["close_time"])
+    week = [hours_of(weekday, settings) for weekday in range(7)]
+    first, last = min(opens for opens, _ in week), max(closes for _, closes in week)
     weekdays = [day["usage_date"].weekday() for day in days]
     hours = {}
-    for hour in range(opens // 60, (closes + 59) // 60):      # until 21:00 and until 20:15 both end with hour 20
+    for hour in range(first // 60, (last + 59) // 60):      # until 21:00 and until 20:15 both end with hour 20
         hours[hour] = []
-        for weekday in range(7):
+        for weekday, (opens, closes) in enumerate(week):
             minutes = 60 * rooms * weekdays.count(weekday)      # for example of all Mondays from 8:00 to 9:00
-            hours[hour].append(percent(used.get((weekday, hour), 0), minutes) if minutes else None)
+            is_open = opens < 60 * hour + 60 and closes > 60 * hour
+            hours[hour].append(percent(used.get((weekday, hour), 0), minutes) if minutes and is_open else None)
     return hours
 
 
@@ -123,7 +133,7 @@ def read_rooms(days):
     """The active rooms, the most used first. A room that is not active any more
     is in the list only if it had bookings in this period."""
     rooms = report("""
-        SELECT r.room_name, r.open_minutes,
+        SELECT r.room_name, r.open_minutes, r.weekend_open_minutes,
                COALESCE(SUM(u.total_bookings), 0) AS bookings,
                COALESCE(SUM(u.no_shows), 0) AS no_shows,
                COALESCE(SUM(u.used_minutes), 0) AS used_minutes,
@@ -131,10 +141,10 @@ def read_rooms(days):
         FROM vw_room_open_minutes r
         LEFT JOIN vw_daily_room_usage u ON u.room_id = r.room_id AND u.usage_date BETWEEN %s AND %s
         WHERE r.status = 'Active' OR u.room_id IS NOT NULL
-        GROUP BY r.room_id, r.room_name, r.open_minutes
+        GROUP BY r.room_id, r.room_name, r.open_minutes, r.weekend_open_minutes
         ORDER BY place, r.room_name""", (days[0]["usage_date"], days[-1]["usage_date"]))
     for room in rooms:
-        room["occupancy"] = percent(room["used_minutes"], room["open_minutes"] * len(days))
+        room["occupancy"] = percent(room["used_minutes"], sum(minutes_open(day, room) for day in days))
     return rooms
 
 
@@ -168,23 +178,23 @@ def index():
     first, last = read_period(today, earliest)
 
     # The active rooms, and the minutes in one day in which they can be booked together
-    active = report("SELECT COUNT(*) AS rooms, COALESCE(SUM(open_minutes), 0) AS open_minutes "
+    active = report("SELECT COUNT(*) AS rooms, COALESCE(SUM(open_minutes), 0) AS open_minutes, "
+                    "COALESCE(SUM(weekend_open_minutes), 0) AS weekend_open_minutes "
                     "FROM vw_room_open_minutes WHERE status = 'Active'")[0]
-    open_minutes = active["open_minutes"]
-    days = read_days(first, last, open_minutes)
+    days = read_days(first, last, active)
     hours = read_hours(days, active["rooms"])
 
     # The same number of days just before, to compare with
     length = timedelta(days=len(days))
     before = None
     if first - length >= earliest:
-        before = add_up(read_days(first - length, last - length, open_minutes), open_minutes)
+        before = add_up(read_days(first - length, last - length, active))
 
     yesterday = today - timedelta(days=1)
     presets = {f"Last {number} days": yesterday - timedelta(days=number - 1) for number in (7, 30, 90)}
     return render_template("reports.html", today=today, yesterday=yesterday, earliest=earliest,
                            first=first, last=last, presets=presets, days=days,
-                           totals=add_up(days, open_minutes), before=before,
+                           totals=add_up(days), before=before,
                            hours=hours, weekdays=WEEKDAYS, busiest=find_busiest(hours),
                            rooms=read_rooms(days),
                            # The rest of the page is about all time, not about the chosen period

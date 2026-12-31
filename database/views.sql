@@ -40,7 +40,10 @@ LEFT JOIN Booking b
                     WHERE setting_key = 'noshow_grace_minutes') MINUTE))
 WHERE r.status = 'Active';
 
--- Bookings, no-shows and occupancy for each room and day.
+-- Bookings, no-shows and occupancy for each room and day. All bookings of one group are
+-- on the same day, so ANY_VALUE can take the weekday from any of them. The library opens
+-- before it closes, so MAX - MIN is how long it is open. These two subqueries run only
+-- once: calling fn_open_time and fn_close_time for every row would be slow.
 CREATE VIEW vw_daily_room_usage AS
 SELECT DATE(b.start_time) AS usage_date,
        r.room_id, r.room_name,
@@ -52,23 +55,29 @@ SELECT DATE(b.start_time) AS usage_date,
               TIMESTAMPDIFF(MINUTE, b.start_time, b.end_time), 0)) AS used_minutes,
        ROUND(100 * SUM(IF(b.status IN ('CheckedIn', 'Completed'),
               TIMESTAMPDIFF(MINUTE, b.start_time, b.end_time), 0))
-             / (SELECT TIMESTAMPDIFF(MINUTE,
-                         MAX(IF(setting_key = 'open_time',
-                             CAST(CONCAT('2000-01-01 ', setting_value) AS DATETIME), NULL)),
-                         MAX(IF(setting_key = 'close_time',
-                             CAST(CONCAT('2000-01-01 ', setting_value) AS DATETIME), NULL)))
-                FROM System_Setting), 1) AS occupancy_pct
+             / IF(ANY_VALUE(WEEKDAY(b.start_time)) < 5,
+                  (SELECT TIME_TO_SEC(TIMEDIFF(MAX(setting_value), MIN(setting_value))) DIV 60
+                   FROM System_Setting WHERE setting_key IN ('open_time', 'close_time')),
+                  (SELECT TIME_TO_SEC(TIMEDIFF(MAX(setting_value), MIN(setting_value))) DIV 60
+                   FROM System_Setting WHERE setting_key IN ('weekend_open_time', 'weekend_close_time'))),
+             1) AS occupancy_pct
 FROM Booking b
 JOIN Room r ON r.room_id = b.room_id
 GROUP BY DATE(b.start_time), r.room_id, r.room_name;
 
--- Every room, and how many minutes a day it can be booked: 0 if it is
--- inactive. The reports page compares the used minutes with this.
+-- Every room, and how many minutes it can be booked on one day from Monday to Friday,
+-- and on a Saturday or Sunday: 0 if it is inactive. The reports page compares the used
+-- minutes with this.
 CREATE VIEW vw_room_open_minutes AS
 SELECT room_id, room_name, status,
        IF(status = 'Active',
-          TIME_TO_SEC(TIMEDIFF(fn_setting('close_time'), fn_setting('open_time'))) DIV 60,
-          0) AS open_minutes
+          (SELECT TIME_TO_SEC(TIMEDIFF(MAX(setting_value), MIN(setting_value))) DIV 60
+           FROM System_Setting WHERE setting_key IN ('open_time', 'close_time')),
+          0) AS open_minutes,
+       IF(status = 'Active',
+          (SELECT TIME_TO_SEC(TIMEDIFF(MAX(setting_value), MIN(setting_value))) DIV 60
+           FROM System_Setting WHERE setting_key IN ('weekend_open_time', 'weekend_close_time')),
+          0) AS weekend_open_minutes
 FROM Room;
 
 -- Minutes of use of the active rooms in each hour of the day, for the
