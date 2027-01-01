@@ -1,125 +1,77 @@
 # Test results
 
 The tests check the 17 booking rules, what happens at the same time, the rights of each MySQL account, and the web pages.
-All numbers here come from the runs described below.
-
-| | |
-|---|---|
-| Date | 30 December 2026, 12:22 (Vietnam time) |
-| Computer | MacBook Air with Apple M1, 8 cores, 8 GB, macOS 27.3 |
-| Versions | MySQL 26.7.0, Python 3.13.5, Flask 3.1.3, mysql-connector-python 26.10.0, pytest 9.2.0 |
-| Code | Commit `b710f17` |
-| Database | `library_test`, rebuilt with new sample data just before the first run |
+The first part has the newest run. Older runs are in a short table below it.
 
 ## Result
 
-| Run | Passed | Failed | Skipped | Time |
-|---|---|---|---|---|
-| All tests, first run | 434 | 0 | 0 | 77 seconds |
-| All tests, second run, on the same database | 434 | 0 | 0 | 74 seconds |
+**All 521 tests passed.**
 
-Before the first run, `check_seed.sql` made 16 checks of the sample data and found 0 problems.
-Before `tests/test_rules.py` was added, there were 393 tests: 393 passed, 0 failed, 0 skipped.
+| | |
+|---|---|
+| Date | 1 January 2027, 13:49 (Vietnam time) |
+| Computer | ASUS Vivobook with Intel Core i7-13620H, 10 cores, 16 GB, Windows 11 |
+| Versions | MySQL 26.7.0, Python 3.14.0, Flask 3.1.3, mysql-connector-python 26.10.0, pytest 9.2.0 |
+| Code | Commit `0bf04b2` |
+| Database | `library_test`, rebuilt with new sample data just before the run |
+
+| Check | Result |
+|---|---|
+| All tests | 521 passed, 0 failed, 0 skipped, in 80 seconds |
+| Sample data (`check_seed.sql`) | 16 checks, 0 problems |
+| Rights of the MySQL accounts (`check_security.py`) | 46 of 46 passed |
 
 | File | Tests | What it checks |
 |---|---|---|
-| `test_admin.py` | 62 | Librarian pages: bookings, rooms, amenities, users, settings |
-| `test_auth.py` | 67 | Registration, login, who may open a page |
+| `test_admin.py` | 78 | Librarian pages: bookings, status, rooms, amenities, users, settings |
+| `test_auth.py` | 87 | Registration, login, passwords, who may open a page |
 | `test_booking_cards.py` | 27 | Check-in times, calendar file, "Book again" |
-| `test_bookings.py` | 65 | Search, book, edit, cancel, check in, check out |
-| `test_calendar.py` | 28 | Week calendar of one room |
-| `test_day_calendar.py` | 46 | Calendar of all rooms |
+| `test_bookings.py` | 70 | Search, book, edit, cancel, leave, check in, check out |
+| `test_calendar.py` | 46 | Week calendar of one room |
+| `test_day_calendar.py` | 47 | Calendar of all rooms |
 | `test_limits.py` | 28 | Bookings per day and per week |
 | `test_nearest_times.py` | 11 | Other times if a search finds nothing |
 | `test_people.py` | 11 | People you booked with before |
-| `test_reports.py` | 31 | Every number on the reports page |
+| `test_reports.py` | 34 | Every number on the reports page |
 | `test_rooms.py` | 17 | Rooms, home page, day bars |
-| `test_rules.py` | 41 | The rules in the database itself (new) |
+| `test_rules.py` | 65 | The rules in the database itself |
 
-### On Windows
+### Earlier runs
 
-The runs above were on a Mac. One day later, all tests also passed on a Windows computer.
+The number of tests grew with the app. No test failed in any of these runs.
 
-| | |
-|---|---|
-| Date | 31 December 2026 |
-| Computer | ASUS Vivobook with Intel Core i7-13620H, 10 cores, 16 GB, Windows 11 |
-| Versions | MySQL 26.7.0, Python 3.14.0, Flask 3.1.3, mysql-connector-python 26.10.0, pytest 9.2.0 |
-| Code | Commit `81ce749` |
-| Database | `library_test`, rebuilt with new sample data before the run |
-
-| Run | Passed | Failed | Skipped | Time |
+| Date | Computer | Commit | Passed | What was new |
 |---|---|---|---|---|
-| All tests, one run | 439 | 0 | 0 | 58 seconds |
+| 30 December, 12:22 | Mac | `b710f17` | 434 of 434, twice on the same database | `test_rules.py` |
+| 31 December | Windows | `81ce749` | 439 of 439 | The [online version](online.md) |
+| 31 December, 15:43 | Mac | `f4455a4` | 502 of 502 | [Our strict review](report-notes.md#our-own-strict-review-31-dec-2026) |
+| 31 December | Mac | | 503 of 503, and again with the clock set to each of the next six days | A test for a gap that we found with [deliberate bugs](#do-the-tests-notice-mistakes) |
+| 31 December, 23:07 | Windows | | 503 of 504, and 1 skipped | A test for two `UNIQUE` keys |
+| 1 January, 0:32 | Windows | `16ae2cb` | 504 of 504 | Nothing. The test that was skipped cannot run after 23:00 |
 
-There are 5 more tests than on the Mac. They are in `test_auth.py` and were added with the [online version](online.md).
-`check_seed.sql` found 0 problems in its 16 checks, and `check_security.py` passed 37 of 37.
+"Mac" is a MacBook Air with Apple M1, 8 cores and 8 GB. "Windows" is the computer above.
 
-### After our strict review
-
-On 31 December we [changed many things](report-notes.md#our-own-strict-review-31-dec-2026) and added 64 tests.
-
-| | |
-|---|---|
-| Date | 31 December 2026, 15:43 (Vietnam time) |
-| Computer | MacBook Air with Apple M1, 8 cores, 8 GB, macOS 27.2.1 |
-| Versions | MySQL 26.7.0, Python 3.14.2, Flask 3.1.3, mysql-connector-python 26.10.0, pytest 9.2.0 |
-| Code | Commit `f4455a4` |
-| Database | `library_test`, rebuilt with new sample data before the run |
-
-| Run | Passed | Failed | Skipped | Time |
-|---|---|---|---|---|
-| All tests, one run | 502 | 0 | 0 | 65 seconds |
-| With one more test, for a gap that we found with [deliberate bugs](#do-the-tests-notice-mistakes) | 503 | 0 | 0 | |
-| The same with a changed clock, once for each of the next six days (Friday to Wednesday) | 503 each | 0 | 0 | |
-
-`check_seed.sql` found 0 problems in its 16 checks, and `check_security.py` passed 45 of 45.
-
-| File | Tests | New since the morning |
-|---|---|---|
-| `test_admin.py` | 74 | New password from a librarian, the log of users and settings, weekend hours |
-| `test_auth.py` | 87 | Pause after 5 wrong passwords, end of a login, own new password, free rooms on the login page |
-| `test_booking_cards.py` | 27 | |
-| `test_bookings.py` | 70 | Leaving a booking, the short form, moving a booking that starts soon |
-| `test_calendar.py` | 46 | Weekend hours |
-| `test_day_calendar.py` | 47 | Weekend hours |
-| `test_limits.py` | 28 | |
-| `test_nearest_times.py` | 11 | |
-| `test_people.py` | 11 | |
-| `test_reports.py` | 34 | Weekend hours |
-| `test_rooms.py` | 17 | |
-| `test_rules.py` | 51 | The new parts of the rules 8, 14 and 17, the log of bookings |
-
-### One more test, for two UNIQUE keys
-
-Late on 31 December we added `test_only_one_check_in_and_one_penalty_per_booking` to `test_rules.py`, which now has 52 tests. It inserts a second check-in and a second penalty for the same booking directly, without the procedures. MySQL refuses both with error 1062. We also removed each key from `library_test`, one at a time: without its key, the test failed both times.
-
-The run was on the Windows computer at 23:07, with new sample data: 503 of the 504 tests passed, 0 failed and 1 skipped itself. That one, `test_home_offers_the_next_free_times`, cannot run after 23:00. `check_seed.sql` found 0 problems in its 16 checks, and `check_security.py` passed 45 of 45.
+**The two `UNIQUE` keys.** `test_only_one_check_in_and_one_penalty_per_booking` inserts a second check-in and a second penalty for the same booking directly, without the procedures. MySQL refuses both with error 1062. We also removed each key from `library_test`, one at a time: without its key, the test failed both times.
 
 ## Run the tests
 
-Copy `.env` to `test.env` and change `DB_NAME` to `library_test`. The first two commands make new sample data, because old data contains bookings that are over. `reset_db.sh` **deletes** and rebuilds `library_test`.
-
-Git Bash on Windows:
+You need the app and its `.env` first: see "Run the App" in the [main README](../README.md). Run this in Git Bash from the repository root. `reset_db.sh` **deletes** and rebuilds `library_test`.
 
 ```bash
+sed 's/^DB_NAME=.*/DB_NAME=library_test/' .env > test.env
 .venv/Scripts/python database/generate_seed.py
 ENV_FILE=test.env ./database/reset_db.sh
 git restore database/seed.sql
 .venv/Scripts/python -m pytest
+ENV_FILE=test.env .venv/Scripts/python database/check_security.py
 ```
 
-macOS:
+On macOS, write `.venv/bin/python` instead of `.venv/Scripts/python`.
 
-```bash
-export PATH="/usr/local/mysql/bin:$PATH"
-.venv/bin/python database/generate_seed.py
-ENV_FILE=test.env bash database/reset_db.sh
-git restore database/seed.sql
-.venv/bin/python -m pytest
-```
-
-To run only the rules (about 2 seconds), add `tests/test_rules.py`. The tests refuse to run on the database in `.env`.
+- The second line makes new sample data, because old data contains bookings that are over. The fourth line restores our file.
+- If `mysql` is not found, add its folder to `PATH` as in step 1 of the README.
+- To run only the rules, add `tests/test_rules.py` after `pytest`.
+- The tests refuse to run on the database in `.env`.
 
 ## The 17 rules
 
@@ -153,6 +105,19 @@ Tests without a file name are in `test_rules.py`.
 | Old penalties do not count again after a ban, or after a librarian lifted it | `test_penalties_from_before_the_end_of_a_ban_do_not_count` |
 | Only a librarian can lift a ban, and the user can then book | `test_lift_a_ban`, `test_database_refuses_a_ban_lifted_by_a_student` (`test_admin.py`) |
 
+## A librarian corrects the status
+
+If a status is wrong, for example because a group forgot to check in, a librarian can correct it with `sp_set_booking_status`.
+
+| What we check | Test |
+|---|---|
+| Only the statuses that make sense at that moment are possible, for example No-show only from 10 minutes after the start | `test_possible_statuses`: 9 situations |
+| No-show gives the creator a penalty, and every other status takes it back. The check-in changes too, and the log has the name of the librarian | `test_librarian_corrects_a_no_show` |
+| A status that is not possible, or a user who is not a librarian, changes nothing | `test_status_that_is_not_possible_changes_nothing` |
+| A cancelled booking comes back only if nobody else has the room | `test_cancelled_booking_comes_back_only_if_the_room_is_free` |
+| A booking that comes back must follow the daily limit again | `test_restored_booking_follows_the_limits` |
+| The page offers only the possible statuses, and a student gets a 403 | `test_librarian_changes_the_status` (`test_admin.py`) |
+
 ## At the same time
 
 | Situation | Result | Test |
@@ -164,7 +129,7 @@ Tests without a file name are in `test_rules.py`.
 
 ## Security
 
-- `test_mysql_accounts_have_only_their_rights` runs `check_security.py`: 45 of 45 checks passed (37 of 37 before `Admin_Log` and the new passwords).
+- `test_mysql_accounts_have_only_their_rights` runs `check_security.py`: 46 of 46 checks passed. The newest one: the account for students cannot change the status of a booking.
 - After 5 wrong passwords a user has to wait, and nobody sees who is registered: `test_after_five_wrong_passwords_a_user_has_to_wait`, `test_waiting_does_not_show_who_is_registered` (`test_auth.py`).
 - A login ends after 12 hours, also with a copied cookie: `test_a_login_ends_after_twelve_hours` (`test_auth.py`).
 - Only a librarian can give somebody else a new password: `test_new_passwords_only_by_librarians_and_not_for_themselves` (`test_admin.py`).
@@ -209,6 +174,8 @@ A test that can never fail proves nothing. So we put 22 bugs into `library_test`
 
 **Again on 31 December.** We put 19 bugs into the new parts, one at a time, for example "the pause comes only after 6 wrong passwords" or "a Saturday has the hours of a weekday". The first time, 16 were caught. One of the other three was no real bug: a second lock gave the same result. The other two were gaps: nobody tested leaving a booking that has begun while nobody has checked in, and a login cookie without a time. Now all 19 are caught.
 
+The correction of a status is newer than these experiments. It has its own tests, but we have not put bugs into it.
+
 ## Do the tests depend on the time or the order?
 
 These checks were made with `test_rules.py` only:
@@ -218,7 +185,7 @@ These checks were made with `test_rules.py` only:
 
 On 31 December, all 503 tests passed for every day of the week. For this, a copy of the app and of the tests set the clock of each MySQL connection 1 to 6 days ahead.
 
-A few older tests skip themselves shortly before midnight, because a booking must end on the day on which it starts. One test in `test_day_calendar.py` skips itself if a quarter of an hour begins, or the 10 minutes for a check-in end, within 20 seconds. In the runs above, none was skipped.
+A few older tests skip themselves shortly before midnight, because a booking must end on the day on which it starts. One test in `test_day_calendar.py` skips itself if a quarter of an hour begins, or the 10 minutes for a check-in end, within 20 seconds. In the runs above, this happened once: `test_home_offers_the_next_free_times` cannot run after 23:00.
 
 On 31 December at 15:40, one calendar test failed. A booking from 15:30 without a check-in had just expired. The room search offers such a room at once, but the calendar only after the event has run, up to a minute later. The test now closes expired bookings first, like the event.
 
