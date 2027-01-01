@@ -183,7 +183,7 @@ All members share responsibility for testing, documentation and the final presen
 
 ## 📅 Project Timeline
 
-![Gantt chart, 7 December 2026 to 8 January 2027](docs/gantt.png)
+![Gantt chart, 7 December 2026 to 11 January 2027](docs/gantt.png)
 
 | Activity | Deliverables | Due |
 |---|---|---|
@@ -195,7 +195,7 @@ All members share responsibility for testing, documentation and the final presen
 | **3. Verification & validation** | Rule, concurrency, security and end-to-end tests | 31 Dec to 1 Jan |
 | **4. Performance testing** | Execution plans before and after indexing | 31 Dec |
 | **5. Final submission** | PDF report, PDF slides, code on GitHub | 1 Jan |
-| **Final presentation** | Demo and Q&A | 4 or 8 Jan |
+| **Final presentation** | Demo and Q&A | 11 Jan |
 
 ---
 
