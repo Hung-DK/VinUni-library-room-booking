@@ -19,24 +19,26 @@ How to build the local database and load sample data.
 
 ## Setup (once)
 
+"Run the App" in the [main README](../README.md) has all steps, from downloading the code to running the tests. This is the part about the database.
+
 1. Install MySQL 26.7.0 (the `CHECK` constraints need 8.0.16 or later) and make sure the `mysql` command works. On Windows, use Git Bash for all commands here. If it says `mysql: command not found`, add MySQL's `bin` folder to `PATH`, with your version number:
    ```bash
    export PATH="$PATH:/c/Program Files/MySQL/MySQL Server 26.7/bin"
    ```
    This lasts until you close the terminal. Put the line in `~/.bashrc` to keep it.
-2. Copy `.env.example` to `.env` in the repository root and fill in `DB_HOST`, `DB_USER`, `DB_PASSWORD`, `DB_NAME`, `PASSWORD_KEY` and the four account passwords. `DB_USER` must be allowed to create databases and accounts, for example `root`. To make a key or a password, run this after step 3 and paste the result into `.env`. Use a different value for each:
-   ```bash
-   .venv/Scripts/python -c "import secrets; print(secrets.token_hex(32))"   # macOS / Linux: .venv/bin/python
-   ```
-3. Create a virtual environment and install the Python packages:
+2. Create a virtual environment and install the Python packages:
    ```bash
    # Windows
-   python -m venv .venv
+   py -3.14 -m venv .venv
    .venv/Scripts/python -m pip install -r requirements.txt
 
    # macOS / Linux
    python3 -m venv .venv
    .venv/bin/python -m pip install -r requirements.txt
+   ```
+3. Copy `.env.example` to `.env` in the repository root and fill in `DB_HOST`, `DB_USER`, `DB_PASSWORD`, `DB_NAME`, `PASSWORD_KEY` and the four account passwords. `DB_USER` must be allowed to create databases and accounts, for example `root`. To make a key or a password, run this and paste the result into `.env`. Use a different value for each:
+   ```bash
+   .venv/Scripts/python -c "import secrets; print(secrets.token_hex(32))"   # macOS / Linux: .venv/bin/python
    ```
 
 ## Rebuild the database
